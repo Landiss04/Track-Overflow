@@ -179,6 +179,9 @@ the Cab controls badge.
 - Venv at `Train-Ctrl_HW/.venv` (PySide6 6.11.2, PyInstaller 6.22.2), per truth
   `conventions/toolchain.md`. Not committed.
 - The console no longer needs `check.py` on the import path (2026-10-24).
+- Root `.gitignore` ignores `__pycache__/` and `*.pyc`, and the two
+  `ui/__pycache__` files are untracked; the root `requirements.txt` pins
+  `PySide6==6.11.2` (#41). Both as on `development` (2026-11-11).
 - `OPEN_ISSUES.md` and this file added; `REQUIREMENTS.md` and
   `HARNESS_INTEGRATION.md` (how the central harness drives the fleet)
   added 2026-10-16.
@@ -266,6 +269,7 @@ the Cab controls badge.
 | `28a0ca9` | 11-03 | Engine failure detection with no free roll: a two-tick engine test at every start, every 5 s under way and on the steady fall's request; rollback under power latches an engine failure; traction cap 35,459 N (R52). |
 | (next) | 11-11 | Manual keeps the driver's setpoint through a dip in the commanded speed: the target is capped each tick and comes back with it (R53). |
 | (next) | 11-11 | Under way the engine test runs none, full, none and passes only if the full tick beats both, so a grade step inside it cannot pass a dead engine (R54).
+| (next) | 11-11 | `--check` gives the offscreen plugin the Windows font directory (`QT_QPA_FONTDIR`, unless set): with none, text was measured with no font and the scan reported 41 cut-off texts and a QML warning; now 0 and 0. `tests/test_harness_driven.py` skips only `ModuleProcessTest` when `utils.module_link` is missing (it is only on the harness branch); before, the import error stopped all 16 tests in the file, now 12 run. `ui/__pycache__` untracked; PySide6 pinned (#41). |
 
 ---
 
