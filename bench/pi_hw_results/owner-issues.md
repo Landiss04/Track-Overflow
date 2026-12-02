@@ -8,6 +8,7 @@
 | 2. Train Model redraw rate | Kevin Schillinger (pick him in the Assignees box; his GitHub login is not recorded here) | `7474cc4` |
 | 3. CTC Office redraw interval | `Landiss04` | `b066cde` |
 | 4. Shared harness and launcher code (optional) | whoever owns the harness; not assigned | `3929c46`, `bf21405` |
+| 5. Track Controller window: PLC details dialog rebuilt while closed | `brabosil3` (as Issue 1; the truth index names Harry Tye as the Track Controller owner) | `1c66aea` |
 
 The truth index names **Harry Tye** as the owner of the Track Controller module and leaves the CTC Office unassigned; the assignees above were chosen by the user. If Harry Tye should also be told about Issue 1, add him as a reviewer or mention him in the issue.
 
@@ -43,6 +44,8 @@ The logic is the same: AND and OR still stop early, XOR is `!=`, NOT is `not`, a
 3. Is the evidence enough, given it does not include the Green programs?
 
 Details and the benchmark on the Pi: `bench/pi_hw_results/plc-channel-a-flat-proposal.md`. Undo: `git revert 1861469` and reinstall the Track bundle.
+
+**Update, 2 Dec (both Pis real, stress schedule, 10x, 330 s).** With this change in the branch, the Track Pi's agent log now says where one STEP goes: 4.8 ms per STEP in total, of which the Track core step is 4.3 ms (about 90%); journal, checkpoint, request decode and the USB write together are about 0.15 ms. The core is steady (the slowest STEP in a group of 200 is 5.2 to 5.6 ms in most groups, about 8 ms in a few, and 55 ms in the first, at start-up), so the interpreter is still the biggest single part of the Pi's time. Best run so far: 9.68x. A further cut in the core step is the main thing left that is not harness overhead.
 
 ---
 
@@ -107,3 +110,37 @@ Branch `hw_pi_test`, commits `3929c46` and `bf21405`.
 - `bf21405`: `common/harness/app.py` and `utils/render_check.py`. At startup, warns when Qt Quick renders in software and sets `TRACK_OVERFLOW_LOW_FRAME_RATE` for the modules it starts (the variable Issue 2 reads).
 
 Neither has been run on the target machine. Please say whether the pinning should stay on by default. Details: `bench/pi_hw_results/what-was-changed.md` section 3.4.
+
+---
+
+## Issue 5
+
+**Title:** Review: Track Controller PLC details dialog follows the module only while open (TrackCtrlHw window)
+
+**Assignee:** `brabosil3` (as Issue 1). The truth index names Harry Tye as the Track Controller owner; add him as a reviewer if he should decide.
+
+**Body:**
+
+Branch `hw_pi_test`, commit `1c66aea`. File: `TrackCtrlHw/ui/TrackController.qml` (one binding).
+
+**What changed.** The PLC details dialog was bound to the module's program details all the time:
+
+```qml
+program: tc.program                       // before
+program: visible ? tc.program : ({})      // after
+```
+
+**Why.** `tc.program` changes on every tick (`scanTime` and `lastScan` are in it), and `PlcDetailsDialog.qml` builds its rows with `Repeater { model: [ ...array literal... ] }`, so QML made a fresh array and rebuilt the rows on every window refresh, even with the dialog closed. On the system with both Pis the window refresh runs on the thread that answers the Pi's STEPs, and at 10x a tick is 10 ms.
+
+**Evidence**
+- Offscreen, software renderer, the real window and the Red waysides: `state.refresh()` took 4.4 to 5.6 ms (mean) before and 0.7 to 1.1 ms after with the dialog closed. Holding the PLC details constant gave the same drop, and removing the tables or the diagram gave none. With the dialog open it is still about 5.6 ms.
+- On the system with both Pis (timing `refresh()` in the Track Controller host process): 7.5 ms mean, 9 to 17 ms slowest, before; **1.3 ms mean, 1.4 to 4 ms slowest**, after. It runs once per Track VIEW (every 0.2 s of wall clock).
+- Effect on the run: Track Controller reply p95 went from 15 to 16 ms to 11.5 ms, and the harness round trip p95 from 17.5 ms to 12.5 ms. The speed itself (9.20x) is inside the run-to-run spread of identical code (8.77x to 9.43x), so the gain in speed from this change alone is not shown.
+- Opening the dialog shows the program (file name checked offscreen). All 117 tests in `TrackCtrlHw/tests` pass; none of them exercise this QML.
+
+**Please check**
+1. The dialog fills in when it opens, so for one frame it can show placeholders. Is that acceptable?
+2. The Last report dialog binds `tc.report`, a model that updates in place, so I did not change it. I only read that binding and did not measure it.
+
+Undo: `git revert 1c66aea`. No Pi bundle change is involved.
+

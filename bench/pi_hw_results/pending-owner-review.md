@@ -4,9 +4,9 @@
 
 | # | Module and files | Commit | Owner (truth index) | Wanted? |
 | --- | --- | --- | --- | --- |
-| 1 | Track Controller window: `TrackCtrlHw/ui/TrackController.qml` | `1c66aea` | Harry Tye | Yes, if the confirming run shows a gain |
-| 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | Probably not: the VIEW spread did not move the speed; revert with it if so |
-| 3 | Shared harness window: `common/harness/window.py`, `common/harness/measure.py` | `10fc13a`, `52d88b2` | unassigned | Measurement tool only; `app.py` is no longer touched |
+| 1 | Track Controller window: `TrackCtrlHw/ui/TrackController.qml` | `1c66aea` | Harry Tye | Yes. Draft is Issue 5 in `owner-issues.md`. The redraw fell from 7.5 ms to 1.3 ms; the speed gain alone is not resolved by one run |
+| 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | No: the VIEW spread did not move the speed. Revert it before the merge (needs the Pi-link side reverted with it), then no issue |
+| 3 | Shared harness window: `common/harness/window.py`, `common/harness/measure.py` | `10fc13a`, `52d88b2` | unassigned | Measurement tool only; `app.py` is no longer touched. Strip before the merge, or add to Issue 4 |
 
 ## 1. The closed PLC details dialog is rebuilt on every refresh
 
@@ -21,3 +21,7 @@ Adds `HwTrackController.snapshot_part(index)`, used by the Pi agent to send the 
 ## 3. Harness window raised during the run
 
 `HarnessWindow.raise_when_ready` raises the harness window every second for 30 s after ALL_READY, so the ticks and slips stay visible. Only `common/harness/measure.py` (the measurement tool) calls it.
+
+## Measurement code still on the branch
+
+Pi-link side, yours to keep or strip before the merge: `VIEW_COST` and `STEP_COST` in `common/hw_link/agent.py` (they change the agent hash, so the Pis need a reinstall to drop them), `HOST_VIEW_COST` in `common/hw_link/relay.py`, `common/hw_link/remote_track.py` and `common/hw_link/host.py`. `VIEW_INTERVAL_S` is back at 0.2 s.
