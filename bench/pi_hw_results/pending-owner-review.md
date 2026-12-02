@@ -5,7 +5,7 @@
 | # | Module and files | Commit | Owner (truth index) | Wanted? |
 | --- | --- | --- | --- | --- |
 | 1 | Track Controller window: `TrackCtrlHw/ui/TrackController.qml` | `1c66aea` | Harry Tye | Yes. Draft is Issue 5 in `owner-issues.md`. The redraw fell from 7.5 ms to 1.3 ms; the speed gain alone is not resolved by one run |
-| 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | Kept for now (decided 2 Dec): no measured gain, no harm seen. It needs an issue for the Track Controller owner if the branch is merged; see section 2 |
+| 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | Kept for now (decided 2 Dec): no measured gain, no harm seen. It needs an issue for the Track Controller owner if the branch is merged: draft is Issue 6 in `owner-issues.md`; see section 2 |
 | 3 | Shared harness window: `common/harness/window.py`, `common/harness/measure.py` | `10fc13a`, `52d88b2` | unassigned | Measurement tool only; `app.py` is no longer touched. Strip before the merge, or add to Issue 4 |
 
 ## 1. The closed PLC details dialog is rebuilt on every refresh

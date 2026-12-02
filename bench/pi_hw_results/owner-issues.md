@@ -9,6 +9,7 @@
 | 3. CTC Office redraw interval | `Landiss04` | `b066cde` |
 | 4. Shared harness and launcher code (optional) | whoever owns the harness; not assigned | `3929c46`, `bf21405` |
 | 5. Track Controller window: PLC details dialog rebuilt while closed | `brabosil3` (as Issue 1; the truth index names Harry Tye as the Track Controller owner) | `1c66aea` |
+| 6. Track Controller: `snapshot_part`, so the display VIEW can go a wayside at a time (only if kept) | `brabosil3` (as Issue 1) | `7ee74a1` |
 
 The truth index names **Harry Tye** as the owner of the Track Controller module and leaves the CTC Office unassigned; the assignees above were chosen by the user. If Harry Tye should also be told about Issue 1, add him as a reviewer or mention him in the issue.
 
@@ -143,4 +144,38 @@ program: visible ? tc.program : ({})      // after
 2. The Last report dialog binds `tc.report`, a model that updates in place, so I did not change it. I only read that binding and did not measure it.
 
 Undo: `git revert 1c66aea`. No Pi bundle change is involved.
+
+---
+
+## Issue 6 (only if the change is kept at the merge)
+
+**Title:** Review: Track Controller `snapshot_part`, so the display VIEW can go a wayside at a time (TrackCtrlHw)
+
+**Assignee:** `brabosil3` (as Issue 1). The truth index names Harry Tye as the Track Controller owner; add him as a reviewer if he should decide.
+
+**Body:**
+
+Branch `hw_pi_test`, commit `7ee74a1`. The part in the Track Controller module is 16 lines in `TrackCtrlHw/track_ctrl_hw/controller.py`; the rest of the commit is Pi-link code (`common/hw_link/agent.py`, `cores.py`, `host.py`, `remote_track.py` and a new test file) and is not asked about here.
+
+**What changed.** A new method, read-only and with no side effects:
+
+```python
+def snapshot_part(self, index: int) -> TrackControllerSnapshot:
+    """``snapshot()`` holding only wayside ``index``."""
+```
+
+It returns the same snapshot as `snapshot()` (same line, time, ticks, ready and not-ready fields) but with only the wayside at `index`. Nothing in the controller's behaviour, state, scan or outputs changes.
+
+**Why.** The Pi sends the Track Controller window a display snapshot (a VIEW) every 0.2 s. All three waysides in one VIEW are about 41 KB, which takes the Pi about 4 ms to build and pack. The Pi does that after a STEP reply, and the next STEP can arrive while it does, so one tick in 20 can be delayed. Sending one wayside per reply gives three parts of about 14 KB, each about 1.4 ms. Every wayside still refreshes every 0.2 s (K6); the window sees the new snapshot once the last part is in. A part lost on the link leaves that wayside one VIEW old, not missing.
+
+**Evidence, and what is not shown.**
+- Measured on the Track Pi with the spread in (both Pis real, stress schedule, 10x): one VIEW part takes 1.3 to 1.4 ms to build, pack and encode, and the USB write is 0.02 ms.
+- **No speed gain has been measured.** 9.42x with the spread against 9.43x for the full VIEW, when run-to-run spread on identical code is about 8.77x to 9.68x. A small gain could be hidden in that; it has not been shown, and no clean A/B (the same run with the spread reverted, repeated) has been done.
+- Pi-link tests: 4 new tests in `common/hw_link/tests/test_view_parts.py` (the parts cover the snapshot; one part per reply at the same rate; the host assembles the parts into the full snapshot; a lost part leaves that wayside one VIEW old). The `TrackCtrlHw` tests (117) are unaffected.
+
+**Please decide**
+1. Is a second way to snapshot the controller acceptable? `snapshot_part` copies the metadata construction of `snapshot()`, so a new field in `TrackControllerSnapshot` has to be added in both. If you would rather have one builder with an optional wayside index, say so.
+2. If it is not wanted, say so: it has no measured gain, and the answer to this issue can simply be "revert".
+
+Undo: `git revert 7ee74a1` removes the Track Controller method and the Pi-link side together. Later edits to the same lines in `host.py` and `agent.py` may need a manual merge; I have not tried it. Reinstall both Pi bundles afterwards.
 
