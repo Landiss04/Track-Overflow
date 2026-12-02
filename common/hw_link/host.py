@@ -9,6 +9,7 @@ import sys
 import os
 from datetime import datetime, timezone
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -101,7 +102,10 @@ def main(argv: list[str] | None = None) -> int:
                 # A VIEW sent a wayside at a time redraws with its last part.
                 index, count = view.get("part", (0, 1))
                 if index == count - 1:
+                    # EXPERIMENT (hw_pi_test only): time the window redraw.
+                    began = time.perf_counter()
                     state.refresh()
+                    relay.view_refresh_s = time.perf_counter() - began
 
             relay.viewChanged.connect(refresh_on_view)
             return state

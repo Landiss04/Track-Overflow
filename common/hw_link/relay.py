@@ -85,7 +85,8 @@ class HardwareRelay(QObject):
         self._last_view: dict[str, Any] = {}
         # EXPERIMENT (hw_pi_test only): where the host's time per VIEW goes.
         self.view_unpack_s = 0.0
-        self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        self.view_refresh_s = 0.0
+        self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
         self._gains: dict[str, list[float]] = {}
         self._hello: bytes | None = None
         self._hello_answered = False
@@ -178,6 +179,7 @@ class HardwareRelay(QObject):
                 continue
             decoded = time.perf_counter()
             self.view_unpack_s = 0.0
+            self.view_refresh_s = 0.0
             self._handle(incoming)
             self._tally_view(
                 len(line), decoded - began, time.perf_counter() - decoded
@@ -192,6 +194,10 @@ class HardwareRelay(QObject):
         times[3] += self.view_unpack_s
         times[4] = max(times[4], decode_s + handle_s)
         times[5] += size
+        if self.view_refresh_s:
+            times[6] += self.view_refresh_s
+            times[7] = max(times[7], self.view_refresh_s)
+            times[8] += 1
         if times[0] >= 50:
             n = times[0]
             self.diagnosticEvent.emit(
@@ -199,10 +205,13 @@ class HardwareRelay(QObject):
                 f" decode_ms={times[1] / n * 1000:.2f}"
                 f" handle_ms={times[2] / n * 1000:.2f}"
                 f" of_which_unpack_ms={times[3] / n * 1000:.2f}"
+                f" redraws={times[8]}"
+                f" redraw_ms={times[6] / max(times[8], 1) * 1000:.2f}"
+                f" redraw_max_ms={times[7] * 1000:.1f}"
                 f" max_ms={times[4] * 1000:.1f}"
                 f" mean_bytes={int(times[5] / n)}"
             )
-            self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
 
     def _send_inflight(self) -> None:
         assert self._inflight is not None
