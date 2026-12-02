@@ -633,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
                 stream.write(text + "\n")
 
     view_tally = _ViewTally()
+    step_tally = _StepTally()
     keep_full_speed()
     # A Pi's journal must survive its power being cut. A stdio agent runs
     # on the host, where a per-tick fsync costs about 1 ms on Windows and
@@ -705,6 +706,11 @@ def main(argv: list[str] | None = None) -> int:
                         if view_tally.count >= 50:
                             log(view_tally.line())
                             view_tally = _ViewTally()
+                    if decoded["op"] == "OUTPUTS":
+                        step_tally.add(now - started, now - writing, decoded, server)
+                        if step_tally.count >= 200:
+                            log(step_tally.line())
+                            step_tally = _StepTally()
                     if now - started > SLOW_STEP_S:
                         log(
                             _slow_line(
@@ -724,6 +730,56 @@ def main(argv: list[str] | None = None) -> int:
         server._hello_seen = False
         log("DEVICE_RECONNECT_WAIT")
         time.sleep(0.3)
+
+
+class _StepTally:
+    """Where the Pi's time per STEP reply goes, logged every 200 STEPs.
+
+    ``total`` runs from the end of the previous write (or the read) to the end
+    of the reply's write, so it is everything the agent does for one STEP; the
+    others are the parts of it the agent already times. ``rest`` is what is
+    left: parsing, building and encoding the reply.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.sums = dict.fromkeys(
+            ("total", "tty", "core", "journal", "ckpt", "disk", "decode"), 0.0
+        )
+        self.worst = 0.0
+        self.over = 0
+
+    def add(
+        self, total: float, tty: float, reply: dict[str, Any],
+        server: PiLinkServer,
+    ) -> None:
+        self.count += 1
+        for key, value in (
+            ("total", total),
+            ("tty", tty),
+            ("core", reply.get("metrics", {}).get("core_step_s", 0.0)),
+            ("journal", server.journal_s),
+            ("ckpt", server.checkpoint_s),
+            ("disk", server.disk_wait_s),
+            ("decode", server.decode_s),
+        ):
+            self.sums[key] += value
+        self.worst = max(self.worst, total)
+        self.over += total > 0.007
+
+    def line(self) -> str:
+        n = self.count
+        ms = {key: value / n * 1000 for key, value in self.sums.items()}
+        rest = ms["total"] - ms["core"] - ms["journal"] - ms["ckpt"] \
+            - ms["disk"] - ms["decode"] - ms["tty"]
+        return (
+            f"STEP_COST n={n} total_ms={ms['total']:.2f}"
+            f" core_ms={ms['core']:.2f} journal_ms={ms['journal']:.2f}"
+            f" ckpt_ms={ms['ckpt']:.2f} disk_wait_ms={ms['disk']:.2f}"
+            f" decode_ms={ms['decode']:.2f} tty_ms={ms['tty']:.2f}"
+            f" rest_ms={rest:.2f} max_ms={self.worst * 1000:.1f}"
+            f" over_7ms={self.over}"
+        )
 
 
 class _ViewTally:
