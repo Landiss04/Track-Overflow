@@ -632,6 +632,7 @@ def main(argv: list[str] | None = None) -> int:
             with options.log.open("a") as stream:
                 stream.write(text + "\n")
 
+    view_tally = _ViewTally()
     keep_full_speed()
     # A Pi's journal must survive its power being cut. A stdio agent runs
     # on the host, where a per-tick fsync costs about 1 ms on Windows and
@@ -697,6 +698,13 @@ def main(argv: list[str] | None = None) -> int:
                         sent = os.write(writer, pending)
                         pending = pending[sent:]
                     now = time.monotonic()
+                    if b'"VIEW"' in reply[:40]:
+                        view_tally.add(
+                            now - started, now - writing, len(reply)
+                        )
+                        if view_tally.count >= 50:
+                            log(view_tally.line())
+                            view_tally = _ViewTally()
                     if now - started > SLOW_STEP_S:
                         log(
                             _slow_line(
@@ -716,6 +724,35 @@ def main(argv: list[str] | None = None) -> int:
         server._hello_seen = False
         log("DEVICE_RECONNECT_WAIT")
         time.sleep(0.3)
+
+
+class _ViewTally:
+    """Where the periodic VIEWs' time goes, logged every 50 VIEWs.
+
+    ``total`` runs from the end of the previous reply's write to the end of
+    the VIEW's own write, so it holds building, packing and encoding the
+    snapshot plus ``tty``, the write to the USB device.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.total = self.tty = self.worst = 0.0
+        self.size = 0
+
+    def add(self, total: float, tty: float, size: int) -> None:
+        self.count += 1
+        self.total += total
+        self.tty += tty
+        self.worst = max(self.worst, total)
+        self.size += size
+
+    def line(self) -> str:
+        n = self.count
+        return (
+            f"VIEW_COST n={n} mean_ms={self.total / n * 1000:.2f}"
+            f" tty_mean_ms={self.tty / n * 1000:.2f}"
+            f" max_ms={self.worst * 1000:.1f} mean_bytes={self.size // n}"
+        )
 
 
 def _slow_line(
