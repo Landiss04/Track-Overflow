@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import time
 from typing import Any
 from .codec import unpack
 from .relay import HardwareRelay
@@ -24,7 +25,13 @@ class RemoteTrackController:
     def _view(self, view: dict[str, Any]) -> None:
         if "snapshot" not in view:
             return
+        began = time.perf_counter()
         snapshot = unpack(view["snapshot"])
+        # EXPERIMENT (hw_pi_test only): read by the relay's VIEW tally.
+        self.relay.view_unpack_s = (
+            getattr(self.relay, "view_unpack_s", 0.0)
+            + time.perf_counter() - began
+        )
         if "part" not in view:
             self._snapshot = snapshot
             self._parts = dict(enumerate(snapshot.waysides))

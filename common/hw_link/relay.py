@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections import deque
 from collections.abc import Mapping
@@ -82,6 +83,9 @@ class HardwareRelay(QObject):
         self._saved_inflight: dict[str, Any] | None = None
         self._queue: deque[dict[str, Any]] = deque()
         self._last_view: dict[str, Any] = {}
+        # EXPERIMENT (hw_pi_test only): where the host's time per VIEW goes.
+        self.view_unpack_s = 0.0
+        self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0]
         self._gains: dict[str, list[float]] = {}
         self._hello: bytes | None = None
         self._hello_answered = False
@@ -157,6 +161,7 @@ class HardwareRelay(QObject):
 
     def _received(self, data: bytes) -> None:
         for line in self.buffer.feed(data):
+            began = time.perf_counter()
             try:
                 if isinstance(line, ProtocolError):
                     raise line
@@ -168,7 +173,36 @@ class HardwareRelay(QObject):
                 if line[9:21] != b'{"op":"VIEW"':
                     self._resend()
                 continue
+            if incoming["op"] != p.VIEW:
+                self._handle(incoming)
+                continue
+            decoded = time.perf_counter()
+            self.view_unpack_s = 0.0
             self._handle(incoming)
+            self._tally_view(
+                len(line), decoded - began, time.perf_counter() - decoded
+            )
+
+    def _tally_view(self, size: int, decode_s: float, handle_s: float) -> None:
+        # EXPERIMENT (hw_pi_test only): logged every 50 VIEW lines.
+        times = self._view_times
+        times[0] += 1
+        times[1] += decode_s
+        times[2] += handle_s
+        times[3] += self.view_unpack_s
+        times[4] = max(times[4], decode_s + handle_s)
+        times[5] += size
+        if times[0] >= 50:
+            n = times[0]
+            self.diagnosticEvent.emit(
+                f"HOST_VIEW_COST n={n}"
+                f" decode_ms={times[1] / n * 1000:.2f}"
+                f" handle_ms={times[2] / n * 1000:.2f}"
+                f" of_which_unpack_ms={times[3] / n * 1000:.2f}"
+                f" max_ms={times[4] * 1000:.1f}"
+                f" mean_bytes={int(times[5] / n)}"
+            )
+            self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
     def _send_inflight(self) -> None:
         assert self._inflight is not None
