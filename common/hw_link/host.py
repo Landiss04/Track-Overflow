@@ -9,6 +9,7 @@ import sys
 import os
 from datetime import datetime, timezone
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -97,10 +98,18 @@ def main(argv: list[str] | None = None) -> int:
             relay = make_relay(application)
             remote = RemoteTrackController(relay)
             state = TrackControllerState(controller=remote)
+            last_refresh = [0.0]
+
             def refresh_on_view(view: dict[str, Any]) -> None:
                 # A VIEW sent a wayside at a time redraws with its last part.
                 index, count = view.get("part", (0, 1))
-                if index == count - 1:
+                # EXPERIMENT (hw_pi_test only): redraw at most once a second,
+                # to see what the window redraw costs the thread that answers
+                # the Pi. The snapshot is still merged on every VIEW.
+                if index == count - 1 and (
+                    time.monotonic() - last_refresh[0] >= 1.0
+                ):
+                    last_refresh[0] = time.monotonic()
                     state.refresh()
 
             relay.viewChanged.connect(refresh_on_view)
