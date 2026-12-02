@@ -97,7 +97,13 @@ def main(argv: list[str] | None = None) -> int:
             relay = make_relay(application)
             remote = RemoteTrackController(relay)
             state = TrackControllerState(controller=remote)
-            relay.viewChanged.connect(lambda _view: state.refresh())
+            def refresh_on_view(view: dict[str, Any]) -> None:
+                # A VIEW sent a wayside at a time redraws with its last part.
+                index, count = view.get("part", (0, 1))
+                if index == count - 1:
+                    state.refresh()
+
+            relay.viewChanged.connect(refresh_on_view)
             return state
 
         source = ROOT / "TrackCtrlHw" / "ui" / "app.py"

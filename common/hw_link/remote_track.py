@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 from .codec import unpack
 from .relay import HardwareRelay
@@ -15,11 +16,33 @@ class RemoteTrackController:
 
         self.relay = relay
         self._snapshot = TrackControllerSnapshot(None, (), None, 0, False, ())
+        # Each wayside's latest snapshot, for a VIEW sent a wayside at a time.
+        self._parts: dict[int, Any] = {}
+        self._part_count = 0
         relay.viewChanged.connect(self._view)
 
     def _view(self, view: dict[str, Any]) -> None:
-        if "snapshot" in view:
-            self._snapshot = unpack(view["snapshot"])
+        if "snapshot" not in view:
+            return
+        snapshot = unpack(view["snapshot"])
+        if "part" not in view:
+            self._snapshot = snapshot
+            self._parts = dict(enumerate(snapshot.waysides))
+            self._part_count = len(self._parts)
+            return
+        index, count = view["part"]
+        if count != self._part_count:
+            # A territory was loaded: start over from this VIEW.
+            self._parts = {}
+            self._part_count = count
+        self._parts[index] = snapshot.waysides[0]
+        # The window sees the new snapshot once the last part is in. A part
+        # lost on the link leaves that wayside one VIEW old, not missing.
+        if index == count - 1 and len(self._parts) == count:
+            self._snapshot = dataclasses.replace(
+                snapshot,
+                waysides=tuple(self._parts[i] for i in range(count)),
+            )
 
     @property
     def wayside_ids(self) -> tuple[str, ...]:

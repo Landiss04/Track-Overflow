@@ -40,9 +40,7 @@ from .manifest import AGENT_VERSION, expected_hash
 # K6 permits display snapshots every 100–200 ms. Use the 200 ms bound
 # to halve measured snapshot packing/unpacking and window refresh overhead.
 # STEP replies and ACTION acknowledgement views are still immediate.
-# EXPERIMENT (hw_pi_test only): 1.0 s, outside K6, to measure how much of the
-# Track Pi's slow-tick tail the VIEW causes. Revert this commit to undo.
-VIEW_INTERVAL_S = 1.0
+VIEW_INTERVAL_S = 0.2
 
 # Steps between checkpoints: one minute at 10x, ten at 1x.
 CHECKPOINT_TICKS = 600
@@ -116,6 +114,8 @@ class PiLinkServer:
         ] = {}
         self.buffer = LineBuffer()
         self.last_view = 0.0
+        # The next part of a VIEW sent a part per reply, or None between VIEWs.
+        self._view_next: int | None = None
         # The reply just executed and its encoded line, sent as is.
         self._fresh: tuple[dict[str, Any], bytes] | None = None
         self._checkpoint_seq = 0
@@ -177,6 +177,7 @@ class PiLinkServer:
         self.settle()
         self.session = session
         self.core = make_core(self.module)
+        self._view_next = None
         self.cache.clear()
         self._applied = None
         with self._sync:
@@ -550,11 +551,29 @@ class PiLinkServer:
         # Journalled, cached and checkpointed: the reply may go out now.
         yield reply
         now = time.monotonic()
-        if now - self.last_view >= VIEW_INTERVAL_S:
+        # A core that can send its VIEW a part at a time (the Track
+        # Controller, a wayside each) spreads it over that many replies, so
+        # no one reply also builds and writes the whole 41 KB snapshot.
+        parts = getattr(self.core, "view_part_count", lambda: 0)()
+        if self._view_next is None and now - self.last_view >= VIEW_INTERVAL_S:
             self.last_view = now
-            yield p.message(
-                p.VIEW, tick=request["tick"], view=self.core.view()
-            )
+            if parts < 2:
+                yield p.message(
+                    p.VIEW, tick=request["tick"], view=self.core.view()
+                )
+            else:
+                self._view_next = 0
+        if self._view_next is not None:
+            index = self._view_next
+            # The parts count changes only when a territory is loaded
+            # mid-VIEW; drop the rest, the next VIEW starts again.
+            self._view_next = index + 1 if index + 1 < parts else None
+            if index < parts:
+                yield p.message(
+                    p.VIEW,
+                    tick=request["tick"],
+                    view=self.core.view_part(index),
+                )
 
     def feed(self, data: bytes) -> list[bytes]:
         """Parse chunks; log and skip modem probes and malformed lines."""

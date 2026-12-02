@@ -91,6 +91,16 @@ class TrackCore:
     def view(self) -> dict[str, Any]:
         return {"snapshot": pack(self.controller.snapshot())}
 
+    def view_part_count(self) -> int:
+        return len(self.controller._waysides)
+
+    def view_part(self, index: int) -> dict[str, Any]:
+        """One wayside of the display snapshot; ``part`` is [index, count]."""
+        return {
+            "snapshot": pack(self.controller.snapshot_part(index)),
+            "part": [index, self.view_part_count()],
+        }
+
 
 class TrainCore:
     """One Qt-free fleet for Red; an accepted STEP is transactional."""
