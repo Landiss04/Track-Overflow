@@ -40,7 +40,9 @@ from .manifest import AGENT_VERSION, expected_hash
 # K6 permits display snapshots every 100–200 ms. Use the 200 ms bound
 # to halve measured snapshot packing/unpacking and window refresh overhead.
 # STEP replies and ACTION acknowledgement views are still immediate.
-VIEW_INTERVAL_S = 0.2
+# EXPERIMENT (hw_pi_test only): 1.0 s, outside K6, to measure how much of the
+# Track Pi's slow-tick tail the VIEW causes. Revert this commit to undo.
+VIEW_INTERVAL_S = 1.0
 
 # Steps between checkpoints: one minute at 10x, ten at 1x.
 CHECKPOINT_TICKS = 600
