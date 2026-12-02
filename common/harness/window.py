@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QObject, QTimer, QUrl
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -14,6 +14,11 @@ from common.harness.console import HarnessConsole
 from ui.app_icon import install_app_icon
 from ui.aspect_lock import install_window_scaling
 from ui.theme import build_theme
+
+
+# A module window that appears after ALL_READY is raised over by this second
+# raise.
+RAISE_AGAIN_MS = 3000
 
 
 def resource_path(relative: str) -> Path:
@@ -52,6 +57,23 @@ class HarnessWindow:
         if not isinstance(self.root, QQuickWindow):
             raise RuntimeError("The harness QML root must be a window")
         self.scaling = install_window_scaling(self.root)
+
+    def raise_when_ready(self, harness: QObject) -> None:
+        """Bring this window above the module windows once they are up.
+
+        Every module opens its own window and the CTC Office opens last,
+        so it ends up on top. The harness window shows the ticks and
+        slips, so it is raised when every module is ready and again
+        later, for a module window that appears after the first raise.
+        """
+        for delay_ms in (0, RAISE_AGAIN_MS):
+            harness.allReady.connect(
+                lambda delay=delay_ms: QTimer.singleShot(delay, self._raise)
+            )
+
+    def _raise(self) -> None:
+        self.root.raise_()
+        self.root.requestActivate()
 
     def close(self) -> None:
         """Destroy QML while its Python context objects still exist."""

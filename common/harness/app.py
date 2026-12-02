@@ -118,6 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             console.endRunRequested.connect(lambda: app.exit(EXIT_OK))
             try:
                 window = HarnessWindow(app, console)
+                window.raise_when_ready(harness)
             except RuntimeError as error:
                 print(str(error), file=sys.stderr)
                 return EXIT_FAILED
