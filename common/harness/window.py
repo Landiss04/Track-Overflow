@@ -16,9 +16,10 @@ from ui.aspect_lock import install_window_scaling
 from ui.theme import build_theme
 
 
-# A module window that appears after ALL_READY is raised over by this second
-# raise.
-RAISE_AGAIN_MS = 3000
+# How often, and for how long after ALL_READY, the harness window is raised
+# over the module windows (see ``raise_when_ready``).
+RAISE_EVERY_MS = 1000
+RAISE_FOR_S = 30
 
 
 def resource_path(relative: str) -> Path:
@@ -59,21 +60,30 @@ class HarnessWindow:
         self.scaling = install_window_scaling(self.root)
 
     def raise_when_ready(self, harness: QObject) -> None:
-        """Bring this window above the module windows once they are up.
+        """Keep this window above the module windows while they come up.
 
-        Every module opens its own window and the CTC Office opens last,
-        so it ends up on top. The harness window shows the ticks and
-        slips, so it is raised when every module is ready and again
-        later, for a module window that appears after the first raise.
+        Every module opens its own window, and the CTC Office, which opens
+        last and not at a fixed moment, ends up on top. The harness window
+        shows the ticks and slips, so from ALL_READY it is raised every
+        ``RAISE_EVERY_MS`` for ``RAISE_FOR_S``, then left alone.
         """
-        for delay_ms in (0, RAISE_AGAIN_MS):
-            harness.allReady.connect(
-                lambda delay=delay_ms: QTimer.singleShot(delay, self._raise)
-            )
+        self._raises_left = 0
+        self._raise_timer = QTimer()
+        self._raise_timer.setInterval(RAISE_EVERY_MS)
+        self._raise_timer.timeout.connect(self._raise)
+        harness.allReady.connect(self._start_raising)
+
+    def _start_raising(self) -> None:
+        self._raises_left = RAISE_FOR_S * 1000 // RAISE_EVERY_MS
+        self._raise_timer.start()
+        self._raise()
 
     def _raise(self) -> None:
         self.root.raise_()
         self.root.requestActivate()
+        self._raises_left -= 1
+        if self._raises_left <= 0:
+            self._raise_timer.stop()
 
     def close(self) -> None:
         """Destroy QML while its Python context objects still exist."""
