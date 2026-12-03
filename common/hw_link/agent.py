@@ -114,6 +114,8 @@ class PiLinkServer:
         ] = {}
         self.buffer = LineBuffer()
         self.last_view = 0.0
+        # The next part of a VIEW sent a part per reply, or None between VIEWs.
+        self._view_next: int | None = None
         # The reply just executed and its encoded line, sent as is.
         self._fresh: tuple[dict[str, Any], bytes] | None = None
         self._checkpoint_seq = 0
@@ -175,6 +177,7 @@ class PiLinkServer:
         self.settle()
         self.session = session
         self.core = make_core(self.module)
+        self._view_next = None
         self.cache.clear()
         self._applied = None
         with self._sync:
@@ -548,11 +551,29 @@ class PiLinkServer:
         # Journalled, cached and checkpointed: the reply may go out now.
         yield reply
         now = time.monotonic()
-        if now - self.last_view >= VIEW_INTERVAL_S:
+        # A core that can send its VIEW a part at a time (the Track
+        # Controller, a wayside each) spreads it over that many replies, so
+        # no one reply also builds and writes the whole 41 KB snapshot.
+        parts = getattr(self.core, "view_part_count", lambda: 0)()
+        if self._view_next is None and now - self.last_view >= VIEW_INTERVAL_S:
             self.last_view = now
-            yield p.message(
-                p.VIEW, tick=request["tick"], view=self.core.view()
-            )
+            if parts < 2:
+                yield p.message(
+                    p.VIEW, tick=request["tick"], view=self.core.view()
+                )
+            else:
+                self._view_next = 0
+        if self._view_next is not None:
+            index = self._view_next
+            # The parts count changes only when a territory is loaded
+            # mid-VIEW; drop the rest, the next VIEW starts again.
+            self._view_next = index + 1 if index + 1 < parts else None
+            if index < parts:
+                yield p.message(
+                    p.VIEW,
+                    tick=request["tick"],
+                    view=self.core.view_part(index),
+                )
 
     def feed(self, data: bytes) -> list[bytes]:
         """Parse chunks; log and skip modem probes and malformed lines."""
@@ -611,6 +632,8 @@ def main(argv: list[str] | None = None) -> int:
             with options.log.open("a") as stream:
                 stream.write(text + "\n")
 
+    view_tally = _ViewTally()
+    step_tally = _StepTally()
     keep_full_speed()
     # A Pi's journal must survive its power being cut. A stdio agent runs
     # on the host, where a per-tick fsync costs about 1 ms on Windows and
@@ -676,6 +699,18 @@ def main(argv: list[str] | None = None) -> int:
                         sent = os.write(writer, pending)
                         pending = pending[sent:]
                     now = time.monotonic()
+                    if b'"VIEW"' in reply[:40]:
+                        view_tally.add(
+                            now - started, now - writing, len(reply)
+                        )
+                        if view_tally.count >= 50:
+                            log(view_tally.line())
+                            view_tally = _ViewTally()
+                    if decoded["op"] == "OUTPUTS":
+                        step_tally.add(now - started, now - writing, decoded, server)
+                        if step_tally.count >= 200:
+                            log(step_tally.line())
+                            step_tally = _StepTally()
                     if now - started > SLOW_STEP_S:
                         log(
                             _slow_line(
@@ -695,6 +730,85 @@ def main(argv: list[str] | None = None) -> int:
         server._hello_seen = False
         log("DEVICE_RECONNECT_WAIT")
         time.sleep(0.3)
+
+
+class _StepTally:
+    """Where the Pi's time per STEP reply goes, logged every 200 STEPs.
+
+    ``total`` runs from the end of the previous write (or the read) to the end
+    of the reply's write, so it is everything the agent does for one STEP; the
+    others are the parts of it the agent already times. ``rest`` is what is
+    left: parsing, building and encoding the reply.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.sums = dict.fromkeys(
+            ("total", "tty", "core", "journal", "ckpt", "disk", "decode"), 0.0
+        )
+        self.worst = 0.0
+        self.over = 0
+
+    def add(
+        self, total: float, tty: float, reply: dict[str, Any],
+        server: PiLinkServer,
+    ) -> None:
+        self.count += 1
+        for key, value in (
+            ("total", total),
+            ("tty", tty),
+            ("core", reply.get("metrics", {}).get("core_step_s", 0.0)),
+            ("journal", server.journal_s),
+            ("ckpt", server.checkpoint_s),
+            ("disk", server.disk_wait_s),
+            ("decode", server.decode_s),
+        ):
+            self.sums[key] += value
+        self.worst = max(self.worst, total)
+        self.over += total > 0.007
+
+    def line(self) -> str:
+        n = self.count
+        ms = {key: value / n * 1000 for key, value in self.sums.items()}
+        rest = ms["total"] - ms["core"] - ms["journal"] - ms["ckpt"] \
+            - ms["disk"] - ms["decode"] - ms["tty"]
+        return (
+            f"STEP_COST n={n} total_ms={ms['total']:.2f}"
+            f" core_ms={ms['core']:.2f} journal_ms={ms['journal']:.2f}"
+            f" ckpt_ms={ms['ckpt']:.2f} disk_wait_ms={ms['disk']:.2f}"
+            f" decode_ms={ms['decode']:.2f} tty_ms={ms['tty']:.2f}"
+            f" rest_ms={rest:.2f} max_ms={self.worst * 1000:.1f}"
+            f" over_7ms={self.over}"
+        )
+
+
+class _ViewTally:
+    """Where the periodic VIEWs' time goes, logged every 50 VIEWs.
+
+    ``total`` runs from the end of the previous reply's write to the end of
+    the VIEW's own write, so it holds building, packing and encoding the
+    snapshot plus ``tty``, the write to the USB device.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.total = self.tty = self.worst = 0.0
+        self.size = 0
+
+    def add(self, total: float, tty: float, size: int) -> None:
+        self.count += 1
+        self.total += total
+        self.tty += tty
+        self.worst = max(self.worst, total)
+        self.size += size
+
+    def line(self) -> str:
+        n = self.count
+        return (
+            f"VIEW_COST n={n} mean_ms={self.total / n * 1000:.2f}"
+            f" tty_mean_ms={self.tty / n * 1000:.2f}"
+            f" max_ms={self.worst * 1000:.1f} mean_bytes={self.size // n}"
+        )
 
 
 def _slow_line(

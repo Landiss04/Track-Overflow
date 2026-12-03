@@ -238,6 +238,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                 assert isinstance(app, QGuiApplication)
                 window = HarnessWindow(app, console)
+                window.raise_when_ready(harness)
             meter = _Meter(harness, options.seconds)
             meter.launched_s = time.perf_counter()
             harness.start()
