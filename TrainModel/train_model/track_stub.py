@@ -155,7 +155,7 @@ def parse_route(text: str) -> list[tuple[int, int]]:
         if len(bounds) > 2 or not all(b.strip().isdigit() for b in bounds):
             raise ValueError(f"not a block or a block range: {part!r}")
         first, last = int(bounds[0]), int(bounds[-1])
-        # Refused before the list is built: 1-99999999 would fill memory.
+        # Reject enormous ranges before allocating the list.
         if abs(last - first) > MAX_RANGE_BLOCKS:
             raise ValueError(f"range too long: {part.strip()!r}")
         step = 1 if last >= first else -1
@@ -189,7 +189,8 @@ def blocks_from_route(
     missing = sorted({n for n, _ in route if n not in rows})
     if missing:
         raise ValueError(
-            f"no such blocks on this line: {_as_ranges(missing)}")
+            f"no such blocks on this line: {_as_ranges(missing)}"
+        )
     path = [(rows[n], step) for n, step in route]
     infra = [row.get("infrastructure", {}) for row, _ in path]
     stations = [
@@ -232,19 +233,21 @@ def blocks_from_route(
                 _DEFAULT_PLATFORM_SIDE,
             )
             underground = bool(infra[target].get("underground"))
-        blocks.append(TrackBlock(
-            # Block IDs are strings, never integers (identifiers.md).
-            block_id=str(row["block_number"]),
-            length_m=float(row["length_m"]),
-            # Adding 0.0 turns the -0.0 of a negated flat grade into 0.0.
-            grade_deg=_grade_deg(step * float(row["grade_percent"]) + 0.0),
-            elevation_m=float(row["cumulative_elevation_m"]),
-            speed_limit_mps=float(row["speed_limit_kmh"]) / _KMH_PER_MPS,
-            station=stations[index],
-            beacon_station=stations[target] if target is not None else "",
-            beacon_side=side,
-            beacon_underground=underground,
-        ))
+        blocks.append(
+            TrackBlock(
+                # Keep block IDs as strings (identifiers.md).
+                block_id=str(row["block_number"]),
+                length_m=float(row["length_m"]),
+                # Adding 0.0 removes the minus sign from a flat grade.
+                grade_deg=_grade_deg(step * float(row["grade_percent"]) + 0.0),
+                elevation_m=float(row["cumulative_elevation_m"]),
+                speed_limit_mps=float(row["speed_limit_kmh"]) / _KMH_PER_MPS,
+                station=stations[index],
+                beacon_station=stations[target] if target is not None else "",
+                beacon_side=side,
+                beacon_underground=underground,
+            )
+        )
     return blocks
 
 
@@ -267,8 +270,10 @@ def blocks_from_layout(
     """
     rows = sorted(
         (row for row in layout["blocks"] if row["section"] in sections),
-        key=lambda row: (sections.index(row["section"]),
-                         row["block_number"]),
+        key=lambda row: (
+            sections.index(row["section"]),
+            row["block_number"]
+        ),
     )
     if not rows:
         raise ValueError(f"no blocks in sections {list(sections)}")
@@ -402,7 +407,15 @@ def load_blue_line(
     path: Path = BLUE_LINE_PATH,
     sections: Sequence[str] = BLUE_LINE_ROUTE,
 ) -> TrackStub | None:
-    """Load the Blue Line, or return None if its layout is unavailable."""
+    """Load the Blue Line or return None if the layout fails.
+
+    Args:
+        path: Path to the layout file.
+        sections: Sections in travel order.
+
+    Returns:
+        The Blue Line stub, or None if it could not be loaded.
+    """
     try:
         layout = json.loads(path.read_text(encoding="utf-8"))
         return TrackStub("Blue Line", blocks_from_layout(layout, sections))

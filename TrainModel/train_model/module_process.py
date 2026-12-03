@@ -53,13 +53,13 @@ MODULE_NAME = "train-model"
 #: where at 10x a moving train changes 100 times a second.
 FULL_VIEW_INTERVAL_S = 0.05
 #: The same when the harness found software rendering: 4 a second. A
-#: placeholder, to be tuned on the target; the 2026-11-04 software run at
-#: 20 a second saturated every core.
+#: placeholder to tune on target hardware. Rendering at 20 a second
+#: saturated every core in the 2026-11-04 software run.
 LOW_VIEW_INTERVAL_S = 0.25
 
 
 def view_interval_s() -> float:
-    """Seconds between redraws; longer when the harness found CPU rendering."""
+    """Return the redraw interval in seconds for this renderer."""
     if os.environ.get(LOW_FRAME_RATE_ENV):
         return LOW_VIEW_INTERVAL_S
     return FULL_VIEW_INTERVAL_S
@@ -113,6 +113,16 @@ class TrainModelProcess(QObject):
     ) -> dict[str, Any]:
         """Follow the roster in ``inputs``, then step each train.
 
+        Args:
+            tick: Harness tick number.
+            dt: Step duration in seconds.
+            sim_time_s: Shared harness time in seconds.
+            inputs: Incoming harness payload containing the fleet
+                roster.
+
+        Returns:
+            The outgoing harness payload with train outputs.
+
         Raises:
             TickRejectedError: If ``inputs`` has no ``trains`` object.
         """
@@ -143,7 +153,7 @@ class TrainModelProcess(QObject):
                     self._epochs[train_id] + state.elapsed_s - sim_time_s
                 )
                 if state.set_clock_drift(drift_s, tick):
-                    # Normal process diagnostics; the harness owns the log.
+                    # The harness owns the log for process diagnostics.
                     print(
                         f"[{MODULE_NAME}] train {train_id!r} clock drift "
                         f"{drift_s:+.9f} s at tick {tick}",
@@ -163,7 +173,8 @@ class TrainModelProcess(QObject):
         for train_id, entry in trains.items():
             if train_id not in self._fleet:
                 line = entry.get("line", "") if isinstance(
-                    entry, Mapping) else ""
+                    entry, Mapping
+                ) else ""
                 self._fleet.add(train_id, str(line))
 
 
