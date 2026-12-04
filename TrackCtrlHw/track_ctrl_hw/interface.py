@@ -296,8 +296,6 @@ class ProgramInfo:
     checksum: str
     boolean_count: int
     statement_count: int
-    # Compiler warnings; a program with errors is never loaded.
-    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,6 +366,10 @@ class WaysideSnapshot:
     vital: VitalInfo | None = None
     # Outputs the vital block changed on the last scan, ``NAME 1->0``.
     overrides: tuple[str, ...] = ()
+    # Switches the programmer holds by hand, in maintenance only.
+    hand_switches: Mapping[BlockKey, SwitchPosition] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +385,8 @@ class TrackControllerSnapshot:
     # if not, what is missing, one line per cause.
     ready: bool
     not_ready: tuple[str, ...]
+    # Whether the CTC Office commands any switch: maintenance mode.
+    maintenance: bool = False
 
 
 # ------------------------------------------------------------------ #
@@ -426,12 +430,22 @@ class TrackController(Protocol):
 
         The new program takes effect at the next scan. Until then every
         signal of that wayside shows red and every track circuit sends
-        speed 0, authority 0.
+        speed 0, authority 0. A program with an error or a warning is
+        refused, and nothing changes.
         """
+        ...
+
+    def set_switch(
+        self, wayside_id: str, switch_id: str,
+        position: SwitchPosition | None,
+    ) -> None:
+        """Hold one switch by hand, or with ``None`` release it. Only in
+        maintenance, whose end releases them all."""
         ...
 
     # Test UI only. The central harness never calls it.
 
     def reset(self) -> None:
-        """Return every wayside to its state just after loading."""
+        """Return every wayside to its state just after its database was
+        loaded: with no program."""
         ...

@@ -200,7 +200,7 @@ Item {
                     kind: active ? "warning" : "info"
                     heading: active ? qsTr("CTC MAINTENANCE") : qsTr("NO CTC MAINTENANCE")
                     body: active
-                        ? tc.maintenanceText + qsTr(". The PLC program decides what to do with them.")
+                        ? tc.maintenanceText + qsTr(". A commanded switch is obeyed over the PLC program.")
                         : qsTr("No block closed and no switch commanded by the CTC Office here.")
                 }
 
@@ -284,11 +284,28 @@ Item {
                     title: qsTr("Switches")
                     bodyPadding: 0
 
-                    headerItems: Shared.StatusBadge {
-                        visible: tc.switchCount > 0
-                        variant: tc.switchesAgreeing === tc.switchCount ? "ok" : "fault"
-                        label: qsTr("%1 of %2 agreeing").arg(tc.switchesAgreeing).arg(tc.switchCount)
-                    }
+                    headerItems: [
+                        Shared.StatusBadge {
+                            visible: tc.switchCount > 0
+                            variant: tc.switchesAgreeing === tc.switchCount ? "ok" : "fault"
+                            label: qsTr("%1 of %2 agreeing").arg(tc.switchesAgreeing).arg(tc.switchCount)
+                        },
+                        Shared.AppButton {
+                            objectName: "setSwitchButton"
+                            size: "small"
+                            visible: tc.switchCount > 0
+                            enabled: tc.inMaintenance
+                            text: qsTr("Set by hand")
+                            tooltip: tc.inMaintenance ? ""
+                                : qsTr("Only while the CTC Office has the line in maintenance")
+                            onClicked: {
+                                // Once: a list that follows every refresh
+                                // would reset the choice being made.
+                                handSwitch.switches = tc.switchChoices;
+                                handSwitch.open();
+                            }
+                        }
+                    ]
 
                     DataTable {
                         Layout.fillWidth: true
@@ -359,6 +376,14 @@ Item {
         waysideName: page.waysideName
         sentText: tc.uplinkText
         readyText: tc.reportReadyText
+    }
+
+    HandSwitchDialog {
+        id: handSwitch
+        objectName: "handSwitch"
+        anchors.fill: parent
+        meta: page.waysideName
+        onSwitchSet: function (switchId, position) { tc.setSwitch(switchId, position); }
     }
 
     ModalDialog {

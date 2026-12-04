@@ -687,7 +687,7 @@ class ReadinessTest(unittest.TestCase):
         self.assertTrue(detail.endswith("no PLC program"))
         # Every wayside reports, and none is ready.
         waysides = loop.ctc_view["waysides"]
-        self.assertEqual(len(waysides), 6)
+        self.assertEqual(len(waysides), 3)
         self.assertFalse(any(each["ready"] for each in waysides))
 
         # A person loads the programs; the run starts.

@@ -145,6 +145,22 @@ class TrackControllerState(QObject):
             return
         self.refresh()
 
+    @Slot(str, str)
+    def setSwitch(  # noqa: N802
+        self, switch_id: str, position: str
+    ) -> None:
+        """Hold a switch of the wayside on screen by hand, or release it
+        with "". Only in maintenance."""
+        try:
+            self._controller.set_switch(
+                self._selected, switch_id,
+                position or None,  # type: ignore[arg-type]
+            )
+        except TrackControllerError as error:
+            self.problem.emit("Switch not set", str(error), [])
+            return
+        self.refresh()
+
     @Slot(str)
     def selectWayside(self, wayside_id: str) -> None:  # noqa: N802
         """Show another loaded wayside."""
@@ -188,6 +204,9 @@ class TrackControllerState(QObject):
             else f"Not ready: {report.reason}",
             "maintenance": "" if wayside is None
             else views.maintenance_text(wayside),
+            "inMaintenance": snapshot.maintenance,
+            "switchChoices": [] if wayside is None
+            else views.switch_choices(wayside),
             "testUi": self._server.connected,
             "source": (
                 "Inputs from test UI" if self._server.connected
@@ -286,6 +305,18 @@ class TrackControllerState(QObject):
         """The CTC Office's closures and switch commands in the wayside
         on screen, or "" when there are none."""
         return self._scalar("maintenance")
+
+    @Property(bool, notify=changed)
+    def inMaintenance(self) -> bool:  # noqa: N802
+        """Whether the CTC Office commands a switch of the line, so that
+        switches may be set by hand."""
+        return self._scalar("inMaintenance")
+
+    @Property("QVariantList", notify=changed)
+    def switchChoices(self) -> list[dict[str, Any]]:  # noqa: N802
+        """The switches of the wayside on screen, for the dialog that sets
+        one by hand."""
+        return self._scalar("switchChoices")
 
     @Property(bool, notify=changed)
     def testUiConnected(self) -> bool:  # noqa: N802

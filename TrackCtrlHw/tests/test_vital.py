@@ -15,7 +15,14 @@ from track_ctrl_hw.wayside import (
     speed_limit_whole_mps,
 )
 
-from tests.support import DATA, inputs, keys, loaded, territory
+from tests.support import (
+    DATA,
+    complete,
+    inputs,
+    keys,
+    loaded,
+    territory,
+)
 
 RED = tuple(f"red_wayside_{n}_integration_test" for n in (1, 2, 3))
 
@@ -73,8 +80,16 @@ class Generated(unittest.TestCase):
                     set(program.outputs),
                     {OUT + name for name in output_names(t)},
                 )
+                by_hand = {
+                    f"{kind}_{s.switch_id}" for s in t.switches
+                    for kind in ("HAND", "HANDREV")
+                }
+                # A program is not given the hand-set inputs, only the
+                # vital block is.
+                self.assertFalse(by_hand & input_names(t))
                 self.assertLessEqual(
-                    set(program.inputs), input_names(t) | output_names(t)
+                    set(program.inputs),
+                    input_names(t) | output_names(t) | by_hand,
                 )
 
     def test_snapshot_names_the_vital_block(self) -> None:
@@ -215,17 +230,79 @@ class OverAPermissiveProgram(unittest.TestCase):
             (("G",), [], "green"),
             (("Y",), [], "yellow"),
             (("SG",), ["13"], "red"),
+            (("SG",), ["12"], "red"),   # the block the switch is listed on
         ):
             controller = HwTrackController()
             controller.load_territory(t)
-            source = "VAR_OUT SIG_12_R SIG_12_Y SIG_12_G SIG_12_SG\n"
-            source += "".join(f"SIG_12_{a} := 1\n" for a in lit)
-            controller.load_program("1", source, "sig.plc")
+            source = "".join(
+                f"VAR_OUT SIG_12_{a}\nSIG_12_{a} := 1\n" for a in lit)
+            controller.load_program("1", complete(source, t), "sig.plc")
             k12 = keys(controller)["12"]
             out = controller.step(0.1, inputs(controller, occupied=occupied))
             with self.subTest(lit=lit, occupied=occupied):
                 self.assertEqual(
                     out.track_model.signal_commands[k12], expected)
+
+    def test_a_yellow_signal_halves_its_blocks_speed(self) -> None:
+        from track_ctrl_hw.controller import HwTrackController
+
+        t = territory(1)
+        source = permissive(t, speed="SPD").replace(
+            "SIG_12_SG := 1", "SIG_12_SG := 0").replace(
+            "SIG_12_Y := 0", "SIG_12_Y := 1")
+        controller = HwTrackController()
+        controller.load_territory(t)
+        controller.load_program("1", source, "yellow.plc")
+        controller.step(0.1, inputs(controller))
+        # Half of what would have gone out, rounded down: limit 12.
+        for speed, expected in ((1, 0), (2, 1), (11, 5), (12, 6), (31, 6)):
+            out = controller.step(0.1, inputs(
+                controller, suggestions={"12": (speed, 3), "5": (speed, 3)}))
+            sent = by_number(out.track_model.track_circuits)
+            with self.subTest(speed=speed):
+                self.assertEqual(sent["12"].speed_mps, expected)
+                self.assertEqual(sent["5"].speed_mps, min(speed, 12))
+
+    def test_a_train_held_at_speed_0_frees_its_switch(self) -> None:
+        # Listed block 12, points on 13. Only a train stopped on the listed
+        # block gives the switch back; one on the points never does.
+        for occupied, speed, expected in (
+            (["12"], 0, "reverse"), (["12"], 5, "normal"),
+            (["13"], 0, "normal"), (["12", "13"], 0, "normal"),
+        ):
+            from track_ctrl_hw.controller import HwTrackController
+
+            t = territory(1)
+            controller = HwTrackController()
+            controller.load_territory(t)
+            controller.load_program(
+                "1", permissive(t, speed="SPD"), "open.plc")
+            out = controller.step(0.1, inputs(
+                controller, occupied=occupied, reported={"12": "normal"},
+                suggestions={"12": (speed, 3)}))
+            with self.subTest(occupied=occupied, speed=speed):
+                self.assertEqual(
+                    by_number(out.track_model.switch_commands)["12"],
+                    expected)
+
+    def test_maintenance_is_a_command_on_any_switch_of_the_line(self) -> None:
+        from track_ctrl_hw.controller import HwTrackController
+
+        controller = HwTrackController()
+        for number in (1, 2):
+            t = red(number)
+            controller.load_territory(t)
+            controller.load_program(
+                t.wayside_id,
+                complete("VAR_IN MAINT\nVAR_OUT XING_11\nXING_11 := MAINT\n"
+                         if number == 1 else "", t),
+                "maint.plc")
+        crossing = keys(controller)["11"]
+        for commands, expected in (({}, False), ({"27": "reverse"}, True)):
+            out = controller.step(0.1, inputs(
+                controller, switch_commands=commands))
+            self.assertEqual(
+                out.track_model.crossing_commands[crossing], expected)
 
     def test_crossing_active_for_a_train_on_or_beside_it(self) -> None:
         for occupied, expected in (

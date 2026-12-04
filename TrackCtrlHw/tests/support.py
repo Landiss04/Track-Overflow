@@ -14,7 +14,9 @@ from track_ctrl_hw.interface import (
     TrackControllerInputs,
     TrackModelInputs,
 )
+from track_ctrl_hw.plc import compile_program
 from track_ctrl_hw.territory import load_territory_file
+from track_ctrl_hw.wayside import output_names
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 
@@ -30,6 +32,18 @@ def program_source(number: int) -> str:
     """The sample PLC program written for that wayside."""
     path = DATA / "plc" / f"green_wayside_{number}.plc"
     return path.read_text(encoding="utf-8")
+
+
+def complete(source: str, wayside: Territory) -> str:
+    """``source`` with every output it does not drive held at 0: a program
+    that leaves one undriven is refused."""
+    missing = sorted(
+        output_names(wayside) - set(compile_program(source).outputs))
+    return "\n".join([
+        source.rstrip("\n"),
+        "VAR_OUT " + " ".join(missing),
+        *(f"{name} := 0" for name in missing),
+    ]) + "\n"
 
 
 def loaded(*numbers: int, programs: bool = True) -> HwTrackController:

@@ -1,5 +1,5 @@
-// Compile warnings: load into wayside 1 and it loads, with every
-// warning listed under the i button (PLC program details).
+// Compile warnings: load into wayside 1 and it is refused, with every
+// warning listed. A warning blocks a program like an error.
 
 VAR_IN  OCC_1 OCC_2 OCC_3 MAINT
 VAR_IN  OCC_2                       // declared twice

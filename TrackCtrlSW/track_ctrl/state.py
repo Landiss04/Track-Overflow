@@ -322,7 +322,7 @@ class TrackControllerState(QObject):
             rows.append(
                 {
                     "id": controller.config.controller_id,
-                    "span": f"{blocks[0].label} – {blocks[-1].label}",
+                    "span": controller.span,
                     "block_count": len(blocks),
                     "occupied": occupied,
                     "iteration": controller.iteration,
@@ -361,6 +361,12 @@ class TrackControllerState(QObject):
         """Whether the selected wayside has a committed program running."""
         controller = self._controller
         return controller is not None and controller.program is not None
+
+    @Property(str, notify=controllerChanged)
+    def holdReason(self) -> str:
+        """Why the selected wayside holds its fail-safe outputs, or ""."""
+        controller = self._controller
+        return "" if controller is None else controller.holding
 
     @Property(QUrl, constant=True)
     def layoutFolder(self) -> QUrl:
@@ -421,10 +427,7 @@ class TrackControllerState(QObject):
                 else "Automatic"
             ),
             "block_count": len(controller.blocks),
-            "span": (
-                f"{controller.blocks[0].label} – "
-                f"{controller.blocks[-1].label}"
-            ),
+            "span": controller.span,
             "circuits": len(controller.track_circuits),
             "carrying": carrying,
             "suggested_blocks": len(controller.suggestions),
@@ -789,6 +792,11 @@ class TrackControllerState(QObject):
             return
 
         trial = controller.trial(program)
+        if trial.channel_fault:
+            self._diagnostics.append({
+                "severity": SEVERITY_ERROR, "line": 0,
+                "message": trial.channel_fault,
+            })
 
         # Warnings found while scanning are added to the compiler's, so
         # the parser pane and the commit gate see one list. The static
@@ -871,7 +879,7 @@ class TrackControllerState(QObject):
             self.terminalChanged.emit()
             return
         entry = controller.commit(self._buffer, self._buffer_file)
-        controller.scan()
+        self._system.rescan(controller.config.controller_id)
 
         self._log(
             f"[{stamp}] committed iteration #{entry.number} to "
@@ -948,7 +956,7 @@ class TrackControllerState(QObject):
             raise KeyError(f"unknown switch: {switch_id}")
 
         controller.manual_switches[switch_id] = reverse
-        controller.scan()
+        self._system.rescan(controller.config.controller_id)
         note = ""
         if switch_id in controller.ctc_switch_commands:
             note = "; the CTC Office's command for it takes precedence"
@@ -968,7 +976,7 @@ class TrackControllerState(QObject):
             return
         if controller.manual_switches.pop(switch_id, None) is None:
             return
-        controller.scan()
+        self._system.rescan(controller.config.controller_id)
         self._log(
             f"[{self._stamp()}] {switch_id} released back to the program"
         )

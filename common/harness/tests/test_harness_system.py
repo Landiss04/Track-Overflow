@@ -325,8 +325,7 @@ class NotReadyTest(unittest.TestCase):
         self.assertEqual(source, TRACK_CONTROLLER_SW)
         self.assertEqual(
             detail,
-            "Green: GTC-01, GTC-02, GTC-03, GTC-04, GTC-05, GTC-06: "
-            "no PLC program",
+            "Green: GTC-01, GTC-02, GTC-03: no PLC program",
         )
         self.assertEqual(exit_codes, dict.fromkeys(MODULE_NAMES, 0))
 

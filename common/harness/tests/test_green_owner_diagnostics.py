@@ -36,7 +36,7 @@ def _observation(loop):
     """
     auto = loop.ctc._auto
     plans = {plan.train_id: plan for plan in auto.plans}
-    controller = loop.wayside_state.system.controllers["GTC-03"]
+    controller = loop.wayside_state.system.controllers["GTC-02"]
     image = controller.build_scan_inputs(controller.inputs)
     raw = controller.program.scan(image).values
     suggestions = loop.outputs[CTC_OFFICE]["track_controller"]["suggestions"]

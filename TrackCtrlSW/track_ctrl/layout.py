@@ -35,7 +35,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -47,10 +47,31 @@ YARD = "yard"
 #: Each line needs at least this many wayside controllers (D014).
 MIN_CONTROLLERS = 2
 
-#: How many wayside controllers each line is built with. Fixed by the
-#: track, like the blocks: the user never chooses it. A line not listed
-#: is built with the fewest D014 allows.
-WAYSIDE_COUNTS: dict[str, int] = {"Green": 6, "Red": 5}
+def _blocks(first: int, last: int) -> tuple[str, ...]:
+    step = 1 if last >= first else -1
+    return tuple(str(n) for n in range(first, last + step, step))
+
+
+#: The blocks each wayside of a line governs, in wayside order. Fixed by
+#: the track, like the blocks: the user never chooses it. The hardware
+#: Track Controller's databases (``TrackCtrlHw/data/waysides``) cut the
+#: lines the same way, so a wayside's PLC program means the same on
+#: either variant. Every switch's points and legs are in one wayside,
+#: except Red 27's reverse leg, 76, and so is everything a Green loop
+#: guard and the crowding count read.
+WAYSIDE_CUTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "Green": (
+        (*_blocks(1, 50), *_blocks(145, 150)),
+        _blocks(51, 101),
+        _blocks(102, 144),
+    ),
+    "Red": (
+        (*_blocks(1, 24), *_blocks(73, 76)),
+        (*_blocks(25, 45), *_blocks(67, 72)),
+        _blocks(46, 66),
+    ),
+}
+
 
 @dataclass(frozen=True)
 class LoopGuard:
@@ -67,8 +88,7 @@ class LoopGuard:
     section (``section``) is clear: a train already in it, or on a block
     that commits it to it, finishes its run first. The approach stops
     short of any block whose train would lock a switch of the way out.
-    The waysides involved tell each other these blocks' occupancy over
-    the link between track controllers (``ControllerConfig.peer_blocks``).
+    One wayside governs every block and switch of a guard.
     """
 
     #: Names the PLC bit ``DRAIN_<name>``: the two-way section it guards.
@@ -85,11 +105,6 @@ class LoopGuard:
     section: tuple[str, ...]
 
 
-def _blocks(first: int, last: int) -> tuple[str, ...]:
-    step = 1 if last >= first else -1
-    return tuple(str(n) for n in range(first, last + step, step))
-
-
 #: Each line's loop guards, fixed by the track chart. Green: the loop
 #: 86..100 drains through section N (77..85) to 101; the loop 12..1 drains
 #: through 13..28 (sections D to F) to 29.
@@ -102,34 +117,24 @@ LOOP_GUARDS: dict[str, tuple[LoopGuard, ...]] = {
 
 @dataclass(frozen=True)
 class CountGuard:
-    """Holds trains out of a wayside's territory while it is crowded.
+    """Holds trains out of a stretch of track while it is crowded.
 
-    The ``source`` wayside tells another, over the link between track
-    controllers, how many of its blocks are occupied, as a whole number
-    in ``width`` bits (``PEER_CNT_<source>_b``, least significant
-    first). While that count is over ``limit``, the receiving wayside
-    holds its ``hold`` blocks, the ones a train enters the source's
-    territory from.
+    While more than ``limit`` of ``blocks`` are occupied, the ``hold``
+    blocks, the ones a train enters the stretch from, are held. One
+    wayside governs them all.
     """
 
-    source: str
+    #: Names the PLC bit ``FULL_<name>``.
+    name: str
+    blocks: tuple[str, ...]
     limit: int
     hold: tuple[str, ...]
-    #: Bits in the count: enough for every block of the source. Set when
-    #: the line is divided.
-    width: int = 0
-
-    @property
-    def token(self) -> str:
-        """The source's id as it appears in a PLC name: ``GTC04``."""
-        return self.source.replace("-", "")
 
 
-#: Each line's count guards. Green: while more than 5 of GTC-04's blocks
-#: (76..100: section N and the loop) are occupied, GTC-03 holds the train
-#: on 75, its block into GTC-04.
+#: Each line's count guards. Green: while more than 5 of 76..100 (section
+#: N and the loop beyond it) are occupied, the train on 75 is held.
 COUNT_GUARDS: dict[str, tuple[CountGuard, ...]] = {
-    "Green": (CountGuard("GTC-04", 5, ("75",)),),
+    "Green": (CountGuard("N", _blocks(76, 100), 5, ("75",)),),
 }
 
 #: Identity colours from the track chart. Any other line is neutral.
@@ -199,32 +204,42 @@ class ControllerConfig:
     #: this territory: the track chart a starter program is written
     #: from. Fixed by the layout; never an input.
     line_next_blocks: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    #: The loop guards this wayside takes part in: it owns an approach
-    #: block or one of the switches. Fixed by the layout.
+    #: The loop guards and count guards that lie in this territory.
+    #: Fixed by the layout.
     guards: tuple[LoopGuard, ...] = ()
-    #: The count guards this wayside holds trains for. Fixed by the
-    #: layout.
     count_guards: tuple[CountGuard, ...] = ()
 
     @property
-    def peer_blocks(self) -> tuple[str, ...]:
-        """Other waysides' blocks whose occupancy this one is told, over
-        the link between track controllers: every loop and approach
-        block of its guards that it does not own, and the two-way
-        section's where it sets one of the guard's switches."""
-        found: dict[str, None] = {}
-        for guard in self.guards:
-            sets_switch = any(self.owns(s) for s, _ in guard.switches)
-            for block_id in (*guard.loop, *guard.approach,
-                             *(guard.section if sets_switch else ())):
-                if not self.owns(block_id):
-                    found[block_id] = None
-        return tuple(found)
+    def neighbour_blocks(self) -> tuple[str, ...]:
+        """Blocks of other waysides a train here may move straight on to.
 
-    def occupancy_name(self, block_id: str) -> str:
-        """The PLC input that reads a block's occupancy: ``OCC_n`` for an
-        owned block, ``PEER_OCC_n`` for one told by another wayside."""
-        return f"{'OCC' if self.owns(block_id) else 'PEER_OCC'}_{block_id}"
+        Their occupancy and closure are read, under the same names as an
+        owned block's (``OCC_n``, ``CLOSED_n``), and never driven. The
+        hardware variant shares the same blocks.
+        """
+        found = {
+            after for block_id in self.block_ids
+            for after in self.next_blocks(block_id)
+            if after != YARD and after not in self.block_ids
+        }
+        return tuple(sorted(found, key=_block_order))
+
+    def reads(self, block_id: str) -> bool:
+        """Whether ``OCC_n`` and ``CLOSED_n`` exist here for a block."""
+        return self.owns(block_id) or block_id in self.neighbour_blocks
+
+    @property
+    def span(self) -> str:
+        """The block numbers governed, as runs: ``1..50, 145..150``."""
+        runs: list[list[int]] = []
+        for number in sorted(int(b) for b in self.block_ids):
+            if runs and number == runs[-1][1] + 1:
+                runs[-1][1] = number
+            else:
+                runs.append([number, number])
+        return ", ".join(
+            str(a) if a == b else f"{a}..{b}" for a, b in runs
+        )
 
     @property
     def signals(self) -> tuple[str, ...]:
@@ -275,12 +290,13 @@ class ControllerConfig:
     def crossing_approach(self, crossing_id: str) -> tuple[str, ...]:
         """Blocks whose occupancy must arm a crossing.
 
-        Its own block and the ones beside it that this wayside owns. The
-        vital layer treats this as a floor.
+        Its own block and the ones beside it, the next wayside's
+        included where this one reads it. The vital layer treats this as
+        a floor.
         """
         return tuple(sorted(
             (each for each in (crossing_id, *self.neighbours(crossing_id))
-             if each in self.block_ids),
+             if self.reads(each)),
             key=_block_order,
         ))
 
@@ -378,8 +394,20 @@ class LineLayout:
     @property
     def default_controllers(self) -> int:
         """How many waysides this line is built with."""
-        wanted = WAYSIDE_COUNTS.get(self.key, MIN_CONTROLLERS)
+        cut = self._cut()
+        if cut is not None:
+            return len(cut)
+        wanted = MIN_CONTROLLERS
         return max(self.min_controllers, min(wanted, self.max_controllers))
+
+    def _cut(self) -> tuple[tuple[str, ...], ...] | None:
+        """The line's own cut, if it covers exactly these blocks."""
+        cut = WAYSIDE_CUTS.get(self.key)
+        if cut is None:
+            return None
+        covered = sorted(b for part in cut for b in part)
+        ours = sorted(b.block_id for b in self.blocks)
+        return cut if covered == ours else None
 
     def block(self, block_id: str) -> Block:
         """Return one block by id."""
@@ -398,18 +426,18 @@ class LineLayout:
     def divide(self, controller_count: int | None = None) -> "LineLayout":
         """Divide the line's blocks among the waysides it is built with.
 
-        The number of waysides is fixed by the track (``WAYSIDE_COUNTS``),
-        so the user never chooses it. ``controller_count`` overrides it
-        for tests only.
+        The waysides are fixed by the track (``WAYSIDE_CUTS``), so the
+        user never chooses them. ``controller_count``, for tests only,
+        divides the line into that many contiguous runs of block numbers
+        instead, as does a line with no cut of its own.
 
-        Each wayside owns a contiguous run of block numbers. That run
-        does not have to line up with a section boundary, and a switch
-        belongs to the wayside that owns the block it is listed on, even
-        if the switch's legs lead into a neighbouring territory.
+        A switch belongs to the wayside that owns the block it is listed
+        on, even if its legs lead into a neighbouring territory.
 
         Raises:
             LayoutError: If the count is outside what this line allows.
         """
+        cut = self._cut() if controller_count is None else None
         if controller_count is None:
             controller_count = self.default_controllers
         if isinstance(controller_count, bool) or not isinstance(
@@ -431,13 +459,12 @@ class LineLayout:
         directions = tuple(
             (block.block_id, block.next_blocks) for block in self.blocks
         )
+        territories = cut or tuple(
+            tuple(block.block_id for block in self.blocks[start:stop])
+            for start, stop in _partition(len(self.blocks), controller_count)
+        )
         configs: list[ControllerConfig] = []
-        for position, (start, stop) in enumerate(
-            _partition(len(self.blocks), controller_count), start=1
-        ):
-            owned_ids = tuple(
-                block.block_id for block in self.blocks[start:stop]
-            )
+        for position, owned_ids in enumerate(territories, start=1):
             configs.append(
                 ControllerConfig(
                     controller_id=f"{prefix}TC-{position:02d}",
@@ -455,21 +482,16 @@ class LineLayout:
                     line_next_blocks=directions,
                     guards=tuple(
                         guard for guard in LOOP_GUARDS.get(self.key, ())
-                        if any(b in owned_ids for b in guard.approach)
-                        or any(s in owned_ids for s, _ in guard.switches)
+                        if {*guard.loop, *guard.approach, *guard.section,
+                            *(s for s, _ in guard.switches)}
+                        <= set(owned_ids)
+                    ),
+                    count_guards=tuple(
+                        count for count in COUNT_GUARDS.get(self.key, ())
+                        if {*count.blocks, *count.hold} <= set(owned_ids)
                     ),
                 )
             )
-        sizes = {c.controller_id: len(c.block_ids) for c in configs}
-        configs = [
-            replace(config, count_guards=tuple(
-                replace(guard, width=sizes[guard.source].bit_length())
-                for guard in COUNT_GUARDS.get(self.key, ())
-                if guard.source in sizes
-                and any(b in config.block_ids for b in guard.hold)
-            ))
-            for config in configs
-        ]
         return LineLayout(
             key=self.key,
             blocks=self.blocks,
@@ -738,7 +760,7 @@ def build_default_system() -> tuple[LineLayout, ...]:
         LayoutError: If a layout file is missing or malformed.
     """
     lines: list[LineLayout] = []
-    for key in WAYSIDE_COUNTS:
+    for key in WAYSIDE_CUTS:
         parsed = load_layout_file(
             default_layout_dir() / f"{key.lower()}_line.json"
         )

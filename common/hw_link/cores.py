@@ -83,6 +83,11 @@ class TrackCore:
                     args["wayside_id"], args["source"], args["file_name"]
                 )
             )
+        if name == "set_switch":
+            self.controller.set_switch(
+                args["wayside_id"], args["switch_id"], args["position"]
+            )
+            return None
         if name == "reset":
             self.controller.reset()
             return None

@@ -256,8 +256,7 @@ class SwitchState:
     """One switch as the UI shows it."""
 
     switch: BlockKey
-    # None while the wayside runs no program and drives nothing.
-    commanded: SwitchPosition | None
+    commanded: SwitchPosition
     reported: SwitchPosition | None
 
 

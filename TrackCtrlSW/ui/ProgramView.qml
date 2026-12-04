@@ -483,8 +483,11 @@ Item {
                         ? qsTr("No track is loaded. Load a track, then write "
                             + "or load a PLC program for every wayside.")
                         : !wayside.hasProgram
-                        ? qsTr("No program is running on this wayside, so it "
-                            + "transmits nothing. RUN, then COMMIT a program.")
+                        ? qsTr("No program is running on this wayside, so its "
+                            + "whole line holds its fail-safe outputs. RUN, "
+                            + "then COMMIT a program.")
+                        : wayside.holdReason !== ""
+                        ? qsTr("Holding fail-safe outputs. ") + wayside.holdReason
                         : qsTr("Running iteration #") + wayside.controller.iteration
                         + qsTr(" — ") + wayside.controller.file
                         + qsTr(". The wayside executes the committed program, "

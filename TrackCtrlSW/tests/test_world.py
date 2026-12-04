@@ -8,7 +8,7 @@ No Qt is needed. Each test drives the Qt-free module through the world,
 exactly as the test UI does each tick, and reads the controller's input
 card and outputs.
 
-All of these use GTC-01, the first Green wayside. It owns blocks 1 to 25;
+All of these use GTC-01, the first Green wayside. It owns blocks 1 to 50 and 145 to 150;
 switch 12 (reverse leg to block 1), whose signal stands on block 12; and
 crossing 19. Blocks 1 to 12 are posted at 12 m/s, 13 to 16 at 19 m/s.
 """
@@ -36,7 +36,7 @@ def bare_program(
     gate: bool = True,
     reverse_switch: bool = False,
 ) -> str:
-    """A program that drives every output and reads no input.
+    """A program that drives every output and reads only the speed.
 
     It passes every suggestion (``gate``), lights every signal GREEN and
     never arms a crossing, so it is a program that ignores the world.
@@ -50,6 +50,9 @@ def bare_program(
             value = "1"
         elif name.startswith("SW_"):
             value = "1" if reverse_switch else "0"
+        elif name.startswith("CMD_"):
+            value = name.replace("CMD_", "SPD_")
+            lines.append(f"VAR_IN {value}")
         else:
             value = "0"
         lines.append(f"VAR_OUT {name}")
@@ -99,8 +102,52 @@ class WorldAndController(unittest.TestCase):
         self.rig.tick()
         self.assertEqual(self.aspect(), "RED")
 
-    def test_occupancy_ahead_makes_the_program_show_yellow(self) -> None:
+    def test_a_train_on_the_points_turns_the_signal_red(self) -> None:
+        # Switch 12 is listed on 12; its points are on 13.
         self.world.set_occupancy(self.key("13"), True)
+        self.rig.tick()
+        self.assertEqual(self.aspect(), "RED")
+
+    def test_the_vital_code_turns_a_signal_red(self) -> None:
+        # A program that always shows green: a train on or a closure of
+        # either block, and a moving switch, override it.
+        self.commit(bare_program(self.controller))
+        self.assertEqual(self.aspect(), "GREEN")
+        for block in ("12", "13"):
+            self.world.set_occupancy(self.key(block), True)
+            self.rig.tick()
+            self.assertEqual(self.aspect(), "RED", block)
+            self.assertIn("signal_protects_block", self.rules())
+            self.world.set_occupancy(self.key(block), False)
+            self.world.set_closed(self.key(block), True)
+            self.rig.tick()
+            self.assertEqual(self.aspect(), "RED", block)
+            self.world.set_closed(self.key(block), False)
+            self.rig.tick()
+            self.assertEqual(self.aspect(), "GREEN", block)
+        self.world.set_switch_stuck(self.key("12"), True)
+        self.commit(bare_program(self.controller, reverse_switch=True))
+        self.assertEqual(self.aspect(), "RED")
+
+    def test_a_moving_switch_stops_its_points_block_too(self) -> None:
+        self.world.set_switch_stuck(self.key("12"), True)
+        self.commit(bare_program(self.controller, reverse_switch=True))
+        self.assertEqual(self.circuit("12"), (0, 0))
+        self.assertEqual(self.circuit("13"), (0, 0))
+        self.assertGreater(self.circuit("14")[1], 0)
+
+    def test_the_vital_code_holds_a_train_the_program_lets_go(self) -> None:
+        # Block 6 leads to block 5.
+        self.commit(bare_program(self.controller))
+        self.world.set_occupancy(self.key("6"), True)
+        self.world.set_occupancy(self.key("5"), True)
+        self.rig.tick()
+        self.assertEqual(self.circuit("6"), (0, 0))
+        self.assertGreater(self.circuit("5")[1], 0)
+        self.assertIn("next_block_occupied", self.rules())
+
+    def test_occupancy_ahead_makes_the_program_show_yellow(self) -> None:
+        self.world.set_occupancy(self.key("14"), True)
         self.rig.tick()
         self.assertEqual(self.aspect(), "YELLOW")
 
@@ -238,7 +285,7 @@ class WorldAndController(unittest.TestCase):
         from track_ctrl import vital
 
         controller = self.controller
-        width = vital.speed_width(controller.blocks)
+        width = vital.SPEED_BITS
         for block in controller.blocks:
             limit = block.whole_speed_limit_mps
             for speed in range(0, 2 * (1 << width) + 5):
@@ -251,15 +298,24 @@ class WorldAndController(unittest.TestCase):
                 )
             controller.clear_suggestion(block.block_id)
 
-    def test_a_program_cannot_declare_the_speed_bits(self) -> None:
-        from track_ctrl.plc import compile_program
+    def test_a_program_sets_the_speed_up_to_the_posted_limit(self) -> None:
+        # Block 3 is posted at 12 m/s; the CTC Office suggests 12.
+        source = bare_program(self.controller)
+        for speed, expected in ((0, 0), (7, 7), (12, 12), (13, 12), (31, 12)):
+            mine = source
+            for bit in range(5):
+                mine = mine.replace(
+                    f"CMD_3_{bit} := SPD_3_{bit}",
+                    f"CMD_3_{bit} := {speed >> bit & 1}")
+            self.commit(mine)
+            with self.subTest(speed=speed):
+                self.assertEqual(self.circuit("3"), (expected, 4))
 
-        program = compile_program(
-            "VAR_IN SUGSPD_3_0\nVAR_OUT AUTH_3\nAUTH_3 := SUGSPD_3_0\n")
-        messages = [d.message for d in self.controller.check_program(program)]
-        self.assertTrue(any("SUGSPD_3_0 is not an input" in m
-                            for m in messages))
-        self.assertNotIn("SUGSPD_3_0", self.controller.input_names())
+    def test_a_speed_over_31_is_clamped_not_refused(self) -> None:
+        for speed in (32, 33, 64, 1000):
+            self.world.set_suggestion(self.key("3"), speed, 4)
+            self.rig.tick()
+            self.assertEqual(self.circuit("3"), (12, 4))
 
     def test_a_suggestion_can_be_set_on_every_block_at_once(self) -> None:
         keys = [self.key(block.block_id) for block in self.controller.blocks]
@@ -314,13 +370,19 @@ class WorldAndController(unittest.TestCase):
         self.assertIn("CTCREV_12", self.controller.input_names())
         self.assertNotIn("CTCCMD_12", self.controller.input_names())
 
-    def test_the_vital_code_does_not_replace_the_programs_choice(self) -> None:
-        # A program that ignores the CTC's command keeps its own choice:
-        # the vital code only gates it (here, nothing is under a train).
+    def test_a_ctc_command_wins_over_a_program_that_ignores_it(self) -> None:
         self.rig.dispatcher_in_maintenance()
         self.world.set_switch_command(self.key("12"), "reverse")
         self.commit(bare_program(self.controller, reverse_switch=False))
-        self.assertFalse(self.controller.switch_commands["12"])
+        self.assertTrue(self.controller.switch_commands["12"])
+        self.assertIn("ctc_switch_command", self.rules())
+
+    def test_a_ctc_command_wins_over_a_hand_set_switch(self) -> None:
+        self.rig.dispatcher_in_maintenance()
+        self.world.set_switch_command(self.key("12"), "reverse")
+        self.controller.manual_switches["12"] = False
+        self.rig.tick()
+        self.assertTrue(self.controller.switch_commands["12"])
 
     def test_a_hand_set_switch_is_obeyed_when_the_ctc_has_not_commanded(
         self,
@@ -361,7 +423,7 @@ class WorldAndController(unittest.TestCase):
         self.assertEqual(self.circuit("12"), (5, 3))
         self.assertIn("aspect_speed_cap", self.rules())
 
-    def test_a_wayside_with_no_program_transmits_nothing(self) -> None:
+    def test_a_wayside_with_no_program_holds_everything(self) -> None:
         from rig import default_module
         from track_ctrl.interface import TrackControllerInputs, CtcInputs
         from track_ctrl.interface import BlockKey, Suggestion
@@ -372,10 +434,14 @@ class WorldAndController(unittest.TestCase):
             ctc=CtcInputs(suggestions={
                 BlockKey("Green", "3"): Suggestion(9, 2)}),
         ))
-        self.assertEqual(out.track_model.track_circuits, {})
-        self.assertEqual(out.track_model.switch_commands, {})
-        self.assertEqual(out.track_model.signal_commands, {})
-        # Only the crossings are driven: a crossing's default is armed.
+        self.assertEqual(
+            {(c.speed_mps, c.authority_blocks)
+             for c in out.track_model.track_circuits.values()}, {(0, 0)})
+        # No report yet: where the wayside last commanded them.
+        self.assertEqual(
+            set(out.track_model.switch_commands.values()), {"normal"})
+        self.assertEqual(
+            set(out.track_model.signal_commands.values()), {"red"})
         self.assertTrue(out.track_model.crossing_commands)
         self.assertTrue(all(out.track_model.crossing_commands.values()))
 
@@ -472,8 +538,8 @@ class TheWorldItself(unittest.TestCase):
         trains = list(rig.world.trains)
         rig.world.set_closed(rig.key("7"), True)
         parsed = load_layout_file(default_layout_dir() / "green_line.json")
-        rig.module.load_track(parsed.divide(3))
-        # The same blocks under fewer waysides: nothing for the world to
+        rig.module.load_track(parsed.divide(5))
+        # The same blocks under other waysides: nothing for the world to
         # relearn, so nothing moves and nothing is forgotten.
         self.assertFalse(rig.world.load_topology(topology(rig.module)))
         self.assertEqual(rig.world.trains, trains)
@@ -486,7 +552,7 @@ class TheWorldItself(unittest.TestCase):
         red_trains = [t for t in rig.world.trains if t.line == "Red"]
         entries = [
             e for e in topology(rig.module)
-            if not (e["line_key"] == "Green" and e["id"] == "GTC-06")
+            if not (e["line_key"] == "Green" and e["id"] == "GTC-03")
         ]
         rig.world.set_closed(rig.key("7"), True)
         self.assertTrue(rig.world.load_topology(entries))

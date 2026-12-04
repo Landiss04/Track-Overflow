@@ -27,6 +27,12 @@ A scan evaluates assignments top to bottom, exactly once, like a real
 PLC scan cycle. Reading a name that was never declared and has not yet
 been assigned this scan yields ``False`` and raises a warning: an
 undefined read must not be able to produce a permissive output.
+
+Each statement is compiled twice, by different algorithms, as on the
+hardware variant. Channel A (``Program.scan``) parses by recursive descent
+into a tree. Channel B (``Program.scan_b``) parses with the shunting-yard
+algorithm into postfix code and runs that on a stack. The wayside runs both
+on every scan, and holds every output fail-safe when they disagree.
 """
 
 from __future__ import annotations
@@ -34,7 +40,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping
 
 #: Severities a diagnostic can carry. An ``error`` blocks compilation.
 SEVERITY_ERROR = "error"
@@ -198,6 +204,120 @@ class BinaryOp:
 Expression = Literal | Reference | Not | BinaryOp
 
 
+def _python(node: Expression) -> str:
+    """The expression as Python text over locals named ``_NAME``.
+
+    A run of one operator is written flat: Python limits how deep
+    parentheses nest, and a long OR is a deep tree. XOR is ``!=``, which
+    Python would chain, so its operands are always bracketed.
+    """
+    if isinstance(node, Literal):
+        return repr(node.value)
+    if isinstance(node, Reference):
+        return f"_{node.name}"
+    if isinstance(node, Not):
+        return f"(not {_python(node.operand)})"
+    if node.operator == "XOR":
+        return f"({_python(node.left)} != {_python(node.right)})"
+    terms: list[Expression] = []
+    left: Expression = node
+    while isinstance(left, BinaryOp) and left.operator == node.operator:
+        terms.append(left.right)
+        left = left.left
+    terms.append(left)
+    joiner = f" {node.operator.lower()} "
+    return "(" + joiner.join(_python(each) for each in reversed(terms)) + ")"
+
+
+# --- channel B: postfix code, run on a stack ---------------------------
+
+#: ``("push", "1")`` pushes a constant, ``("load", NAME)`` a value, and
+#: ``("op", OPERATOR)`` applies an operator to the top of the stack.
+Instruction = tuple[str, str]
+
+_PRECEDENCE = {"OR": 1, "XOR": 2, "AND": 3, "NOT": 4}
+
+
+def _postfix(text: str, line: int) -> tuple[Instruction, ...]:
+    """Compile an expression for channel B, by the shunting-yard method.
+
+    Raises:
+        PlcSyntaxError: If the code would not leave exactly one value.
+    """
+    code: list[Instruction] = []
+    pending: list[str] = []
+    for token in _tokenize_expression(text, line):
+        if token in ("0", "1"):
+            code.append(("push", token))
+        elif token == "NOT":
+            pending.append(token)
+        elif token in _PRECEDENCE:
+            while (
+                pending and pending[-1] != "("
+                and _PRECEDENCE[pending[-1]] >= _PRECEDENCE[token]
+            ):
+                code.append(("op", pending.pop()))
+            pending.append(token)
+        elif token == "(":
+            pending.append(token)
+        elif token == ")":
+            while pending and pending[-1] != "(":
+                code.append(("op", pending.pop()))
+            if not pending:
+                raise PlcSyntaxError(line, "missing opening parenthesis")
+            pending.pop()
+        else:
+            code.append(("load", token))
+    while pending:
+        operator = pending.pop()
+        if operator == "(":
+            raise PlcSyntaxError(line, "missing closing parenthesis")
+        code.append(("op", operator))
+
+    depth = 0
+    for kind, value in code:
+        if kind != "op":
+            depth += 1
+            continue
+        needed = 1 if value == "NOT" else 2
+        if depth < needed:
+            raise PlcSyntaxError(line, f"{value} is missing an operand")
+        depth -= needed - 1
+    if depth != 1:
+        raise PlcSyntaxError(line, "operands are missing an operator")
+    return tuple(code)
+
+
+def _stack_code(
+    target: str, code: tuple[Instruction, ...], defined: set[str]
+) -> list[str]:
+    """One statement's postfix code as Python lines, one an instruction.
+
+    The depth of the stack before each instruction is known when the
+    program is compiled, so each place on it is a local: ``s0`` is the
+    bottom. ``defined`` is what has a value by now; any other read is 0.
+    """
+    lines: list[str] = []
+    depth = 0
+    for kind, value in code:
+        if kind == "load":
+            source = f"values[{value!r}]" if value in defined else "False"
+            lines.append(f"    s{depth} = {source}")
+            depth += 1
+        elif kind == "push":
+            lines.append(f"    s{depth} = {value == '1'}")
+            depth += 1
+        elif value == "NOT":
+            lines.append(f"    s{depth - 1} = not s{depth - 1}")
+        else:
+            depth -= 1
+            operator = "!=" if value == "XOR" else value.lower()
+            lines.append(
+                f"    s{depth - 1} = s{depth - 1} {operator} s{depth}")
+    lines.append(f"    values[{target!r}] = s0")
+    return lines
+
+
 @dataclass(frozen=True)
 class Program:
     """A compiled, executable PLC program."""
@@ -218,6 +338,8 @@ class Program:
     number: int = 0
     file_name: str = ""
     committed_at: str = ""
+    #: Channel B's code for each assignment: ``(target, code)``, in order.
+    postfix: tuple[tuple[str, tuple[Instruction, ...]], ...] = ()
 
     @property
     def boolean_count(self) -> int:
@@ -236,7 +358,7 @@ class Program:
     def scan(
         self, inputs: Mapping[str, bool]
     ) -> tuple[dict[str, bool], list[Diagnostic]]:
-        """Run one scan cycle over ``inputs``.
+        """Channel A: run one scan cycle over ``inputs``.
 
         Returns every value, and the warnings the scan raised.
 
@@ -245,11 +367,72 @@ class Program:
         against a sandbox copy without the two interfering. (Its
         evaluators are made on the first scan and only cached.)
         """
+        flat = self._flat
+        if flat is not None and self._needs <= inputs.keys():
+            return flat(inputs), []
         values: dict[str, bool] = dict(inputs)
         undefined_reads: list[Diagnostic] = []
         for target, evaluate in self._evaluators:
             values[target] = evaluate(values, undefined_reads)
         return values, undefined_reads
+
+    def scan_b(self, inputs: Mapping[str, bool]) -> dict[str, bool]:
+        """Channel B: the same scan on separately compiled code.
+
+        Returns the declared outputs, which are what the wayside compares
+        with channel A's.
+        """
+        values = {name: inputs.get(name, False) for name in self.inputs}
+        self._stack_run(values)
+        return {name: values.get(name, False) for name in self.outputs}
+
+    @cached_property
+    def _stack_run(self) -> Callable[..., None]:
+        # Channel B's stack code, made on the first scan.
+        lines = ["def run(values):", "    pass"]
+        defined = set(self.inputs)
+        for target, code in self.postfix:
+            lines += _stack_code(target, code, defined)
+            defined.add(target)
+        scope: dict[str, Any] = {}
+        exec("\n".join(lines), {}, scope)
+        return scope["run"]
+
+    def prepare(self) -> None:
+        """Make both channels' code now, rather than on the first scan."""
+        self._flat, self._stack_run
+
+    @cached_property
+    def _needs(self) -> frozenset[str]:
+        return frozenset(self.inputs)
+
+    @cached_property
+    def _flat(
+        self,
+    ) -> Callable[[Mapping[str, bool]], dict[str, bool]] | None:
+        # The whole program as one Python function, several times faster
+        # than an evaluator per tree node. Only for a program with no
+        # diagnostic: one that reads an undefined name has to say so on
+        # every scan, which the evaluators do.
+        if self.diagnostics:
+            return None
+        lines = ["def scan(v):"]
+        lines += [f"    _{name} = v[{name!r}]" for name in self.inputs]
+        lines += [
+            f"    _{target} = {_python(expression)}"
+            for target, expression, _ in self.assignments
+        ]
+        results = ", ".join(
+            f"{target!r}: _{target}"
+            for target in dict.fromkeys(t for t, _, _ in self.assignments)
+        )
+        lines.append("    return {**v, " + results + "}")
+        scope: dict[str, Any] = {}
+        try:
+            exec("\n".join(lines), {}, scope)
+        except (SyntaxError, RecursionError, MemoryError):
+            return None
+        return scope["scan"]
 
     @cached_property
     def _evaluators(self) -> tuple[tuple[str, Evaluator], ...]:
@@ -263,7 +446,8 @@ class Program:
         # Evaluators are functions and do not copy or pickle; a copy
         # makes its own on its first scan.
         state = dict(self.__dict__)
-        state.pop("_evaluators", None)
+        for name in ("_evaluators", "_flat", "_needs", "_stack_run"):
+            state.pop(name, None)
         return state
 
 
@@ -441,6 +625,7 @@ def compile_program(source: str) -> Program:
     inputs: list[str] = []
     outputs: list[str] = []
     assignments: list[tuple[str, Expression, int]] = []
+    postfix: list[tuple[str, tuple[Instruction, ...]]] = []
     diagnostics: list[Diagnostic] = []
     assigned: set[str] = set()
     read_unknown: set[str] = set()
@@ -502,6 +687,13 @@ def compile_program(source: str) -> Program:
                 raise PlcSyntaxError(number, "assignment has no expression")
 
             expression = _ExpressionParser(expression_text, number).parse()
+            code = _postfix(expression_text, number)
+            if expression.names() != {
+                value for kind, value in code if kind == "load"
+            }:
+                raise PlcSyntaxError(
+                    number, "the two channels read this differently"
+                )
             for name in sorted(expression.names()):
                 if name in inputs or name in assigned or name in read_unknown:
                     continue
@@ -515,6 +707,7 @@ def compile_program(source: str) -> Program:
                     )
                 )
             assignments.append((target_name, expression, number))
+            postfix.append((target_name, code))
             assigned.add(target_name)
 
         except PlcSyntaxError as error:
@@ -555,6 +748,7 @@ def compile_program(source: str) -> Program:
         assignments=tuple(assignments),
         diagnostics=tuple(diagnostics),
         declared_at=declared_at,
+        postfix=tuple(postfix),
     )
 
 

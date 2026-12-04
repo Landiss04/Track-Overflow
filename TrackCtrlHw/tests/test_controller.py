@@ -26,7 +26,14 @@ from track_ctrl_hw.plc import Program
 from track_ctrl_hw.territory import parse_territory
 from track_ctrl_hw.wayside import input_names, speed_limit_whole_mps
 
-from tests.support import inputs, keys, loaded, program_source, territory
+from tests.support import (
+    complete,
+    inputs,
+    keys,
+    loaded,
+    program_source,
+    territory,
+)
 
 
 def circuits(controller: HwTrackController, **kwargs: object):
@@ -62,9 +69,6 @@ class Contract(unittest.TestCase):
                 suggestions={k["3"].ref: Suggestion(-1, 2)})),
             replace(inputs(controller), ctc=CtcInputs(
                 suggestions={k["3"].ref: Suggestion(5.5, 2)})),  # type: ignore
-            # Five bits carry at most 31 m/s.
-            replace(inputs(controller), ctc=CtcInputs(
-                suggestions={k["3"].ref: Suggestion(32, 2)})),
             replace(inputs(controller), ctc=CtcInputs(
                 switch_commands={k["12"].ref: "sideways"})),  # type: ignore
             replace(inputs(controller), ctc=CtcInputs(
@@ -105,12 +109,14 @@ class Loading(unittest.TestCase):
         with self.assertRaises(TerritoryError):
             controller.load_territory(clash)
 
-    def test_reload_keeps_a_program_that_fits(self) -> None:
+    def test_a_reload_unloads_the_program_and_says_so(self) -> None:
         controller = loaded(1)
-        self.assertEqual(controller.load_territory(territory(1)), ())
-        self.assertIsNotNone(controller.snapshot().waysides[0].program)
+        (notice,) = controller.load_territory(territory(1))
+        self.assertIn("Wayside 1's PLC program was unloaded", notice)
+        self.assertIsNone(controller.snapshot().waysides[0].program)
+        self.assertFalse(controller.snapshot().ready)
 
-    def test_reload_unloads_a_program_that_does_not_fit(self) -> None:
+    def test_a_reload_with_another_database_unloads_it_too(self) -> None:
         controller = loaded(1)
         smaller = replace(territory(1), blocks=territory(1).blocks[10:])
         smaller = parse_territory({
@@ -133,10 +139,27 @@ class Loading(unittest.TestCase):
         with self.assertRaises(PlcError):
             controller.load_program("7", "VAR_IN OCC_1\n", "x.plc")
 
-    def test_samples_compile_cleanly(self) -> None:
-        controller = loaded(1, 2, 3)
-        for wayside in controller.snapshot().waysides:
-            self.assertEqual(wayside.program.warnings, ())
+    def test_a_program_with_a_warning_is_refused_and_changes_nothing(
+        self,
+    ) -> None:
+        controller = loaded(1)
+        before = controller.snapshot()
+        good = program_source(1)
+        for source, problem in (
+            (good + "AUTH_3 := 0\n", "assigned again"),
+            (good + "SPARE := NEVER_SET\n", "NEVER_SET"),
+            ("VAR_OUT AUTH_3\nAUTH_3 := 1\n", "CMD is not driven"),
+        ):
+            with self.subTest(problem), self.assertRaises(PlcError) as error:
+                controller.load_program("1", source, "warn.plc")
+            self.assertTrue(
+                any(problem in each for each in error.exception.diagnostics),
+                error.exception.diagnostics)
+        self.assertEqual(controller.snapshot(), before)
+
+    def test_the_samples_have_no_problems(self) -> None:
+        # Loading refuses a warning, so loading them is the check.
+        self.assertTrue(loaded(1, 2, 3).snapshot().ready)
 
 
 class FailSafe(unittest.TestCase):
@@ -150,7 +173,7 @@ class FailSafe(unittest.TestCase):
         self.assertEqual(signals, ["red"])
         self.assertTrue(all(out.track_model.crossing_commands.values()))
         wayside = controller.snapshot().waysides[0]
-        self.assertEqual(wayside.holding, "No PLC program is loaded.")
+        self.assertEqual(wayside.holding, "no PLC program")
 
     def test_new_program_holds_until_its_first_scan(self) -> None:
         controller = loaded(1)
@@ -195,7 +218,8 @@ class VitalBlockOverAProgram(unittest.TestCase):
     def test_a_closed_block_gets_no_authority(self) -> None:
         controller = loaded(1, programs=False)
         controller.load_program(
-            "1", "VAR_OUT AUTH_3\nAUTH_3 := 1\n", "x.plc"
+            "1", complete("VAR_OUT AUTH_3\nAUTH_3 := 1\n", territory(1)),
+            "x.plc",
         )
         _, by_number = circuits(
             controller, closed=["3"], suggestions={"3": (10, 4)},
@@ -208,7 +232,7 @@ class VitalBlockOverAProgram(unittest.TestCase):
         source += "AUTH_3 := 1\n" + "".join(
             f"CMD_3_{bit} := SPD_3_{bit}\n" for bit in range(5)
         )
-        controller.load_program("1", source, "x.plc")
+        controller.load_program("1", complete(source, territory(1)), "x.plc")
         # 30 m/s on a 12 m/s block goes out as 12.
         _, by_number = circuits(controller, suggestions={"3": (30, 4)})
         self.assertEqual(by_number["3"], TrackCircuitCommand(12, 4))
@@ -218,14 +242,15 @@ class VitalBlockOverAProgram(unittest.TestCase):
         source = "VAR_IN SPD_3_0..4\nVAR_OUT CMD_3_0..4\n" + "".join(
             f"CMD_3_{bit} := SPD_3_{bit}\n" for bit in range(5)
         )
-        controller.load_program("1", source, "x.plc")
+        controller.load_program("1", complete(source, territory(1)), "x.plc")
         _, by_number = circuits(controller, suggestions={"3": (10, 4)})
         self.assertEqual(by_number["3"], TrackCircuitCommand(0, 0))
 
     def test_a_switch_stays_under_a_train(self) -> None:
         controller = loaded(1, programs=False)
         controller.load_program(
-            "1", "VAR_OUT SW_12\nSW_12 := 1\n", "x.plc"
+            "1", complete("VAR_OUT SW_12\nSW_12 := 1\n", territory(1)),
+            "x.plc",
         )
         k = keys(controller)
         out, _ = circuits(controller, occupied=["12", "13"])
@@ -235,8 +260,7 @@ class VitalBlockOverAProgram(unittest.TestCase):
         self,
     ) -> None:
         controller = loaded(1, programs=False)
-        controller.load_program("1", "VAR_OUT XING_19\nXING_19 := 0\n",
-                                "x.plc")
+        controller.load_program("1", complete("", territory(1)), "x.plc")
         k = keys(controller)
         out, _ = circuits(controller, occupied=["19"])
         self.assertTrue(out.track_model.crossing_commands[k["19"]])
@@ -255,9 +279,11 @@ class VitalBlockOverAProgram(unittest.TestCase):
             (("G",), "green"),
             (("Y",), "yellow"),
         ):
-            source = "VAR_OUT SIG_12_R SIG_12_Y SIG_12_G SIG_12_SG\n"
-            source += "".join(f"SIG_12_{suffix} := 1\n" for suffix in lit)
-            controller.load_program("1", source, "sig.plc")
+            source = "".join(
+                f"VAR_OUT SIG_12_{suffix}\nSIG_12_{suffix} := 1\n"
+                for suffix in lit)
+            controller.load_program(
+                "1", complete(source, territory(1)), "sig.plc")
             circuits(controller)
             with self.subTest(lit=lit):
                 out, _ = circuits(controller)
@@ -283,6 +309,13 @@ class SamplePrograms(unittest.TestCase):
         # 45 km/h is 12.5 m/s: 12 is the highest whole m/s allowed.
         _, by_number = circuits(controller, suggestions={"3": (30, 4)})
         self.assertEqual(by_number["3"], TrackCircuitCommand(12, 4))
+
+    def test_a_suggestion_over_31_is_clamped_not_refused(self) -> None:
+        # Five bits carry at most 31 m/s; 32 read as bits alone would be 0.
+        controller = loaded(1)
+        for speed in (31, 32, 33, 64, 1000):
+            _, by_number = circuits(controller, suggestions={"3": (speed, 4)})
+            self.assertEqual(by_number["3"], TrackCircuitCommand(12, 4))
 
     def test_every_speed_capped_on_every_block(self) -> None:
         controller = loaded(1, 2, 3)
@@ -379,7 +412,7 @@ class Maintenance(unittest.TestCase):
         controller = loaded(1, programs=False)
         # A program that ignores the CTC Office is overridden.
         controller.load_program(
-            "1", "VAR_IN CTCSW_12\nVAR_OUT SW_12\nSW_12 := 0\n", "x.plc"
+            "1", complete("", territory(1)), "x.plc"
         )
         k = keys(controller)
         out, _ = circuits(controller, switch_commands={"12": "reverse"})
@@ -400,6 +433,64 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(out.track_model.switch_commands[k["12"]], "normal")
 
 
+class HandSetSwitches(unittest.TestCase):
+    """A person at the wayside holds a switch, in maintenance only."""
+
+    def setUp(self) -> None:
+        self.controller = loaded(1, 2)
+        self.k = keys(self.controller)
+        # Maintenance is the CTC Office commanding any switch of the line.
+        self.elsewhere = {"28": "normal"}
+
+    def commanded(self, **kwargs: object) -> str:
+        out, _ = circuits(self.controller, **kwargs)
+        return out.track_model.switch_commands[self.k["12"]]
+
+    def test_refused_outside_maintenance(self) -> None:
+        self.commanded()
+        with self.assertRaises(InvalidInputError):
+            self.controller.set_switch("1", "12", "reverse")
+        self.assertEqual(self.commanded(), "normal")
+
+    def test_refused_for_an_unknown_switch_or_position(self) -> None:
+        self.commanded(switch_commands=self.elsewhere)
+        for wayside, switch, position in (
+            ("9", "12", "normal"), ("1", "28", "normal"),
+            ("1", "12", "sideways"),
+        ):
+            with self.subTest((wayside, switch, position)):
+                with self.assertRaises(InvalidInputError):
+                    self.controller.set_switch(
+                        wayside, switch, position)  # type: ignore
+
+    def test_held_until_released(self) -> None:
+        self.commanded(switch_commands=self.elsewhere)
+        self.controller.set_switch("1", "12", "reverse")
+        for _ in range(3):
+            self.assertEqual(
+                self.commanded(switch_commands=self.elsewhere), "reverse")
+        self.controller.set_switch("1", "12", None)
+        self.assertEqual(
+            self.commanded(switch_commands=self.elsewhere), "normal")
+
+    def test_released_when_maintenance_ends(self) -> None:
+        self.commanded(switch_commands=self.elsewhere)
+        self.controller.set_switch("1", "12", "reverse")
+        self.assertEqual(
+            self.commanded(switch_commands=self.elsewhere), "reverse")
+        self.assertEqual(self.commanded(), "normal")
+        self.assertEqual(
+            self.commanded(switch_commands=self.elsewhere), "normal")
+
+    def test_the_ctc_command_wins_and_a_train_locks_it(self) -> None:
+        self.commanded(switch_commands=self.elsewhere)
+        self.controller.set_switch("1", "12", "reverse")
+        self.assertEqual(
+            self.commanded(switch_commands={"12": "normal"}), "normal")
+        self.assertEqual(self.commanded(
+            switch_commands=self.elsewhere, occupied=["13"]), "normal")
+
+
 class RouteRequests(unittest.TestCase):
     FOLLOW = ("VAR_IN REQSW_12 REQREV_12\nVAR_OUT SW_12\n"
               "SW_12 := REQSW_12 AND REQREV_12\n")
@@ -411,7 +502,8 @@ class RouteRequests(unittest.TestCase):
 
     def test_a_program_reads_the_request(self) -> None:
         controller = loaded(1, programs=False)
-        controller.load_program("1", self.FOLLOW, "follow.plc")
+        controller.load_program(
+            "1", complete(self.FOLLOW, territory(1)), "follow.plc")
         k = keys(controller)
         for requests, expected in (({"12": "reverse"}, "reverse"),
                                    ({"12": "normal"}, "normal"),
@@ -423,7 +515,8 @@ class RouteRequests(unittest.TestCase):
 
     def test_a_request_for_another_line_is_ignored(self) -> None:
         controller = loaded(1, programs=False)
-        controller.load_program("1", self.FOLLOW, "follow.plc")
+        controller.load_program(
+            "1", complete(self.FOLLOW, territory(1)), "follow.plc")
         k = keys(controller)
         sent = inputs(controller)
         sent = replace(sent, ctc=replace(
@@ -468,7 +561,7 @@ class Report(unittest.TestCase):
         )
         self.assertTrue(out.ctc_reports[1].blocks[k["22"]].occupied)
 
-    def test_reset_forgets_scans_but_keeps_programs(self) -> None:
+    def test_reset_forgets_scans_and_drops_programs(self) -> None:
         controller = loaded(1)
         circuits(controller, occupied=["1"])
         controller.reset()
@@ -476,7 +569,7 @@ class Report(unittest.TestCase):
         self.assertEqual(snapshot.ticks, 0)
         wayside = snapshot.waysides[0]
         self.assertIsNone(wayside.report)
-        self.assertIsNotNone(wayside.program)
+        self.assertIsNone(wayside.program)
         self.assertEqual(wayside.switches[0].commanded, "normal")
 
 
@@ -496,9 +589,9 @@ class Ready(unittest.TestCase):
         out, _ = circuits(controller)
         (report,) = out.ctc_reports
         self.assertFalse(report.ready)
-        self.assertEqual(report.reason, "No PLC program is loaded.")
+        self.assertEqual(report.reason, "no PLC program")
         self.assertEqual(controller.snapshot().not_ready,
-                         ("Wayside 1: No PLC program is loaded.",))
+                         ("Wayside 1: no PLC program",))
 
     def test_the_line_stalls_until_every_wayside_is_ready(self) -> None:
         controller = loaded(1)
@@ -543,12 +636,12 @@ class Ready(unittest.TestCase):
         self.assertFalse(out.ctc_reports[0].ready)
         self.assertIn("AUTH_3", out.ctc_reports[0].reason)
 
-    def test_ready_survives_a_new_program_and_a_reset(self) -> None:
+    def test_ready_survives_a_new_program_but_not_a_reset(self) -> None:
         controller = loaded(1)
         controller.load_program("1", program_source(1), "again.plc")
         self.assertTrue(controller.snapshot().ready)
         controller.reset()
-        self.assertTrue(controller.snapshot().ready)
+        self.assertFalse(controller.snapshot().ready)
 
     def test_a_database_the_program_no_longer_fits_loses_ready(self) -> None:
         controller = loaded(1)

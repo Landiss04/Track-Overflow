@@ -17,12 +17,13 @@ The Track Controller runs the waysides of a line. A wayside owns a stretch of co
 blocks with their switches, signals and crossings. Every tick it reads what the Track Model and
 the CTC Office tell it, runs its PLC program, and sends the results to the track.
 
-- Each wayside runs its **own** PLC program. The Green Line has six waysides, GTC-01 to GTC-06.
+- Each wayside runs its **own** PLC program. The Green Line has three: GTC-01
+  (blocks 1–50 and 145–150), GTC-02 (51–101) and GTC-03 (102–144).
 - After your program, every wayside runs **vital code**. You cannot edit it. It can only make an
   output safer: stop a block, turn a signal red, arm a crossing, hold a switch. A wrong program
   stops trains; it cannot cause a collision.
-- A wayside with no committed program sends nothing to the track, except that its crossings
-  stay armed.
+- One wayside with no committed program stops its whole line: every block gets speed 0 and
+  authority 0, every signal is red, every crossing is active and the switches stay put.
 
 ---
 
@@ -48,9 +49,9 @@ with no track and an empty editor.
 3. Press **Load .plc file** and open `TrackCtrlSW/programs/green/gtc01_starter.plc`.
 4. Press **Run**. The **Parser** pane shows no messages.
 5. Press **Commit iteration**. The editor shows **Committed**.
-6. Repeat steps 2 to 5 for GTC-02 to GTC-06, each with its own file.
+6. Repeat steps 2 to 5 for GTC-02 and GTC-03, each with its own file.
 
-The header's **NOT READY** clears once all six waysides have a program. Each wayside starts
+The header's **NOT READY** clears once all three waysides have a program. Each wayside starts
 working as soon as its own program is committed.
 
 ---
@@ -110,7 +111,7 @@ maintenance mode. While the CTC Office itself commands that switch, its command 
 
 | On screen | Meaning |
 |---|---|
-| **NOT READY** in the header | A wayside has no committed program, or no track is loaded. Hover for what is missing. |
+| **NOT READY** in the header | A wayside has no committed program or a channel fault, or no track is loaded. Its whole line is held. Hover for what is missing. |
 | **Maintenance · CTC** | The CTC Office has switched maintenance mode on. You cannot change it here. |
 | **Test link** | A test UI is connected and driving the module. |
 | **Paused**, **10×** | The shared clock is held, or running at ten times real speed. |
@@ -143,7 +144,7 @@ maintenance mode. While the CTC Office itself commands that switch, its command 
 - A name assigned on one line can be read on later lines only.
 - A name you assign without declaring it is an intermediate. It lasts for the current scan only.
 - Nothing is remembered between scans. To know where a switch is, read `SWREV_s`.
-- An output you declare but never assign holds at 0. So an undriven `AUTH_n` stops its block.
+- Every output of the wayside must be declared and assigned, or the program cannot be committed.
 
 ### Inputs a program can read
 
@@ -153,29 +154,32 @@ for its own blocks and devices.
 
 | Name | 1 when | From |
 |---|---|---|
-| `OCC_n` | block *n* is occupied. A train and a track failure read the same. | Track Model |
-| `CLOSED_n` | the CTC Office has closed block *n* | CTC Office |
-| `FAIL_n` | never; always 0. Kept so a hardware program that names it still loads. | — |
+| `OCC_n` | block *n* is occupied. A train and a track failure read the same. Also for the next wayside's block beside this one (read only). | Track Model |
+| `CLOSED_n` | the CTC Office has closed block *n*; the same blocks as `OCC_n` | CTC Office |
+| `SPD_n_0..4` | the CTC Office's speed for block *n* has this bit: whole m/s as five bits, least significant first | CTC Office |
 | `MAINT` | the CTC Office has maintenance mode on | CTC Office |
 | `SWREV_s` | switch *s* reports reverse | Track Model |
 | `CTCSW_s` | the CTC Office is commanding switch *s* (maintenance) | CTC Office |
 | `CTCREV_s` | that command is reverse | CTC Office |
 | `REQSW_s` | the CTC Office requests a position for switch *s* for a routed train | CTC Office |
 | `REQREV_s` | that request is reverse | CTC Office |
-| `PEER_OCC_n` | block *n* of another wayside is occupied. Only on waysides that guard a loop (GTC-01, GTC-02, GTC-06). | another wayside |
-| `PEER_CNT_GTC04_0..4` | the number of GTC-04's occupied blocks, as five bits, least significant first. GTC-03 only. | GTC-04 |
 
 ### Outputs a program drives
 
 | Name | Meaning |
 |---|---|
-| `AUTH_n` | 1 passes the CTC Office's speed and authority to the train in block *n*. 0 sends speed 0 and authority 0. |
+| `AUTH_n` | 1 sends your speed and the CTC Office's authority to the train in block *n*. 0 sends speed 0 and authority 0. |
+| `CMD_n_0..4` | the speed to send in block *n*: whole m/s as five bits, least significant first. The vital code caps it at the posted limit. |
 | `SW_s` | switch *s*: 1 reverse, 0 normal |
 | `SIG_s_R`, `SIG_s_Y`, `SIG_s_G`, `SIG_s_SG` | the red, yellow, green and super green lights of signal *s*. Light exactly one. |
 | `XING_c` | crossing *c*: 1 lights on and gates down |
 
-A program never sees a speed or an authority number. It only decides whether each block passes
-the CTC Office's values or stops.
+To send the CTC Office's own speed, write `CMD_n_b := SPD_n_b` for each of the five bits, as the
+starters do. A suggested speed over 31 m/s is read as 31. A program never sees an authority number:
+it only decides whether a block passes the CTC Office's.
+
+**Keep to the CTC Office's speed or below it.** Its speed is the one a train can stop from within
+its authority. The vital code caps a speed at the limit, not at the suggestion.
 
 ### What the vital code does after your program
 
@@ -184,19 +188,22 @@ Each rule below shows in **VITAL OVERRIDES** by the name given when it changes a
 | Override | What it does |
 |---|---|
 | `closed_block` | A block the CTC Office closed gets speed 0 and authority 0. |
-| `switch_moving` | A block whose switch is not yet where it was commanded is stopped. |
+| `next_block_occupied` | A train whose next block is occupied is stopped. At a switch, only the leg it is set for counts. |
+| `switch_moving` | While a switch is not yet where it was commanded, the block it is listed on and its points block are stopped. |
+| `ctc_switch_command` | In maintenance a switch follows the CTC Office's command, not the program or a hand-set position. |
 | `manual_switch` | A switch set by hand follows the hand-set position, not the program. |
 | `switch_locked_under_train` | A switch with a train on its points block does not move. Nor does one with a train on its listed block, unless that train is commanded speed 0. |
 | `signal_aspect` | A signal lighting no aspect, or more than one, shows red. |
-| `signal_protects_block` | A signal whose own block is occupied or closed shows red. |
-| `crossing_armed` | A crossing with a train on its approach is armed, whatever the program says. |
+| `signal_protects_block` | A signal shows red while the block it is listed on or its points block is occupied or closed, or its switch is moving. |
+| `crossing_armed` | A crossing with a train on it or beside it is armed, whatever the program says. |
 | `aspect_speed_cap` | A yellow signal halves the speed in its block. |
-| `speed_clamped` | A suggested speed above the block's posted limit is cut to the limit. |
+| `speed_clamped` | A speed above the block's posted limit is cut to the limit, whether the program or the CTC Office set it. |
 
 ### The starter programs
 The generated starters (the files in `programs/green/`) set each switch in this
 order: the CTC Office's maintenance command, a loop guard, the CTC Office's route request, then
-their own rule. They hold a train whose next block is occupied. `TrackCtrlSW/STARTER_LOG.md`
+their own rule. They hold a train whose next block is occupied, and the train on 75 while more than
+five of blocks 76–100 are. `TrackCtrlSW/STARTER_LOG.md`
 records what they do and how they have changed.
 
 ---
@@ -219,6 +226,7 @@ records what they do and how they have changed.
 | *X* is read before it is assigned and is not a VAR_IN; it reads as 0 | Declare it as `VAR_IN`, or move the line that assigns it above the line that reads it. |
 | output *X* is declared but never assigned; it will hold at 0 | Assign it, or remove it from `VAR_OUT`. |
 | AUTH is not driven for block(s) … | Declare and assign `AUTH_n` for every block of the wayside. |
+| CMD is not driven for block(s) … | Declare and assign `CMD_n_0` to `CMD_n_4` for every block. Programs written before 2026-12-04 need this added. |
 | *X* is not driven by this program | Declare and assign every output the wayside owns. |
 
 ### Screen messages
@@ -227,7 +235,9 @@ records what they do and how they have changed.
 |---|---|
 | COMMIT is blocked: *n* error(s), *m* warning(s) | Fix every message in the **Parser** pane, then press **Run** again. |
 | Run this exact buffer first | You edited after the last run. Press **Run**. |
-| No program is running on this wayside, so it transmits nothing | Run, then commit a program on this wayside. |
+| no PLC program | Run, then commit a program on this wayside. |
+| Wayside *X* is not ready: … | This wayside is fine, but *X* holds the line. Fix what it says about *X*. |
+| Channels A and B disagree on … | The wayside evaluated its program two ways and got different answers. It stays stopped until you commit a program again. Report it. |
 | No track is loaded | Press **Load track…** |
 | Available while the CTC Office has maintenance mode on | Hand-setting a switch needs maintenance mode, which only the CTC Office can turn on. |
 
@@ -244,8 +254,8 @@ CTC Office, the Track Model and the programmer. Only one test UI can connect at 
   down) and **Suggested authority** for a block, and **Maintenance mode**.
 - **Controller outputs — live**: the commands the wayside sends, and its vital overrides.
 
-A wayside sends a block's suggestion down its track circuit only once the wayside has a
-committed program, and only while the program's `AUTH_n` for that block is 1.
+A wayside sends a block a speed and authority only once every wayside of the line has a committed
+program, and only while the program's `AUTH_n` for that block is 1.
 
 ---
 

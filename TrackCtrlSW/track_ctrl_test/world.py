@@ -128,6 +128,10 @@ class StandInWorld:
             )
             crossings.extend(BlockKey(line, b) for b in entry["crossings"])
             signals.extend(BlockKey(line, b) for b in entry["signals"])
+        # In track order, however the waysides divide the line: trains here
+        # run along the block numbers.
+        for keys in (*lines.values(), switches, crossings, signals):
+            keys.sort(key=lambda key: (key.line, int(key.block_id)))
 
         fingerprint = (
             tuple((line, tuple(keys)) for line, keys in lines.items()),

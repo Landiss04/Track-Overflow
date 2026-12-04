@@ -27,6 +27,7 @@ from track_ctrl_hw.interface import (
     BlockRef,
     ProgramInfo,
     Suggestion,
+    SwitchPosition,
     Territory,
     TrackCircuitCommand,
     TrackControllerInputs,
@@ -34,7 +35,7 @@ from track_ctrl_hw.interface import (
     TrackControllerSnapshot,
     TrackModelOutputs,
 )
-from track_ctrl_hw.wayside import MAX_SPEED_MPS, SPEED_BITS, Wayside
+from track_ctrl_hw.wayside import Wayside
 
 
 class HwTrackController:
@@ -42,6 +43,7 @@ class HwTrackController:
 
     def __init__(self) -> None:
         self._waysides: dict[str, Wayside] = {}
+        self._maintenance = False
         self._time_s: float | None = None
         self._ticks = 0
 
@@ -79,8 +81,8 @@ class HwTrackController:
         """Add a wayside, or replace the one with the same ID.
 
         Returns:
-            Notices for the user, such as a program that no longer fits
-            the replaced territory and was unloaded.
+            Notices for the user: a replaced wayside's program goes with
+            it, as on the software Track Controller.
 
         Raises:
             TerritoryError: If the territory is on another line or
@@ -109,12 +111,10 @@ class HwTrackController:
         notices: list[str] = []
         previous = self._waysides.get(territory.wayside_id)
         if previous is not None and previous.program is not None:
-            if not wayside.adopt_program(previous):
-                notices.append(
-                    f"Wayside {territory.wayside_id}'s PLC program does not "
-                    "fit the new database and was unloaded. Load a program "
-                    "written for it."
-                )
+            notices.append(
+                f"Wayside {territory.wayside_id}'s PLC program was unloaded "
+                "with its old database. Load a program for the new one."
+            )
         self._waysides[territory.wayside_id] = wayside
         return tuple(notices)
 
@@ -124,18 +124,43 @@ class HwTrackController:
         """Replace a wayside's PLC program; see ``TrackController``.
 
         Raises:
-            PlcError: If the program has errors or does not fit, or no
-                such wayside is loaded.
+            PlcError: If the program has an error or a warning or does
+                not fit, or no such wayside is loaded.
         """
         wayside = self._waysides.get(wayside_id)
         if wayside is None:
             raise PlcError(f"No wayside {wayside_id} is loaded.")
         return wayside.load_program(source, file_name, self._time_s)
 
+    def set_switch(
+        self, wayside_id: str, switch_id: str,
+        position: SwitchPosition | None,
+    ) -> None:
+        """Hold one switch by hand, or with ``None`` release it.
+
+        It takes effect at the next scan. The CTC Office's command for the
+        same switch still wins, a train still locks it, and the end of
+        maintenance releases it.
+
+        Raises:
+            InvalidInputError: If maintenance is off, or there is no such
+                wayside, switch or position.
+        """
+        wayside = self._waysides.get(wayside_id)
+        if wayside is None:
+            raise InvalidInputError(f"No wayside {wayside_id} is loaded.")
+        if position is not None and not self._maintenance:
+            raise InvalidInputError(
+                "A switch can be set by hand only while the CTC Office has "
+                "the line in maintenance."
+            )
+        wayside.set_hand_switch(switch_id, position)
+
     def reset(self) -> None:
-        """Forget every scan; keep territories and programs."""
+        """Forget every scan and program; keep territories."""
         for wayside in self._waysides.values():
             wayside.reset()
+        self._maintenance = False
         self._time_s = None
         self._ticks = 0
 
@@ -163,6 +188,17 @@ class HwTrackController:
                     f"{wayside.not_ready_reason}"
                 )
                 break
+        # The CTC Office sends no mode flag: a switch command in effect is
+        # what maintenance mode looks like from here.
+        maintenance = any(
+            switch.key.ref in inputs.ctc.switch_commands
+            for wayside in self._waysides.values()
+            for switch in wayside.territory.switches
+        )
+        self._maintenance = maintenance
+        if not maintenance:
+            for wayside in self._waysides.values():
+                wayside.release_hand_switches()
         circuits: dict[BlockKey, TrackCircuitCommand] = {}
         switches = {}
         crossings = {}
@@ -171,7 +207,7 @@ class HwTrackController:
         for wayside in self._waysides.values():
             result = wayside.scan(
                 float(dt), inputs.time_s, inputs.ctc, inputs.track_model,
-                stall,
+                stall, maintenance,
             )
             circuits.update(result.track_circuits)
             switches.update(result.switch_commands)
@@ -202,6 +238,7 @@ class HwTrackController:
             ticks=self._ticks,
             ready=not not_ready,
             not_ready=not_ready,
+            maintenance=self._maintenance,
         )
 
     def snapshot_part(self, index: int) -> TrackControllerSnapshot:
@@ -218,6 +255,7 @@ class HwTrackController:
             ticks=self._ticks,
             ready=not not_ready,
             not_ready=not_ready,
+            maintenance=self._maintenance,
         )
 
 
@@ -269,13 +307,6 @@ def _validate(inputs: Any) -> None:
                     f"suggestions[{key.label}].{name} must not be "
                     f"negative, got {value}"
                 )
-        if suggestion.speed_mps > MAX_SPEED_MPS:
-            raise InvalidInputError(
-                f"suggestions[{key.label}].speed_mps must be at most "
-                f"{MAX_SPEED_MPS} m/s, the most the wayside's "
-                f"{SPEED_BITS}-bit speed input carries; got "
-                f"{suggestion.speed_mps}"
-            )
 
 
 def _keys(

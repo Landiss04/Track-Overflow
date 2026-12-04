@@ -1,5 +1,7 @@
 """Existing window backends drive remote cores through adapters."""
 
+import pytest
+
 from common.hw_link.tests.test_transports_recovery import (
     make_relay,
     request,
@@ -54,6 +56,7 @@ def test_console_backend_direct_mutations_and_methods_reach_pi(tmp_path):
 
 
 def test_track_state_load_reload_report_and_maintenance(tmp_path):
+    from track_ctrl_hw.errors import InvalidInputError
     from track_ctrl_hw.state import TrackControllerState
     from track_ctrl_hw.territory import load_territory_file
     from track_ctrl_hw.wire import inputs_to_wire
@@ -85,9 +88,14 @@ def test_track_state_load_reload_report_and_maintenance(tmp_path):
         state.loadProgram(str(plc))
         territory = load_territory_file(path)
         assert remote.snapshot().waysides[0].program is not None
-        # Reload preserves a compatible program through the real UI slot.
+        # A reload drops the program through the real UI slot.
         state.loadDatabase(str(path))
+        assert remote.snapshot().waysides[0].program is None
+        state.loadProgram(str(plc))
         assert remote.snapshot().waysides[0].program is not None
+        # Not in maintenance yet: refused on the Pi, and nothing is held.
+        with pytest.raises(InvalidInputError):
+            remote.set_switch(territory.wayside_id, "15", "reverse")
         inputs = TrackControllerInputs(
             18000.1,
             ctc=CtcInputs(switch_commands={BlockRef("Red", "9"): "reverse"}),
@@ -102,6 +110,20 @@ def test_track_state_load_reload_report_and_maintenance(tmp_path):
         assert snapshot.ticks == 1
         assert snapshot.waysides[0].report is not None
         assert snapshot.waysides[0].switch_requests
+        # The CTC Office commands switch 9, so 15 may be set by hand. It is
+        # not replayed to a replaced Pi.
+        remote.set_switch(territory.wayside_id, "15", "reverse")
+        held = remote.snapshot().waysides[0].hand_switches
+        assert {k.block_id: v for k, v in held.items()} == {"15": "reverse"}
+        assert "set_switch" not in {
+            frame["action"] for frame in relay._history}
+        remote.set_switch(territory.wayside_id, "15", None)
+        assert not remote.snapshot().waysides[0].hand_switches
+        # A reset drops the programs, here and for a replaced Pi.
+        remote.reset()
+        assert remote.snapshot().waysides[0].program is None
+        assert "load_program" not in {
+            frame["action"] for frame in relay._history}
         assert not errors
     finally:
         state.close()
