@@ -62,6 +62,25 @@ class HarnessStartError(RuntimeError):
     """The harness could not open its local server."""
 
 
+class _Server(QLocalServer):
+    """A local server that makes its clients' sockets in Python.
+
+    The stock server makes each ``QLocalSocket`` in C++, and
+    ``nextPendingConnection`` can return a Python wrapper PySide already
+    counts as deleted. The module then connects but is never served.
+    """
+
+    clientConnected = Signal(QLocalSocket)
+
+    def incomingConnection(self, descriptor: int) -> None:  # noqa: N802
+        """Hand on one client; called by Qt."""
+        socket = QLocalSocket(self)
+        if socket.setSocketDescriptor(descriptor):
+            self.clientConnected.emit(socket)
+        else:
+            socket.deleteLater()
+
+
 class _Connection(QObject):
     """The harness's end of one module's socket.
 
@@ -177,12 +196,12 @@ class ModuleSupervisor(QObject):
         self._server_name = (
             f"track-overflow-{os.getpid()}-{uuid.uuid4().hex[:12]}"
         )
-        self._server = QLocalServer(self)
+        self._server = _Server(self)
         # Only this user's processes may connect.
         self._server.setSocketOptions(
             QLocalServer.SocketOption.UserAccessOption
         )
-        self._server.newConnection.connect(self._on_new_connection)
+        self._server.clientConnected.connect(self._on_new_connection)
         self._processes: dict[str, QProcess] = {}
         # Exit code of each ended module; None if it crashed, was
         # killed or never started.
@@ -340,19 +359,17 @@ class ModuleSupervisor(QObject):
                 name, f"failed to start: {process.errorString()}"
             )
 
-    def _on_new_connection(self) -> None:
+    def _on_new_connection(self, socket: QLocalSocket) -> None:
         # A connection is anonymous until its READY names it.
-        while self._server.hasPendingConnections():
-            socket = self._server.nextPendingConnection()
-            connection = _Connection(socket, self)
-            if self._stopping:
-                connection.close()
-                connection.deleteLater()
-                continue
-            connection.messageReceived.connect(self._on_message)
-            connection.protocolError.connect(self._on_connection_error)
-            connection.disconnected.connect(self._on_disconnected)
-            self._unidentified.append(connection)
+        connection = _Connection(socket, self)
+        if self._stopping:
+            connection.close()
+            connection.deleteLater()
+            return
+        connection.messageReceived.connect(self._on_message)
+        connection.protocolError.connect(self._on_connection_error)
+        connection.disconnected.connect(self._on_disconnected)
+        self._unidentified.append(connection)
 
     def _on_message(
         self, connection: _Connection, message: Mapping[str, Any]
