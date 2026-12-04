@@ -86,6 +86,11 @@ class SameLanguage(unittest.TestCase):
                 theirs.scan_a(image), _outputs(ours, image), source)
             self.assertEqual(
                 theirs.scan_b(image), _outputs(ours, image), source)
+            # The software's own second channel reads it the same way.
+            other = ours.scan_b(image)
+            self.assertEqual(
+                {n: other.get(n, False) for n in ours.outputs},
+                _outputs(ours, image), source)
 
     def test_random_programs_mean_the_same_thing(self) -> None:
         rng = random.Random(7)
@@ -140,8 +145,8 @@ class HwProgramsRunHere(unittest.TestCase):
     def test_the_hw_wayside_1_program_has_no_diagnostics_here(self) -> None:
         controller = _hw_territory_controller("green_wayside_1.json")
         source = (_HW_DATA / "plc" / "green_wayside_1.plc").read_text()
-        program = sw.compile_program(source)
-        self.assertEqual(controller.diagnose(program), ())
+        self.assertEqual(
+            controller.diagnose(sw.compile_program(source)), ())
 
     def test_the_hw_program_computes_the_same_outputs_in_both(self) -> None:
         source = (_HW_DATA / "plc" / "green_wayside_1.plc").read_text()

@@ -12,11 +12,14 @@ gives a stopped railway, not a collision:
 
 - no authority in a closed block, or while a block a train in it could
   move into is occupied, or while a switch on it is moving;
-- no speed above the block's limit, and none without authority;
-- the CTC Office's switch command wins over the program; a switch with
-  a train on its point or listed block stays where it reports;
-- a signal with no aspect or several lit, or whose point block is
-  occupied, closed or under a moving switch, shows red;
+- no speed above the block's limit, and none without authority; a yellow
+  signal halves its block's speed, rounded down;
+- the CTC Office's switch command wins, then a position set by hand in
+  maintenance, then the program; a switch with a train on its point block
+  stays where it reports, and so does one with a train on its listed
+  block, unless that train is commanded speed 0;
+- a signal with no aspect or several lit, or whose point or listed block
+  is occupied or closed, or whose switch is moving, shows red;
 - a crossing is active while a train is on it or beside it.
 
 Speed limits and switch geometry come from the wayside database. The
@@ -115,25 +118,41 @@ class _Writer:
 
     def _switch(self, switch: Switch) -> None:
         s = switch.switch_id
-        lock = _any(
-            self._read(f"OCC_{b}")
-            for b in sorted({switch.point, s}, key=int)
-        )
+        lock = self._read(f"OCC_{switch.point}")
+        if switch.point != s:
+            # A train held at speed 0 beside the points does not move onto
+            # them, so the switch may be set for another train.
+            speed = " OR ".join(
+                self._read(f"CMD_{s}_{b}") for b in range(_SPEED_BITS)
+            )
+            lock += (
+                f" OR ({self._read(f'OCC_{s}')} AND "
+                f"{self._read(f'AUTH_{s}')} AND "
+                f"NOT {self._read(f'CLOSED_{s}')} AND ({speed}))"
+            )
         self._emit(
             "",
-            f"// Switch {s}: the CTC Office's command, else the program;",
-            "// a train on its point or listed block locks it.",
+            f"// Switch {s}: the CTC Office's command, else the hand-set",
+            "// position, else the program. A train on its point block locks",
+            "// it; so does one on its listed block, unless commanded speed 0.",
             f"V_LOCK_{s} := {lock}",
             f"V_REQ_{s} := ({self._read(f'CTCSW_{s}')} AND "
             f"{self._read(f'CTCREV_{s}')}) OR "
-            f"(NOT CTCSW_{s} AND {self._read(f'SW_{s}')})",
+            f"(NOT CTCSW_{s} AND {self._read(f'HAND_{s}')} AND "
+            f"{self._read(f'HANDREV_{s}')}) OR "
+            f"(NOT CTCSW_{s} AND NOT HAND_{s} AND {self._read(f'SW_{s}')})",
             f"{self._out(f'SW_{s}')} := (V_LOCK_{s} AND "
             f"{self._read(f'SWREV_{s}')}) OR (NOT V_LOCK_{s} AND V_REQ_{s})",
             f"V_MOV_{s} := OUT_SW_{s} XOR SWREV_{s}",
         )
 
     def _signal(self, switch: Switch) -> None:
-        s, p = switch.switch_id, switch.point
+        s = switch.switch_id
+        blocks = sorted({switch.point, s}, key=int)
+        clear = " AND ".join(
+            f"NOT {self._read(f'{name}_{block}')}"
+            for block in blocks for name in ("OCC", "CLOSED")
+        )
         lit = [self._read(f"SIG_{s}_{a}") for a in _ASPECTS]
         pairs = " OR ".join(
             f"({a} AND {b})"
@@ -141,10 +160,10 @@ class _Writer:
         )
         self._emit(
             "",
-            f"// Signal {s}: exactly one aspect, red over a busy point {p}.",
+            f"// Signal {s}: exactly one aspect, red while the switch moves or "
+            f"{' or '.join(blocks)} is busy.",
             f"V_ONE_{s} := ({' XOR '.join(lit)}) AND NOT ({pairs})",
-            f"V_OK_{s} := V_ONE_{s} AND NOT {self._read(f'OCC_{p}')} AND "
-            f"NOT {self._read(f'CLOSED_{p}')} AND NOT V_MOV_{s}",
+            f"V_OK_{s} := V_ONE_{s} AND {clear} AND NOT V_MOV_{s}",
             f"{self._out(lit[0])} := NOT V_OK_{s} OR {lit[0]}",
         )
         for name in lit[1:]:
@@ -199,14 +218,29 @@ class _Writer:
             terms.append(" AND ".join(higher + [bits[b]]))
         over = _any(f"({t})" if " AND " in t else t for t in terms)
         self._emit(f"V_OVER_{n} := {over}  // limit {limit} m/s")
+        signal = n in {s.switch_id for s in self._territory.switches}
         for b, name in enumerate(bits):
-            out = self._out(name)
+            # Where the block has a signal the capped speed goes to V_CAP
+            # first, and leaves one bit lower, halved, under a yellow.
+            out = f"V_CAP_{n}_{b}" if signal else self._out(name)
             if limit >> b & 1:
                 self._emit(f"{out} := OUT_AUTH_{n} AND (V_OVER_{n} OR {name})")
             else:
                 self._emit(
                     f"{out} := OUT_AUTH_{n} AND NOT V_OVER_{n} AND {name}"
                 )
+        if not signal:
+            return
+        yellow = f"{OUT}SIG_{n}_Y"
+        for b, name in enumerate(bits):
+            halved = (
+                f" OR ({yellow} AND V_CAP_{n}_{b + 1})"
+                if b + 1 < _SPEED_BITS else ""
+            )
+            self._emit(
+                f"{self._out(name)} := (NOT {yellow} AND V_CAP_{n}_{b})"
+                + halved
+            )
 
     # -- helpers ------------------------------------------------------
 

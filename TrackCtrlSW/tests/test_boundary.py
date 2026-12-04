@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -336,9 +337,7 @@ class Startup(unittest.TestCase):
             len(module.not_ready_reasons()), len(module.wayside_ids))
         self.hold_is_total(_tick(module, ctc=self.suggest_all()))
 
-    def test_a_wayside_with_a_program_runs_without_waiting_for_the_rest(
-        self,
-    ) -> None:
+    def test_one_wayside_without_a_program_stops_the_whole_line(self) -> None:
         module = self.bare()
         ids = module.wayside_ids
         # Everything but the last wayside is programmed.
@@ -349,16 +348,11 @@ class Startup(unittest.TestCase):
         self.assertEqual(
             module.not_ready_reasons(), (f"{ids[-1]} has no PLC program",))
         out = _tick(module, ctc=self.suggest_all())
-        self.assertFalse(out.ready)
-        unprogrammed = {
-            module.controller(ids[-1]).key(block_id)
-            for block_id in module.controller(ids[-1]).config.block_ids
-        }
-        circuits = out.track_model.track_circuits
-        # The programmed waysides transmit; the one without a program
-        # transmits nothing.
-        self.assertTrue(circuits)
-        self.assertFalse(unprogrammed & set(circuits))
+        self.hold_is_total(out)
+        # The programmed ones say they are started up, and are held.
+        self.assertEqual(
+            [report.ready for report in out.ctc_reports],
+            [True] * (len(ids) - 1) + [False])
 
     def test_the_last_program_starts_the_module(self) -> None:
         module = self.bare()
@@ -675,8 +669,7 @@ class LoopGuards(unittest.TestCase):
     """A loop that drains through a two-way section is let out first:
     while a train is in the loop's first blocks and another approaches
     the section from its other end, the approach is held and the switches
-    are set for the loop's way out. The waysides tell each other the
-    blocks over the link between track controllers (``PEER_OCC_n``)."""
+    are set for the loop's way out. One wayside sees it all."""
 
     @staticmethod
     def key(block: str) -> BlockKey:
@@ -708,22 +701,6 @@ class LoopGuards(unittest.TestCase):
         }
         return circuits, switches
 
-    def test_each_wayside_is_told_the_blocks_it_needs(self) -> None:
-        module = _green()
-        peers = {
-            wayside_id: module.controller(wayside_id).config.peer_blocks
-            for wayside_id in module.wayside_ids
-        }
-        self.assertEqual(peers["GTC-03"], ())
-        self.assertEqual(peers["GTC-04"], ())
-        # GTC-01 and GTC-02 set the top loop's switches, so they are also
-        # told the part of 13..28 the other owns.
-        self.assertEqual(peers["GTC-01"][-3:], ("26", "27", "28"))
-        self.assertEqual(peers["GTC-06"], ("12", "11", "10", "9", "8", "7"))
-        self.assertEqual(peers["GTC-05"], ())
-        self.assertIn("PEER_OCC_145",
-                      module.controller("GTC-01").input_names())
-
     def test_the_top_loop_drains_the_same_way(self) -> None:
         circuits, switches = self.run_it({"10", "147"}, ("10", "147"))
         self.assertEqual(circuits["147"], (0, 0))
@@ -731,18 +708,17 @@ class LoopGuards(unittest.TestCase):
                          ("reverse", "normal"))
 
     def test_the_top_loop_waits_for_13_to_28_to_clear(self) -> None:
-        # 28 stands reverse at rest, for a train from 150.
         circuits, switches = self.run_it(
             {"10", "147", "20"}, ("10", "147"))
         self.assertEqual(circuits["147"], (0, 0))
-        self.assertEqual((switches["12"], switches["28"]),
-                         ("normal", "reverse"))
+        # Not set for the way out yet: 12 stays normal.
+        self.assertEqual(switches["12"], "normal")
 
 
 
-class CountGuardGtc04(unittest.TestCase):
-    """GTC-04 tells GTC-03 how many of its blocks (76..100) are
-    occupied; over 5, GTC-03 holds the train on 75."""
+class CrowdingGuard(unittest.TestCase):
+    """While more than 5 of Green 76..100 are occupied, the train on 75
+    is held. The starter counts them in Boolean code."""
 
     @staticmethod
     def key(block: str) -> BlockKey:
@@ -758,26 +734,25 @@ class CountGuardGtc04(unittest.TestCase):
         circuit = out.track_model.track_circuits[self.key("75")]
         return (circuit.speed_mps, circuit.authority_blocks)
 
-    def test_gtc_03_reads_gtc_04s_count(self) -> None:
-        controller = _green().controller("GTC-03")
-        names = controller.input_names()
-        self.assertIn("PEER_CNT_GTC04_0", names)
-        self.assertIn("PEER_CNT_GTC04_4", names)
-        self.assertNotIn("PEER_CNT_GTC04_5", names)
-
-    def test_five_trains_in_gtc_04_hold_nothing(self) -> None:
+    def test_five_trains_beyond_75_hold_nothing(self) -> None:
         crowd = {"80", "86", "90", "94", "98"}
         self.assertGreater(self.block_75(crowd | {"75"})[1], 0)
 
-    def test_six_trains_in_gtc_04_hold_the_train_on_75(self) -> None:
+    def test_six_trains_beyond_75_hold_the_train_on_75(self) -> None:
         crowd = {"80", "86", "90", "94", "98", "100"}
         self.assertEqual(self.block_75(crowd | {"75"}), (0, 0))
 
     def test_every_count_up_to_all_25_blocks(self) -> None:
-        blocks = [str(n) for n in range(76, 101)]
-        for count in range(0, 26):
-            held = self.block_75(set(blocks[:count]) | {"75"})
-            self.assertEqual(held == (0, 0), count > 5, count)
+        # 76 is the next block: a train there holds 75 by itself, so it is
+        # left out until every block is taken.
+        rng = random.Random(1)
+        blocks = [str(n) for n in range(77, 101)]
+        for count in range(0, 25):
+            for _ in range(4):
+                crowd = set(rng.sample(blocks, count))
+                held = self.block_75(crowd | {"75"})
+                self.assertEqual(held == (0, 0), count > 5, sorted(crowd))
+        self.assertEqual(self.block_75({*blocks, "75", "76"}), (0, 0))
 
 
 if __name__ == "__main__":

@@ -71,16 +71,6 @@ ModalDialog {
             }
         }
 
-        Repeater {
-            model: root.program.warnings !== undefined ? root.program.warnings : []
-
-            delegate: Shared.HelperText {
-                required property string modelData
-                Layout.fillWidth: true
-                text: modelData
-                color: theme.warning
-            }
-        }
     }
 
     Shared.Panel {
@@ -141,14 +131,16 @@ ModalDialog {
                 + "channels. It can only restrict: no authority in a "
                 + "closed block, beside an occupied block a train could "
                 + "move into, or over a moving switch; no speed above the "
-                + "block's limit; the CTC Office's switch commands obeyed "
-                + "and switches locked under a train; a signal red unless "
-                + "exactly one aspect is lit and its point is clear; a "
-                + "crossing active for a train on or beside it. Every "
-                + "output is held fail-safe only while no program runs: "
-                + "none loaded, a new one not yet scanned, or channels A "
-                + "and B disagreeing, which lasts until a new program is "
-                + "loaded.")
+                + "block's limit, and half of it under a yellow signal; "
+                + "the CTC Office's switch commands obeyed, then switches "
+                + "set by hand, and both locked under a train; a signal "
+                + "red unless exactly one aspect is lit and its point and "
+                + "listed blocks are clear; a crossing active for a train "
+                + "on or beside it. Every output is held fail-safe only "
+                + "while no program runs: none loaded, a new one not yet "
+                + "scanned, another wayside of the line not ready, or "
+                + "channels A and B disagreeing, which lasts until a new "
+                + "program is loaded.")
         }
     }
 

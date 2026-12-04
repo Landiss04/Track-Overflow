@@ -120,10 +120,26 @@ def switch_rows(snapshot: WaysideSnapshot) -> list[dict[str, Any]]:
     return rows
 
 
+def switch_choices(snapshot: WaysideSnapshot) -> list[dict[str, Any]]:
+    """What the dialog that sets a switch by hand needs of each."""
+    return [
+        {
+            "id": state.switch.switch_id,
+            "name": f"SW-{state.switch.switch_id}",
+            "normalTo": state.switch.normal_end,
+            "reverseTo": state.switch.reverse_end,
+            "reverse": state.commanded == "reverse",
+            "byHand": state.switch.key in snapshot.hand_switches,
+        }
+        for state in snapshot.switches
+    ]
+
+
 def maintenance_text(snapshot: WaysideSnapshot) -> str:
     """The CTC Office's closures and switch commands in this wayside,
     written its way: ``Closed: Green:13, Green:14 · Switch commands:
-    Green:12=reverse``. Empty when there are none."""
+    Green:12=reverse``, and the switches set by hand. Empty when there are
+    none."""
     keys = snapshot.territory.keys
     closed = [k.ref.label for k in keys if k in snapshot.closed_blocks]
     commands = [
@@ -131,11 +147,18 @@ def maintenance_text(snapshot: WaysideSnapshot) -> str:
         for k in keys
         if k in snapshot.switch_requests
     ]
+    by_hand = [
+        f"{k.ref.label}={snapshot.hand_switches[k]}"
+        for k in keys
+        if k in snapshot.hand_switches
+    ]
     parts = []
     if closed:
         parts.append("Closed: " + ", ".join(closed))
     if commands:
         parts.append("Switch commands: " + "; ".join(commands))
+    if by_hand:
+        parts.append("Set by hand: " + "; ".join(by_hand))
     return " \u00b7 ".join(parts)
 
 
@@ -226,7 +249,6 @@ def program_details(snapshot: WaysideSnapshot) -> dict[str, Any]:
             if program is None
             else str(program.statement_count)
         ),
-        "warnings": [] if program is None else list(program.warnings),
         "scanInterval": (
             display.EM_DASH
             if scan.interval_s is None

@@ -9,10 +9,8 @@ scan), `controller.py` (the wayside's I/O and the checks against it) and `vital.
 generated vital code). Everything below was read from that code, and the sample programs were
 compiled and run against wayside GTC-01 to confirm the results quoted here.
 
-> **Branch state.** The input names are HW's again (`FAIL_n`, `SWREV_s`, `MAINT`), restored on
-> 2026-10-22 after the last merges had replaced them. HW's own language has since moved on
-> (section 9), and the window still starts with the Green and Red lines already loaded
-> (section 9, problem 2).
+> **Updated 2026-12-04.** Both variants now give a program the same inputs, and run much the same
+> vital code (sections 5, 7 and 9).
 
 ---
 
@@ -151,8 +149,8 @@ bad read does not depend on the input values.
 ## 5. The wayside's inputs and outputs
 
 Which names a program may declare depends on the wayside it is loaded on. The names carry the
-**block number** or the **switch or crossing ID**. For GTC-01 (Green Line, blocks 1 to 25,
-switch 12 with its points at block 13, signal 12, crossing 19):
+**block number** or the **switch or crossing ID**. GTC-01 (Green Line) has blocks 1 to 50 and 145
+to 150, switch 12 with its points at block 13, switch 28, their signals, and crossing 19:
 
 ### Inputs (`VAR_IN`)
 
@@ -160,39 +158,45 @@ switch 12 with its points at block 13, signal 12, crossing 19):
 |---|---|---|
 | `OCC_n` | block *n* is occupied. A train and a failure (broken rail, dead track circuit, power loss) look the same. | Track Model |
 | `CLOSED_n` | the CTC Office has closed block *n* | CTC Office |
-| `FAIL_n` | always 0: this wayside is told of no failures, and a failed block reads occupied. It is kept so a hardware program that names it still loads. | — |
+| `SPD_n_0` … `SPD_n_4` | the CTC Office's speed for block *n* in whole m/s has this bit, least significant first | CTC Office |
+| `CTCSW_s`, `CTCREV_s` | the CTC Office commands switch *s* (maintenance); that command is reverse | CTC Office |
+| `REQSW_s`, `REQREV_s` | the CTC Office requests a position for switch *s* for a routed train; it is reverse | CTC Office |
 | `MAINT` | the CTC Office has a switch command in effect (maintenance) | CTC Office |
 | `SWREV_s` | switch *s* is reported reverse | Track Model read-back |
+
+`OCC_n` and `CLOSED_n` also exist for the next wayside's blocks a train here may move straight on
+to (block 51 for GTC-01). They are read, never driven.
 
 ### Outputs (`VAR_OUT`)
 
 | Name | Meaning | Reaches |
 |---|---|---|
-| `AUTH_n` | 1: block *n* passes the CTC Office's suggested speed and authority to the train in it. 0: speed 0, authority 0. | Track Model, as a track-circuit command |
+| `AUTH_n` | 1: block *n* sends the program's speed and the CTC Office's authority to the train in it. 0: speed 0, authority 0. | Track Model, as a track-circuit command |
+| `CMD_n_0` … `CMD_n_4` | the speed to send in block *n*, in whole m/s, has this bit, least significant first | Track Model, in the same command |
 | `SW_s` | switch *s*: 1 reverse, 0 normal | Track Model |
 | `SIG_s_R`, `SIG_s_Y`, `SIG_s_G`, `SIG_s_SG` | the four lights of signal *s*: red, yellow, green, super green. Exactly one should be 1. | Track Model |
 | `XING_c` | crossing *c*: 1 lights on and gates down | Track Model |
 
 Notes:
 
-- **The speed and authority numbers never enter a user program.** The program decides only
-  whether a block *passes* (`AUTH_n`) or stops. The suggested speed reaches only the vital code,
-  as bits no program can declare (`SUGSPD_n_b`), and the vital code clamps it to the block's
-  posted limit. The OS then sends that speed, halved under a yellow signal, with the CTC
-  Office's authority, or 0.
-- The vital-only bits the generated code reads (`CTCCMD_s`, `CTCREV_s`, `HAND_s`,
-  `HANDREV_s`) cannot be declared by a program. That is what stops a program from
-  overriding the CTC Office's switch command or the hand-set position.
-- A program cannot tell which way a train is heading: that would need a suggestion bit, which
-  HW's language does not have. The generated starter therefore takes a train on a switch's
-  leg to be coming for the points.
-- For the **hardware** variant, the same grammar applies with its own name list (section 9).
+- **A program sets the speed; the vital code caps it.** `CMD_n_b := SPD_n_b` sends the CTC
+  Office's own speed. Whatever the program sets, the vital code clamps it to the block's posted
+  limit, and it is halved under a yellow signal. The authority is always the CTC Office's, or 0. A
+  suggested speed over 31 m/s is read as 31, the most five bits hold.
+- The hand-set position (`HAND_s`, `HANDREV_s`) is the vital code's only; a program cannot
+  declare it.
+- A program cannot tell which way a train is heading. The generated starter relies on the CTC
+  Office's route request where a block is run both ways.
 
 ---
 
 ## 6. Execution model
 
 One **scan** per tick of the shared clock:
+
+Steps 2 and 3 run twice, on two separately written compilers and evaluators. If the two give any
+different output, that is a channel fault: the wayside is not ready and its line is held until a
+program is committed on it again.
 
 1. **Decode.** The OS builds the bit image from the inputs above.
 2. **User program.** Every statement runs once, top to bottom. An assignment writes its bit
@@ -215,8 +219,8 @@ Z := T          // T is read before it is assigned: warning, T reads 0
 T := NOT A
 ```
 
-An output that is declared but never assigned holds at 0. An undriven `AUTH_n` therefore
-stops its block, and an undriven signal is forced red by the vital code.
+An output that is never assigned would hold at 0, so leaving one out, declared or not, is a
+warning and the program cannot be committed.
 
 ---
 
@@ -230,13 +234,14 @@ prefix. It can only make an output *more* restrictive:
 | Rule | Effect |
 |---|---|
 | `closed_block` | a block the CTC Office closed gets `OUT_AUTH_n = 0` |
-| `switch_moving` | a block whose switch is not where it was commanded gets no authority |
-| switch priority | in maintenance, `OUT_SW_s` is the CTC Office's command, else the hand-set position, else the program's `SW_s` |
-| `switch_locked_under_train` | a switch with a train on it stays where it actually is |
-| signal | a signal lighting none or several aspects, or on an occupied or closed block, is forced red |
+| `next_block_occupied` | a train with a block it could move into occupied gets no authority; at points only the set leg counts |
+| `switch_moving` | while a switch is not where it was commanded, its listed block and its points block get no authority |
+| `ctc_switch_command`, `manual_switch` | `OUT_SW_s` is the CTC Office's maintenance command, else the hand-set position, else the program's `SW_s` |
+| `switch_locked_under_train` | a switch stays where it is under a train on its points block, or on its listed block unless that train is commanded speed 0 |
+| signal | a signal lighting none or several aspects, or with its switch moving, or with its listed or points block occupied or closed, is forced red |
 | `aspect_speed_cap` | a yellow signal halves its block's speed (`OUT_HALF_n = 1`) |
-| `speed_clamped` | a suggested speed over the block's posted limit is clamped to it (`OUT_SPD_n_b`) |
-| crossing | a train on a crossing's approach arms it, whatever `XING_c` says |
+| `speed_clamped` | a speed (`CMD_n_b`) over the block's posted limit is clamped to it (`OUT_CMD_n_b`) |
+| crossing | a train on a crossing or beside it arms it, whatever `XING_c` says |
 
 Run in the Program tab, each rule that changed an output is listed as an **override**, so a
 programmer sees where the program and the vital code disagreed.
@@ -274,37 +279,17 @@ something other than what it says.
 | Warning | `X` is read before it is assigned and is not a `VAR_IN` | an undeclared or too-early read; it reads 0 |
 | Warning | output `X` is declared but never assigned; it will hold at 0 | a `VAR_OUT` with no assignment (grouped into one line for several) |
 | Warning | `AUTH` is not driven for block(s) … | the program does not declare `AUTH_n` for every block |
+| Warning | `CMD` is not driven for block(s) … | the program does not declare all of `CMD_n_0` to `CMD_n_4` for every block |
 | Warning | `X` is not driven by this program | the wayside owns an output the program does not declare |
 
 ---
 
 ## 9. Where the language stands against the hardware variant
 
-**Restored on 2026-10-22.** The merges of `origin/claude/quirky-fermi-sickg4` and
-`origin/Train_Ctrl_integration` had replaced HW's input names (`FAIL_n`, `SWREV_s`, `MAINT`) with
-`SUG_n`, `FAULT_s`, `MOVING_s` and `REV_s`, and left `build_scan_inputs` reading a field that
-no longer existed, so no scan could run. The names are HW's again, the starter program uses
-`SWREV_s`, and the layout folder is `Track_layout/`. The details are in
-`TrackCtrlSW/CHANGELOG.md`.
-
-**Two problems remain, neither in the language:**
-
-1. **HW's language has moved on.** The hardware variant now feeds its programs the CTC Office's
-   speed as five bits (`SPD_n_0` to `SPD_n_4`) and reads the commanded speed back as `CMD_n_0` to
-   `CMD_n_4`. It also adds `CTCSW_s` and `CTCREV_s`, and has no `FAIL_n` or `MAINT`. A hardware
-   program such as `green_wayside_1.plc` therefore fails the fit check on GTC-01 (`CTCSW_12 is not
-   an input of GTC-01`), and three tests in `test_hw_language.py` fail. The grammar is still
-   shared; the name sets are not, against REQ-INTF-009. This needs one language agreed with the
-   hardware owner. It cannot be restored, because the earlier names no longer match HW, and
-   matching HW now would put speed bits into the software PLC, which the vital design keeps out.
-2. **The window starts with a track loaded.** The merge also took the earlier `state.py`, so
-   `TrackControllerState()` loads Green and Red at start instead of starting with no track and
-   an empty editor, and it lacks the `loadStarterPrograms` slot that `module_process.py`
-   calls. Eight tests fail on it (see the test plan, section 7).
-
-The two sample programs below use only `OCC_n`, `CLOSED_n` and `MAINT`, which are valid under
-the restored names and under any earlier HW naming. They were compiled and checked against
-GTC-01, and the valid one was run in a sandbox, after the restoration.
+None left. Since 2026-12-04 both variants have the same inputs and outputs (section 5), the same cut
+of the lines, the same vital rules and the same checks on a program, so one file runs on either
+(REQ-INTF-009). `TrackCtrlSW/tests/test_hw_parity.py` steps the two side by side and fails when
+their outputs differ. The variants are still written separately: they share a language, not code.
 
 ---
 
@@ -315,10 +300,12 @@ Both are for wayside **GTC-01**. Load GTC-01 (Green Line), then in the Program t
 
 ### 10.1 Valid: [`gtc01_valid.plc`](../../TrackCtrlSW/samples/gtc01_valid.plc)
 
-A complete program of 67 lines for blocks 1 to 25, switch 12, signal 12 and crossing 19:
+A complete program for blocks 1 to 50 and 145 to 150, switches 12 and 28, their signals, and
+crossing 19:
 
-- **Declares** the inputs `OCC_1..25`, `CLOSED_1..25`, `MAINT`, and every output the wayside
-  owns: `AUTH_1..25`, `SW_12`, the four `SIG_12_*`, `XING_19`.
+- **Declares** its blocks' `OCC_n`, `CLOSED_n` and `SPD_n_b`, `MAINT`, and every output the wayside
+  owns.
+- **Speed:** `CMD_n_b := SPD_n_b`, the CTC Office's speed.
 - **Switch 12:** reverse for a train on block 1 (the reverse leg), normal otherwise and in
   maintenance. It uses an intermediate, `ROUTE_R_12`.
 - **Signal 12:** red if its own block is occupied or closed; else yellow if block 13 or 14 is
@@ -328,7 +315,7 @@ A complete program of 67 lines for blocks 1 to 25, switch 12, signal 12 and cros
   an occupied neighbour is held; every other block passes the CTC Office's suggestion.
 
 **Expected result.** RUN reports **no diagnostics**, the sandbox shows the outputs below, and
-**COMMIT** is enabled. Committing it on all six waysides (each wayside needs its own program)
+**COMMIT** is enabled. Committing a program on all three waysides (each needs its own)
 makes the Green Line ready.
 
 Sandbox results, with a `(12 m/s, 4 blocks)` suggestion on blocks 5, 6, 7, 12, 13, 14 and 17 to
@@ -370,16 +357,16 @@ valid file is the corrected version.
 The parser pane shows 11 diagnostics, in this order (verified):
 
 ```
-WARNING line  12  OCC_20 is declared more than once
-ERROR   line  27  statement is not a declaration or an assignment
-WARNING line  28  SIG_12_R is read before it is assigned and is not a VAR_IN; it reads as 0
-ERROR   line  31  OCC_5 is an input and cannot be assigned
-WARNING line  34  XING_19 is assigned more than once; the last assignment in the scan wins
-WARNING line  34  NEARBY is read before it is assigned and is not a VAR_IN; it reads as 0
-ERROR   line  37  missing closing parenthesis
-WARNING line  17  4 outputs are declared but never assigned (AUTH_2, SIG_12_R, SIG_12_SG, SW_30); they will hold at 0
-ERROR   line  15  OCC_99 is not an input of GTC-01
-ERROR   line  21  SW_30 is not an output of GTC-01
+WARNING line  13  OCC_20 is declared more than once
+ERROR   line  49  statement is not a declaration or an assignment
+WARNING line  50  SIG_12_R is read before it is assigned and is not a VAR_IN; it reads as 0
+ERROR   line  61  OCC_5 is an input and cannot be assigned
+WARNING line  64  XING_19 is assigned more than once; the last assignment in the scan wins
+WARNING line  64  NEARBY is read before it is assigned and is not a VAR_IN; it reads as 0
+ERROR   line  67  missing closing parenthesis
+WARNING line  38  4 outputs are declared but never assigned (AUTH_2, SIG_12_R, SIG_12_SG, SW_30); they will hold at 0
+ERROR   line  16  OCC_99 is not an input of GTC-01
+ERROR   line  43  SW_30 is not an output of GTC-01
 WARNING line   0  AUTH is not driven for block(s) 21, 22, 23, 24, 25; they will always send speed 0 and authority 0
 ```
 

@@ -53,10 +53,10 @@ is covered by at least one use case (section 3).
 | — | — | Track layout loaded from JSON | REQ-INTF-012 | UC-01 |
 | — | — | Channels to and from the CTC Office, Track Model and train | REQ-INTF-017 to 020 | UC-08, UC-10, UC-14, UC-15 |
 
-Rubric 6.8 is met by the CTC Office's dispatcher: only the CTC Office sets a switch in
-maintenance mode, and the wayside's program carries the command out (UC-09). Whether the
-programmer may also set a switch by hand at the wayside is still open with the software
-Track Controller (section 8).
+Rubric 6.8 is met in two ways. The CTC Office's dispatcher sets a switch in maintenance mode,
+and the vital block carries the command out (UC-09). While maintenance is in effect, the
+programmer may also set a switch by hand at the wayside (**Set by hand** in the Switches
+panel). The CTC Office's command takes precedence.
 
 ---
 
@@ -82,7 +82,7 @@ Actors:
 | **Description** | Adds one wayside to the Track Controller, or replaces the wayside with the same ID. |
 | **Data** | Wayside database (JSON): line, wayside ID, and per block the number, section, length, speed limit, switch and railway crossing. A cut of the course layout file. |
 | **Stimulus** | The programmer clicks **Load database** and picks a file. |
-| **Response** | The PC parses the file and sends the territory to the Pi. The wayside appears in the header's picker, selected, and the header reads **Not ready** until it has a PLC program. A replaced wayside keeps its program if the program still fits; otherwise the program is unloaded with a notice. |
+| **Response** | The PC parses the file and sends the territory to the Pi. The wayside appears in the header's picker, selected, and the header reads **Not ready** until it has a PLC program. A replaced wayside's program is unloaded, with a notice. |
 | **Alternatives** | An unreadable or malformed file, a database for another line, or a block another wayside already governs: refused with a message; nothing changes. |
 | **Requirements** | REQ-INTF-001.4, REQ-INTF-012, REQ-NFR-003, REQ-NFR-004 |
 | **Sequence** | SD-01 |
@@ -95,7 +95,7 @@ Actors:
 | **Description** | Installs a PLC program on the selected wayside. |
 | **Data** | PLC source text, Boolean only: `VAR_IN` and `VAR_OUT` declarations, then `NAME := expression` over `NOT`, `AND`, `XOR`, `OR`, `0`, `1` and parentheses. |
 | **Stimulus** | The programmer clicks **New PLC** (on the Wayside PLC strip or in the PLC details dialog) and picks a file. |
-| **Response** | The program is compiled twice, once per channel, and checked against the names this wayside provides. It runs from the next scan; until then the wayside holds its outputs fail-safe. The window shows the file name, checksum and any warnings. Once every wayside has a program, the header reads **Ready**. |
+| **Response** | The program is compiled twice, once per channel, and checked against the names this wayside provides. It runs from the next scan; until then the wayside holds its outputs fail-safe. A warning refuses a program as an error does. The window shows the file name and checksum. Once every wayside has a program, the header reads **Ready**. |
 | **Alternatives** | A syntax error, or a name that is not this wayside's input or output: refused; a dialog lists every problem with its line number, and the previous program keeps running. No wayside loaded: refused. |
 | **Requirements** | Rubric 6.6, 6.7; REQ-FUNC-050, REQ-FUNC-051 |
 | **Sequence** | SD-02 |
@@ -130,7 +130,7 @@ Actors:
 |---|---|
 | **Actors** | Programmer |
 | **Description** | Shows the running program and the health of its two channels. |
-| **Data** | File, load time, checksum, Boolean and statement counts, warnings; channel A/B agreement, channel fault, why outputs are held. Planned: the vital block's checksum, shown read-only. |
+| **Data** | File, load time, checksum, Boolean and statement counts; channel A/B agreement, channel fault, why outputs are held. Planned: the vital block's checksum, shown read-only. |
 | **Stimulus** | The programmer clicks **i** on the Wayside PLC strip. |
 | **Response** | The PLC program details dialog opens; **New PLC** there starts UC-02. |
 | **Requirements** | Rubric 6.9; REQ-FUNC-050 |
@@ -408,9 +408,9 @@ The test UI is a debugging tool, not packaged and never started by the harness.
 | # | Item | Owner |
 |---|---|---|
 | 1 | The read-only vital PLC block is assumed. Harry Tye to confirm for both variants; implementation steps are recorded. | Braden, Harry |
-| 2 | Whether the programmer may set a switch by hand in maintenance mode (rubric 6.8). Assumed: only the CTC Office sets a switch. The software variant has a manual switch. | Braden, Harry |
+| 2 | Closed 2026-12-04: the programmer may set a switch by hand in maintenance mode (rubric 6.8), under the CTC Office's command, as on the software variant. | — |
 | 3 | The Red Line's wayside boundaries. The integration branch carries test copies (Red-1: blocks 1–24 and 73–76; Red-2: 25–45 and 67–72; Red-3: 46–66) that keep every switch inside one wayside; they await Braden's approval. | Braden |
 | 4 | Power for the Pi 5: its USB-C port is both data link and power input. | Braden, Kevin |
 | 5 | At 10x the harness sends 100 ticks per second and waits for every reply, so the USB round trip and the scan must stay under 10 ms. To be measured on the Pi. | Braden |
-| 6 | The PLC names still differ between the variants (the software variant keeps `MAINT`), so one program file does not yet load on both (REQ-INTF-009). | Braden, Harry |
+| 6 | Closed 2026-12-04: both variants have the same PLC names, so one program file loads on either (REQ-INTF-009). | — |
 | 7 | REQ-FUNC-057 ("know when the system is in maintenance mode"): the CTC Office sends no flag, so the wayside knows only through switch commands. Wording left open. | Braden |

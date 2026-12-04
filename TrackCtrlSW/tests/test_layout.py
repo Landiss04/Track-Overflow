@@ -93,15 +93,17 @@ class RealLayoutTests(unittest.TestCase):
         green = build_default_system()[0]
         # Every wayside carries the whole line's, for its starter.
         first = green.controllers[0]
-        self.assertFalse(first.owns("150"))
-        self.assertEqual(first.next_blocks("150"), ("28",))
+        self.assertFalse(first.owns("77"))
+        self.assertEqual(first.next_blocks("77"), ("78", "101"))
         self.assertEqual(first.next_blocks("999"), ())
 
     def test_the_default_system_is_green_and_red_divided_into_waysides(self) -> None:
         green, red = build_default_system()
         self.assertEqual((green.name, red.name), ("Green Line", "Red Line"))
-        self.assertEqual(len(green.controllers), 6)
-        self.assertEqual(len(red.controllers), 5)
+        self.assertEqual([c.span for c in green.controllers],
+                         ["1..50, 145..150", "51..101", "102..144"])
+        self.assertEqual([c.span for c in red.controllers],
+                         ["1..24, 73..76", "25..45, 67..72", "46..66"])
         self.assertEqual(green.controllers[0].controller_id, "GTC-01")
         self.assertEqual(red.controllers[0].controller_id, "RTC-01")
 
@@ -126,6 +128,36 @@ class PartitionTests(unittest.TestCase):
         for config in line.controllers:
             numbers = [int(b) for b in config.block_ids]
             self.assertEqual(numbers, list(range(numbers[0], numbers[-1] + 1)))
+
+    def test_the_lines_own_cut_covers_every_block_once(self) -> None:
+        for line in build_default_system():
+            owned = [b for c in line.controllers for b in c.block_ids]
+            self.assertEqual(sorted(owned, key=int),
+                             [b.block_id for b in line.blocks])
+
+    def test_the_next_waysides_blocks_are_read_not_owned(self) -> None:
+        first, second, third = build_default_system()[0].controllers
+        self.assertEqual(first.neighbour_blocks, ("51",))
+        self.assertEqual(second.neighbour_blocks, ("102",))
+        self.assertEqual(third.neighbour_blocks, ("145",))
+        self.assertTrue(first.reads("51"))
+        self.assertFalse(first.owns("51"))
+        self.assertFalse(first.reads("52"))
+
+    def test_a_crossing_reads_the_block_over_the_wayside_edge(self) -> None:
+        # Red 47 with 46 in the wayside before it, as five equal parts
+        # had it: the train on 46 must arm the crossing.
+        line = load_layout_file(default_layout_dir() / "red_line.json").divide(5)
+        owner = next(c for c in line.controllers if "47" in c.crossings)
+        self.assertFalse(owner.owns("46"))
+        self.assertEqual(owner.crossing_approach("47"), ("46", "47", "48"))
+
+    def test_a_guard_lies_in_one_wayside(self) -> None:
+        first, second, third = build_default_system()[0].controllers
+        self.assertEqual([g.name for g in first.guards], ["DEF"])
+        self.assertEqual([g.name for g in second.count_guards], ["N"])
+        self.assertFalse(second.guards or third.guards
+                         or first.count_guards or third.count_guards)
 
     def test_a_switch_belongs_to_the_wayside_that_owns_its_block(self) -> None:
         line = load_layout_file(GREEN).divide(6)

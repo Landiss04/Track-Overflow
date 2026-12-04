@@ -83,7 +83,7 @@ It runs every wayside of the Green Line (D021). Everything it exchanges crosses
 ### 1.3. Definitions, Acronyms, & Abbreviations
 | Term | Definition |
 |------|------------|
-| Wayside | One Track Controller governing a contiguous territory of blocks; `TrackController` in code. Green has six (GTC-01 to GTC-06). |
+| Wayside | One Track Controller governing a contiguous territory of blocks; `TrackController` in code. Green has three (GTC-01 to GTC-03). |
 | PLC | Programmable logic controller. Here: the Boolean program a wayside runs every scan. |
 | Vital code | Generated PLC code attached after every user program. It can only make an output more restrictive, and only it writes the `OUT_` outputs. |
 | OS | The wayside's input/output wrapper: decodes inputs to PLC bits and encodes `OUT_` bits to commands. It decides nothing. |
@@ -92,7 +92,7 @@ It runs every wayside of the Green Line (D021). Everything it exchanges crosses
 | Suggestion | The CTC Office's speed (m/s) and authority (blocks) for one block. |
 | Track circuit | The speed and authority sent to the train in a block, through the Track Model. |
 | Read-back | The Track Model's report of the actual switch, signal and crossing states. |
-| Ready | A wayside is ready when its layout is present and a program is committed. A wayside that is not ready transmits nothing; the others are not held. |
+| Ready | A wayside is ready when its layout is present, a program is committed and its two channels agree. One that is not ready holds its whole line. |
 | Maintenance | Inferred while the CTC Office has a switch command in effect. There is no flag. |
 | Rig | `tests/rig.py`: the module wired to `StandInWorld`, ticked without Qt. |
 | SUT | System under test. |
@@ -145,8 +145,8 @@ It runs every wayside of the Green Line (D021). Everything it exchanges crosses
 
 ## 3. Features Not to Be Tested
 
-- **Posted-limit clamp and zero speed for zero authority.** These belong to the CTC Office.
-  The wayside passes the suggestion unchanged, halves it or sends 0, and only that is tested.
+- **Zero speed for zero authority.** This belongs to the CTC Office. The wayside sends the
+  speed its program sets, capped at the posted limit, halved on yellow or 0.
 - **Distinguishing failure types (broken rail, track circuit, power).** The Track Model
   reports every failure as an occupied block, and `FAIL_n` is always 0, so the module cannot
   tell them apart. Only protection as occupancy is tested (F11).
@@ -242,7 +242,7 @@ For a manual run, start the module window and then the test UI:
 
 **Notation.**
 
-- In the tables, `GTC-01` is the first Green wayside: blocks 1 to 25, switch 12 and
+- In the tables, `GTC-01` is the first Green wayside: blocks 1 to 50 and 145 to 150, switches 12 and 28 and
   crossing 19. The rig steps it with `dt = 0.1 s`.
 - **S** marks a safety case (section 4).
 - *Manual* marks a case run by hand in the windows.
@@ -283,8 +283,8 @@ For a manual run, start the module window and then the test UI:
 | SW-M-12 | Unknown blocks are ignored | Inputs for a block no wayside governs | No error; no output for it | REQ-NFR-004 | test_boundary :: test_unknown_blocks_are_ignored |
 | SW-M-13 | Snapshot follows the last tick | Two ticks with different time | The snapshot shows the second tick's time and values | REQ-INTF-013 | test_boundary :: test_snapshot_follows_the_last_tick |
 | SW-M-14 | A new module is not ready | `SwTrackController()` with no track | `ready` false, reason "no track is loaded"; no track circuits even with suggestions | REQ-FUNC-058 | test_boundary :: test_a_new_module_is_not_ready_and_says_why |
-| SW-M-15 **S** | A wayside with a program runs without waiting for the rest | Five of six waysides programmed | The module is not ready and names the sixth; the five transmit circuits; the sixth transmits none | REQ-FUNC-058 | test_boundary :: test_a_wayside_with_a_program_runs_without_waiting_for_the_rest; test_a_loaded_line_without_programs_stalls |
-| SW-M-16 | The last program starts the line | The sixth program committed | Every report is ready; commands flow | REQ-FUNC-055 | test_boundary :: test_the_last_program_starts_the_module; test_loading_the_last_program_by_hand_makes_it_ready |
+| SW-M-15 **S** | One wayside without a program stops the whole line | All but one wayside programmed | The module is not ready and names the last; every block with a suggestion gets `(0, 0)`, signals red, crossings active | REQ-FUNC-058 | test_boundary :: test_one_wayside_without_a_program_stops_the_whole_line; test_hw_parity :: test_one_wayside_without_a_program_stops_the_whole_line; test_a_loaded_line_without_programs_stalls |
+| SW-M-16 | The last program starts the line | The last program committed | Every report is ready; commands flow | REQ-FUNC-055 | test_boundary :: test_the_last_program_starts_the_module; test_loading_the_last_program_by_hand_makes_it_ready |
 | SW-M-17 | A new line or a reset stalls it again | A ready module, then `load_track` or `reset` | Not ready again | REQ-FUNC-058 | test_boundary :: test_a_new_line_or_a_reset_stalls_a_ready_module_again |
 | SW-M-18 | Readiness is per wayside on the wire | A partly programmed line | Each report carries its own `ready` and `reason`; `outputs.ready` is true only when all are | REQ-FUNC-055 | test_boundary :: test_each_wayside_reports_its_own_readiness; test_the_whole_is_ready_only_when_every_wayside_is; test_readiness_crosses_the_wire_per_wayside |
 | SW-M-19 | A bad dt is rejected unchanged | `dt` of 0, -0.1, NaN or inf | `InvalidInputError`; snapshot unchanged | REQ-NFR-004, REQ-INTF-013 | test_boundary :: test_bad_dt |
@@ -317,10 +317,10 @@ For a manual run, start the module window and then the test UI:
 | SW-W-07 | Suggestions are per block | Different suggestions on two blocks | Each circuit carries its own | REQ-FUNC-049 | test_world :: test_suggestions_are_per_block; test_one_part_of_a_suggestion_can_change_alone |
 | SW-W-08 | A suggestion under the limit passes unchanged | `Suggestion(11, 0)` on block 3 (posted at 12 m/s; zero authority) | Circuit `(11, 0)`: zero speed for zero authority is the CTC Office's | REQ-FUNC-049 | test_world :: test_the_wayside_passes_a_suggestion_unchanged |
 | SW-W-09 | A program that withholds a block sends it nothing | A bare program that never grants `AUTH_n` | Block 5's circuit `(0, 0)` | REQ-FUNC-058 | test_world :: test_a_program_that_withholds_a_block_sends_it_nothing |
-| SW-W-10 **S** | A wayside with no program transmits nothing but armed crossings | Default Green module with no programs; `Suggestion(9, 2)` on block 3 | `track_circuits`, `switch_commands` and `signal_commands` empty; every crossing command active | REQ-FUNC-058, REQ-FUNC-056 | test_world :: test_a_wayside_with_no_program_transmits_nothing; test_crossings_default_to_armed_until_a_program_runs |
+| SW-W-10 **S** | A wayside with no program holds everything | Default Green module with no programs; `Suggestion(9, 2)` on block 3 | Every track circuit `(0, 0)`, switches normal, signals red, crossings active | REQ-FUNC-058, REQ-FUNC-056 | test_world :: test_a_wayside_with_no_program_holds_everything; test_crossings_default_to_armed_until_a_program_runs |
 | SW-W-17 **S** | A suggestion over the posted limit is clamped | `Suggestion(15, 2)` on block 3 (posted at 12 m/s) | Circuit `(12, 2)`; override `speed_clamped`. A suggestion under the limit, `(11, 0)`, passes unchanged | REQ-FUNC-058.1 | test_world :: test_a_suggestion_over_the_limit_is_clamped_to_it; test_a_suggestion_under_the_limit_passes_unchanged |
 | SW-W-18 **S** | The clamp equals `min(speed, limit)` for every block and speed | Every block of GTC-01, every speed from 0 to past what the speed bits hold | The block's circuit speed is `min(speed, posted limit)` each time | REQ-FUNC-058.1 | test_world :: test_the_clamp_is_exact_for_every_limit_and_speed |
-| SW-W-19 **S** | A program cannot declare the speed bits | A program declaring `VAR_IN SUGSPD_3_0` | Refused: `SUGSPD_3_0` is not an input of the wayside | REQ-FUNC-058 | test_world :: test_a_program_cannot_declare_the_speed_bits |
+| SW-W-19 **S** | A program sets the speed up to the posted limit | Programs setting 0, 7, 12, 13 and 31 m/s on block 3 (posted at 12); suggestions of 32 to 1000 m/s | `min(speed, 12)` each time; the suggestions over 31 are clamped, not refused | REQ-FUNC-058.1 | test_world :: test_a_program_sets_the_speed_up_to_the_posted_limit; test_a_speed_over_31_is_clamped_not_refused |
 | SW-W-11 | Every program has the vital code attached | Commit any program | The scan runs the vital code after the program; the outputs are the `OUT_` bits | REQ-FUNC-058 | test_world :: test_every_program_gets_the_vital_code_attached |
 | SW-W-12 | A warning blocks commit like an error | A program that reads an undeclared name | `commit` refused; `blocks_commit` true | REQ-FUNC-058 | test_stimulus :: test_a_warning_blocks_commit_like_an_error; test_the_controller_itself_refuses_a_program_with_warnings |
 | SW-W-13 | An unassigned output blocks commit | A program that declares `SW_12` but never assigns it | One diagnostic naming the output; commit refused | REQ-FUNC-052 | test_stimulus :: test_an_unassigned_output_blocks_commit; test_many_unassigned_outputs_are_one_message |
@@ -349,14 +349,16 @@ For a manual run, start the module window and then the test UI:
 | SW-P-04 | Odd but legal programs | Comments, blank lines, nested `NOT`, constants | Compiles and evaluates the same in both | REQ-FUNC-051 | test_hw_language :: test_odd_but_legal_programs |
 | SW-P-05 | HW's wayside program runs here | `TrackCtrlHw` wayside 1 example program | No diagnostics; the same outputs as HW; runs through the attached vital code | REQ-INTF-009 | test_hw_language :: test_the_hw_wayside_1_program_has_no_diagnostics_here; test_the_hw_program_computes_the_same_outputs_in_both; test_the_hw_program_runs_through_the_attached_vital_code |
 | SW-P-06 | HW's error and warning examples are flagged | HW's bad example programs | The same diagnostics here | REQ-INTF-009 | test_hw_language :: test_the_hw_error_and_warning_examples_are_still_flagged |
-| SW-P-07 | I/O names are HW's | GTC-01 `input_names` and `output_names` | `OCC_n`, `CLOSED_n`, `FAIL_n`, `SWREV_s`, `MAINT`; `AUTH_n`, `SW_s`, `SIG_s_R/_Y/_G/_SG`, `XING_c` | REQ-INTF-009 | test_hw_language :: test_inputs_and_outputs_are_the_hw_names |
+| SW-P-07 | I/O names are HW's | GTC-01 `input_names` and `output_names` | `OCC_n`, `CLOSED_n`, `SPD_n_b`, `SWREV_s`, `CTCSW_s`, `CTCREV_s`, `REQSW_s`, `REQREV_s`, `MAINT`; `AUTH_n`, `CMD_n_b`, `SW_s`, `SIG_s_R/_Y/_G/_SG`, `XING_c` | REQ-INTF-009 | test_hw_language :: test_inputs_and_outputs_are_the_hw_names |
 | SW-P-08 | An undeclared read is caught at compile time | `X := UNKNOWN AND 1` | A warning on that line; commit blocked | REQ-FUNC-058 | test_stimulus :: test_reading_an_undeclared_name_is_caught_at_compile_time |
-| SW-P-09 | Vital-only names cannot be declared | A program declaring `CTCCMD_12` or `HAND_12` | Refused against the wayside's I/O | REQ-FUNC-058 | *Manual* (Program tab, Run) |
+| SW-P-10 **S** | Both variants behave the same | The same programs (permissive, starter, random) and random inputs on both, on the same cut | The same outputs and reports; the same programs refused | REQ-INTF-009 | test_hw_parity |
+| SW-P-11 **S** | Two channels that disagree are a latched fault | Channel B made to differ on one output | The line holds and says why, until a program is committed again; the same on both variants | REQ-FUNC-058 | test_hw_parity :: test_a_channel_fault_is_latched_and_stops_the_whole_line |
+| SW-P-09 | Vital-only names cannot be declared | A program declaring `HAND_12` | Refused against the wayside's I/O | REQ-FUNC-058 | *Manual* (Program tab, Run) |
 
 ### 7.4. Vital code (vital)
 
 - **Item Description:** `track_ctrl/vital.py`: `vital_source` generates each wayside's
-  vital PLC code, `idle_outputs` gives a wayside that runs nothing, and `report_overrides`
+  vital PLC code, `idle_outputs` gives a wayside that is held, and `report_overrides`
   lists what the vital code changed, for display.
 - **Version/Build:** as above.
 - **Test Approach:** Rig tests on GTC-01 that pair a permissive program with an unsafe world
@@ -380,7 +382,7 @@ For a manual run, start the module window and then the test UI:
 ### 7.5. Track layout (layout)
 
 - **Item Description:** `track_ctrl/layout.py`: `load_layout_file`, `parse_layout`,
-  `LineLayout.divide`, `WAYSIDE_COUNTS`, and the classes `LineLayout`, `ControllerConfig`
+  `LineLayout.divide`, `WAYSIDE_CUTS`, and the classes `LineLayout`, `ControllerConfig`
   and `Block`. Also `track_ctrl/display.py` for the
   unit conversions.
 - **Version/Build:** as above, with `Track_layout/green_line.json` and `red_line.json`.

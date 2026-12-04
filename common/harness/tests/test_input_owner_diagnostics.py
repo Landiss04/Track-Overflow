@@ -148,13 +148,17 @@ def test_hw_owned_and_adjacent_members_reach_authority_through_edges(
             "outside.plc",
         )
     assert any("OCC_80" in item for item in rejected.value.diagnostics)
-    # Probe-only program: no production PLC or starter is changed.
+    # Probe-only program: no production PLC or starter is changed. Every
+    # other output is held at 0, since one left undriven is refused.
+    rest = sorted(output_names(territory) - {"AUTH_25"})
     module.load_program(
         "Red-2",
         """VAR_IN OCC_25 CLOSED_25 OCC_76 CLOSED_76
 VAR_OUT AUTH_25
 AUTH_25 := NOT (OCC_25 OR CLOSED_25 OR OCC_76 OR CLOSED_76)
-""",
+"""
+        + "VAR_OUT " + " ".join(rest) + "\n"
+        + "".join(f"{name} := 0\n" for name in rest),
         "input-owner-probe.plc",
     )
     authority = []
@@ -220,16 +224,20 @@ def test_sw_own_members_replace_prior_snapshot_remote_namespace_unavailable(
         for card in module.controllers.values()
         if "28" in card.config.block_ids
     )
-    assert card.config.controller_id == "GTC-02"
-    assert {"OCC_28", "CLOSED_28"} <= card.input_names()
-    assert not {"OCC_150", "CLOSED_150"} & card.input_names()
+    assert card.config.controller_id == "GTC-01"
+    assert {"OCC_28", "CLOSED_28", "OCC_150", "CLOSED_150"} <= (
+        card.input_names()
+    )
+    # The next wayside's block beside this one is read; one beyond is not.
+    assert {"OCC_51", "CLOSED_51"} <= card.input_names()
+    assert not {"OCC_52", "CLOSED_52"} & card.input_names()
     diagnostics = card.check_program(
         compile_program(
-            "VAR_IN OCC_150\nVAR_OUT AUTH_28\nAUTH_28 := NOT OCC_150\n"
+            "VAR_IN OCC_52\nVAR_OUT AUTH_28\nAUTH_28 := NOT OCC_52\n"
         )
     )
     assert any(
-        item.severity == "error" and "OCC_150" in item.message
+        item.severity == "error" and "OCC_52" in item.message
         for item in diagnostics
     )
     bits = []
@@ -257,7 +265,8 @@ def test_sw_own_members_replace_prior_snapshot_remote_namespace_unavailable(
         assert module.step(0.1, inputs).ready
         image = card.build_scan_inputs()
         bits.append((image["OCC_28"], image["CLOSED_28"]))
-        assert "OCC_150" not in image and "CLOSED_150" not in image
+        assert image["OCC_150"] is image["CLOSED_150"] is present
+        assert "OCC_52" not in image and "CLOSED_52" not in image
     assert bits == [(True, True), (True, True), (False, False), (False, False)]
     # A block missing from the input card reads clear, as one sent clear.
     sent_clear = card.build_scan_inputs()

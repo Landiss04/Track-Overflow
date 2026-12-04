@@ -299,7 +299,10 @@ class RedSwitchRouting(unittest.TestCase):
                         key, closed=[selected], **kwargs)[1], "red")
                     self.assertEqual(self.scan(
                         key, occupied=[selected], **kwargs)[1], "red")
-                    self.assertNotEqual(self.scan(
+                    # The listed block turns it red whichever leg is set.
+                    check = (self.assertEqual if unselected == key
+                             else self.assertNotEqual)
+                    check(self.scan(
                         key, closed=[unselected], **kwargs)[1], "red")
                     self.assertEqual(self.scan(
                         key, occupied=[point], **kwargs)[1], "red")

@@ -102,6 +102,25 @@ class RemoteTrackController:
                 str(error), getattr(error, "diagnostics", ())
             ) from error
 
+    def set_switch(
+        self, wayside_id: str, switch_id: str, position: str | None
+    ) -> None:
+        """Set a switch by hand. Not replayed to a replaced Pi: it is state
+        of the moment, like a lock."""
+        from track_ctrl_hw.errors import InvalidInputError
+
+        try:
+            self.relay.call_action(
+                "set_switch",
+                {
+                    "wayside_id": wayside_id,
+                    "switch_id": switch_id,
+                    "position": position,
+                },
+            )
+        except (ValueError, ConnectionError) as error:
+            raise InvalidInputError(str(error)) from error
+
     def reset(self) -> None:
         self.relay.call_action("reset", {})
 

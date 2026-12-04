@@ -742,8 +742,8 @@ occupied. At a switch, the neighbour depends on `SWREV`.
 - **Loading rules**:
   - A database for another line is refused ("restart it to change lines").
   - A block another wayside already governs is refused.
-  - Reloading a wayside replaces it, and keeps its program if the program
-    still fits; otherwise you are told it was unloaded.
+  - Reloading a wayside replaces it and unloads its program, and you are
+    told so.
 
 | File | Blocks | Sections | Equipment | Stations (ignored) |
 | --- | --- | --- | --- | --- |

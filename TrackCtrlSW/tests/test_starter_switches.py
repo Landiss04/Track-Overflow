@@ -14,14 +14,14 @@ included:
 ====== ===== ======================================= =================
 switch point needs                                   seen by
 ====== ===== ======================================= =================
-12     13    reverse for 1 -> 13; normal for 14 -> 12 GTC-01 (1..25)
-28     28    reverse for 150 -> 28; normal for 27 -> 29 GTC-02 (26..50)
-76     77    normal for 76 -> 78; reverse for 78 -> 101 GTC-04 (76..100)
-85     85    reverse for 100 -> 84; normal for 84 -> 86 GTC-04
+12     13    reverse for 1 -> 13; normal for 14 -> 12 GTC-01 (1..50,
+28     28    reverse for 150 -> 28; normal for 27 -> 29 145..150)
+76     77    normal for 76 -> 78; reverse for 78 -> 101 GTC-02 (51..101)
+85     85    reverse for 100 -> 84; normal for 84 -> 86 GTC-02
 ====== ===== ======================================= =================
 
-A wayside sees only its own blocks, and a program reads only HW's
-names (``OCC_n``, ``CLOSED_n``, ``SWREV_s``, ``MAINT``), so it cannot
+A wayside sees its own blocks and the ones just beyond them, and a
+program reads only the shared names (``OCC_n``, ``CLOSED_n``, ``SWREV_s``, ``MAINT``), so it cannot
 see which way a train is heading: a suggestion never enters the PLC. A
 train on a leg is taken to be coming for the points. These tests drive
 the Green module at its boundary, as the harness does, with the
@@ -118,25 +118,19 @@ class _Line:
 
 
 class AtRest(unittest.TestCase):
-    """With no train near, each switch stands for the train it cannot
-    see coming."""
+    """With no train near, every switch stands normal."""
 
-    def test_switch_28_stands_reverse_for_a_train_from_150(self) -> None:
-        # A train on 150 is in GTC-06; GTC-02 cannot see it, and the CTC
-        # Office gives it no authority into 28 until 28 reads reverse.
-        self.assertEqual(_Line().tick()["28"], "reverse")
-
-    def test_the_others_stand_normal(self) -> None:
+    def test_every_switch_stands_normal(self) -> None:
         switches = _Line().tick()
         self.assertEqual(
-            {sid: switches[sid] for sid in ("12", "58", "62", "76", "85")},
-            dict.fromkeys(("12", "58", "62", "76", "85"), "normal"),
+            switches,
+            dict.fromkeys(("12", "28", "58", "62", "76", "85"), "normal"),
         )
 
 
 class Switch76(unittest.TestCase):
     """Points at 77: from 76 out to 78 (normal), from 78 on to 101
-    (reverse). The reverse leg is in GTC-05."""
+    (reverse)."""
 
     def test_an_outbound_train_on_78_does_not_throw_it(self) -> None:
         # 77..85 is run both ways, so a train on 78 may be heading out
@@ -155,6 +149,17 @@ class Switch76(unittest.TestCase):
         line = _Line()
         self.assertEqual(
             line.tick(occupied={"78"}, suggested={"78", "77"},
+                      requests={"76": "reverse"})["76"],
+            "reverse",
+        )
+
+    def test_a_request_for_a_train_on_78_beats_a_train_on_76(self) -> None:
+        # G1 on 78 is routed on to 101; G3 waits on 76. The CTC Office's
+        # request sets reverse, so G1 does not reach 77 with the switch
+        # against it and lock it there.
+        line = _Line()
+        self.assertEqual(
+            line.tick(occupied={"78", "76"}, suggested={"78", "77"},
                       requests={"76": "reverse"})["76"],
             "reverse",
         )
@@ -191,7 +196,6 @@ class Switch76(unittest.TestCase):
         line = _Line()
         line.tick(occupied={"78"}, suggested={"78", "77"},
                   requests={"76": "reverse"})
-        # On 77, its next block (101) is another wayside's.
         for _ in range(3):
             self.assertEqual(
                 line.tick(occupied={"77"}, suggested={"77"})["76"],
@@ -201,9 +205,8 @@ class Switch76(unittest.TestCase):
         self.assertEqual(line.tick()["76"], "normal")
 
     def test_normal_for_a_train_about_to_enter_76(self) -> None:
-        # The train is on 75, in GTC-03; GTC-04 sees 76 preloaded. 76 is
-        # the block switch 76 is listed on, so the switch locks once the
-        # train is in it: it must be normal before.
+        # 76 is the block switch 76 is listed on, so the switch locks once
+        # the train is in it: it must be normal before.
         line = _Line()
         line.tick(occupied={"78"}, suggested={"78", "77"},
                   requests={"76": "reverse"})
@@ -234,13 +237,15 @@ class Switch76(unittest.TestCase):
 
 class Switch28(unittest.TestCase):
     """Points at 28: from 150 on to 27 (reverse), from 27 out to 29
-    (normal). The reverse leg is in GTC-06."""
+    (normal)."""
 
     def test_a_train_on_27_does_not_throw_it(self) -> None:
         # 13..28 is run both ways: a train on 27 may be heading to 26.
         line = _Line()
+        line.tick(requests={"28": "reverse"})
         self.assertEqual(
-            line.tick(occupied={"27"}, suggested={"27", "26"})["28"],
+            line.tick(occupied={"27"}, suggested={"27", "26"},
+                      requests={"28": "reverse"})["28"],
             "reverse",
         )
 
@@ -248,6 +253,8 @@ class Switch28(unittest.TestCase):
         self,
     ) -> None:
         line = _Line()
+        line.tick(occupied={"150"}, suggested={"150"})
+        self.assertEqual(line.switches["28"], "reverse")
         self.assertEqual(
             line.tick(occupied={"27"}, suggested={"27", "28"},
                       requests={"28": "normal"})["28"],
@@ -258,19 +265,14 @@ class Switch28(unittest.TestCase):
             line.tick(occupied={"28"}, suggested={"28", "29"})["28"],
             "normal",
         )
-        self.assertEqual(line.tick(occupied={"29"}, suggested={"29"})["28"],
-                         "reverse")
 
-    def test_a_train_from_150_is_held_reverse_while_it_is_on_28(self) -> None:
+    def test_reverse_for_a_train_on_150_held_while_it_is_on_28(self) -> None:
         line = _Line()
-        line.tick()
+        self.assertEqual(line.tick()["28"], "normal")
+        self.assertEqual(
+            line.tick(occupied={"150"}, suggested={"150"})["28"], "reverse")
         self.assertEqual(line.tick(occupied={"28"}, suggested={"28", "27"})
                          ["28"], "reverse")
-        # Gone on to 27, heading to 26: nothing throws it behind the train.
-        self.assertEqual(
-            line.tick(occupied={"27"}, suggested={"27", "26"})["28"],
-            "reverse",
-        )
 
 
 class Switch12(unittest.TestCase):
@@ -356,30 +358,44 @@ class Maintenance(unittest.TestCase):
         self.assertEqual((held["12"], held["76"]), ("reverse", "reverse"))
         self.assertEqual(line.tick(commands={"12": "reverse"})["76"],
                          "normal")
-        # Switch 28 stands normal too, until maintenance ends.
-        self.assertEqual(line.switches["28"], "normal")
-        self.assertEqual(line.tick()["28"], "reverse")
+        # A train on 150 does not throw 28 until maintenance ends.
+        self.assertEqual(
+            line.tick(occupied={"150"}, commands={"12": "reverse"})["28"],
+            "normal")
+        self.assertEqual(line.tick(occupied={"150"})["28"], "reverse")
 
 
 class InputImage(unittest.TestCase):
-    """What the starter reads that it did not before."""
+    """What a program on the wayside of switch 76 may read."""
 
-    def setUp(self) -> None:
-        self.controller = _green().controller("GTC-04")
+    def test_the_inputs_are_the_shared_names(self) -> None:
+        controller = _green().controller("GTC-02")
+        names = controller.input_names()
+        for name in ("SWREV_76", "MAINT", "SPD_77_4", "OCC_102",
+                     "CLOSED_102"):
+            self.assertIn(name, names)
+        for name in ("FAIL_77", "SUG_77", "PEER_OCC_71", "HAND_76",
+                     "OCC_103", "SPD_102_0"):
+            self.assertNotIn(name, names)
+        self.assertNotIn("AUTH_102", controller.output_names())
+        controller.set_suggestion("77", 10, 1)
+        controller.set_neighbour("102", True, False)
+        image = controller.build_scan_inputs()
+        self.assertEqual([image[f"SPD_77_{b}"] for b in range(5)],
+                         [False, True, False, True, False])
+        self.assertTrue(image["OCC_102"])
+        self.assertFalse(image["CLOSED_102"])
 
-    def test_the_inputs_are_hws_and_carry_no_suggestion(self) -> None:
-        names = self.controller.input_names()
-        self.assertIn("SWREV_76", names)
-        self.assertIn("FAIL_77", names)
-        self.assertNotIn("SUG_77", names)
-        self.assertNotIn("REV_76", names)
-        self.assertNotIn("MOVING_76", names)
-        self.assertNotIn("OCC_101", names)
-        self.controller.set_suggestion("77", 10, 1)
-        image = self.controller.build_scan_inputs()
-        self.assertFalse(any(name.startswith("SUG_") for name in image))
-        self.assertFalse(image["SWREV_76"])
-        self.assertFalse(image["FAIL_77"])
+    def test_a_train_is_held_for_one_over_the_wayside_edge(self) -> None:
+        module = _green()
+        out = module.step(DT, TrackControllerInputs(
+            time_s=1.0,
+            ctc=CtcInputs(suggestions={_key("50"): Suggestion(10, 2)}),
+            track_model=TrackModelInputs(
+                occupied_blocks=frozenset({_key("50"), _key("51")})),
+        ))
+        circuit = out.track_model.track_circuits[_key("50")]
+        self.assertEqual((circuit.speed_mps, circuit.authority_blocks), (0, 0))
 
     def test_every_generated_program_compiles_clean(self) -> None:
         for line in build_default_system():

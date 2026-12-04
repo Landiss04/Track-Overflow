@@ -87,9 +87,10 @@ outputs = controller.step(dt, TrackControllerInputs(time_s=..., ctc=..., track_m
 | --- | --- | --- |
 | `step(dt, inputs)` | Every tick | Scans every wayside once. `dt` must be finite and positive (D006 fixes it at 0.1 s). Inputs are validated **before** any state changes; `InvalidTimeStepError` / `InvalidInputError` on rejection. |
 | `snapshot()` | For display | No side effects. |
-| `load_territory(t)` | Track Controller UI | Adds a wayside, or replaces the one with the same ID. Refuses another line, or a block another wayside owns. |
-| `load_program(id, source, file)` | Track Controller UI | Compiles and checks the program against that wayside's I/O. `PlcError.diagnostics` lists every problem. Takes effect at the next scan. |
-| `reset()` | Test UI only | Never called by the central harness. |
+| `load_territory(t)` | Track Controller UI | Adds a wayside, or replaces the one with the same ID and drops its program. Refuses another line, or a block another wayside owns. |
+| `load_program(id, source, file)` | Track Controller UI | Compiles and checks the program against that wayside's I/O. `PlcError.diagnostics` lists every problem; a warning refuses a program like an error. Takes effect at the next scan. |
+| `set_switch(id, switch, position)` | Track Controller UI | Holds a switch by hand, or releases it (`None`). Maintenance only: `InvalidInputError` otherwise. |
+| `reset()` | Test UI only | Drops the programs too. Never called by the central harness. |
 
 All errors derive from `TrackControllerError`.
 
@@ -106,9 +107,9 @@ harness can send the whole line.
 | --- | --- | --- |
 | `time_s` | Clock | Simulation seconds since midnight |
 | `ctc.closed_blocks` | CTC Office | `frozenset[BlockRef]`, the full set every tick |
-| `ctc.switch_commands` | CTC Office | `{BlockRef of the switch: "normal" \| "reverse"}`; sent only in maintenance mode. The PLC program decides whether to obey |
+| `ctc.switch_commands` | CTC Office | `{BlockRef of the switch: "normal" \| "reverse"}`; sent only in maintenance mode. The vital block enforces it |
 | `ctc.route_requests` | CTC Office | `{BlockRef of the switch: "normal" \| "reverse"}`; the position for the train routed over it. A request, not a command: the PLC program decides. Optional on the wire |
-| `ctc.suggestions` | CTC Office | `{BlockRef: Suggestion(speed_mps: int, authority_blocks: int)}`; a block not listed sends nothing. Speed 0 to 31 m/s: the program's speed input is 5 bits |
+| `ctc.suggestions` | CTC Office | `{BlockRef: Suggestion(speed_mps: int, authority_blocks: int)}`; a block not listed sends nothing. A speed over 31 m/s is read as 31: the program's speed input is 5 bits |
 | `track_model.occupied_blocks` | Track Model | `frozenset[BlockKey]`; a train or a failure, the module cannot tell which |
 | `track_model.switch_positions` | Track Model | Actual positions, `{switch block: position}` |
 | `track_model.crossings_active` | Track Model | Actual state, `{crossing block: bool}` |
@@ -144,7 +145,7 @@ track is safe only with every wayside running its program, so the whole line
 stalls with any part: while one wayside is not ready, every wayside holds its
 fail-safe outputs, a ready one included. A controller with no database loaded
 sends no report, so it is not ready. Replacing a program on a ready wayside
-keeps it ready; loading a database its program no longer fits does not. The
+keeps it ready; loading its database again, or a reset, drops the program. The
 window shows **Ready** or **Not ready** in its header.
 
 ### Edge mappings the harness will need, and where they do not line up yet
@@ -208,8 +209,8 @@ The three samples are exact cuts of `TrackModel/green_line.json`:
 
 The grammar is the software Track Controller's (proposed D016). This
 implementation is written separately: the variants share a language, not code.
-The names a program uses differ between the variants (see edge mapping 4), so a
-program written for one does not yet load on the other. Full grammar in
+They also share the names, the vital rules and the checks on a program, so one
+file runs on either (`TrackCtrlSW/tests/test_hw_parity.py`). Full grammar in
 `track_ctrl_hw/plc.py`; the names a program can use are in
 `track_ctrl_hw/wayside.py`:
 
@@ -231,6 +232,9 @@ descent and a tree walk; shunting-yard and a stack machine), and both channels
 run every scan. A disagreement is a latched channel fault until a new program is
 loaded.
 
+A program must drive every output its wayside has, and any warning refuses it:
+each means an output or input does something other than what the program says.
+
 ## The vital block
 
 After the user's program, every scan runs a read-only vital block
@@ -239,7 +243,8 @@ database when the database loads, runs on the same engine and both channels,
 reads the inputs and the program's outputs under their own names, and writes
 the outputs the wayside drives, prefixed `OUT_`. A disagreement between its
 channels is a channel fault like the program's. Every rule only restricts, so a
-wrong program stops trains rather than letting them collide:
+wrong program stops trains rather than letting them collide. (A maintenance
+command or a hand-set position replaces the program's switch.)
 
 - Authority: none in a closed block, while any block a train in it could move
   into (`next_blocks`) is occupied, or while a switch whose points or listed
@@ -247,20 +252,24 @@ wrong program stops trains rather than letting them collide:
   a train on a leg is held by a train on the points either way. Two-way blocks
   therefore hold a train for a neighbour on either side, one-way blocks only
   for the block ahead.
-- Speed: `CMD_n` is capped at the block's limit, rounded down to whole m/s, and
-  is 0 without authority.
-- Switches: the CTC Office's command (`CTCSW_n`, `CTCREV_n`) wins over the
-  program; a train on the points or the listed block locks the switch where it
-  reports.
-- Signals: red unless exactly one aspect is lit and the points are clear,
-  open and not moving.
+- Speed: `CMD_n` is capped at the block's limit, rounded down to whole m/s,
+  halved (rounded down) while the block's signal is yellow, and is 0 without
+  authority.
+- Switches: the CTC Office's command (`CTCSW_n`, `CTCREV_n`) wins over a
+  position set by hand, which wins over the program. A train on the points locks
+  the switch where it reports. So does one on the listed block, unless that train
+  is commanded speed 0.
+- Signals: red unless exactly one aspect is lit, the points and the block the
+  switch is listed on are clear and open, and the switch is not moving.
 - Crossings: active while a train is on the crossing's block or beside it.
 
-There is no hand-set switch control and no speed halving on yellow: speed is
-the program's, under the vital cap. The PLC details window shows the vital
-block's checksum, its source and what it overrode on the last scan. The
-software variant appends its own vital code (`TrackCtrlSW/track_ctrl/vital.py`)
-with different names and rules; the two need not match.
+The PLC details window shows the vital block's checksum, its source and what it
+overrode on the last scan. The software variant appends its own vital code
+(`TrackCtrlSW/track_ctrl/vital.py`), written separately, with the same effect.
+
+**Setting a switch by hand.** While the CTC Office has the line in maintenance
+(it commands any switch of it), **Set by hand** in the Switches panel holds a
+switch normal or reverse until it is released or maintenance ends.
 
 ## The sample programs
 
@@ -284,18 +293,20 @@ through with authority; the vital block caps it.
 
 Outputs hold their fail-safe values (every signal red, every crossing active,
 speed 0 and authority 0, switches where they are) only while no program runs:
-none is loaded, a new one has not scanned yet, or the channels have disagreed.
+none is loaded, a new one has not scanned yet, the channels have disagreed, or
+another wayside of the line is not ready. One wayside stops the whole line.
 
 The CTC Office sends no maintenance flag. Its switch commands reach the program
 as `CTCSW_n` (a command is in effect) and `CTCREV_n` (it is reverse); the
-vital block enforces them.
+vital block enforces them. `MAINT` is 1 while any switch of any wayside of this
+controller is commanded: maintenance mode as seen from here.
 
 Its route requests, the position each switch should take for the train routed
 over it, reach the program as `REQSW_n` (a request is in effect) and
 `REQREV_n` (it is reverse). A request is not a command: the program decides,
-and the vital block does not read it. Highest first: a train on the points or
-the listed block locks the switch, then a maintenance command, then a request
-whose leg is open, then the program's own rule. Only Red-2 reads requests, at
+and the vital block does not read it. Highest first: a train locks the switch,
+then a maintenance command, then a position set by hand, then a request whose
+leg is open, then the program's own rule. Only Red-2 reads requests, at
 the passing sidings (switches 27, 32, 38 and 43).
 
 ## Known gaps

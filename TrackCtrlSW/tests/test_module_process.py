@@ -117,7 +117,7 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual([line.key for line in system.lines], ["Green"])
         self.assertEqual(
             system.wayside_ids,
-            ("GTC-01", "GTC-02", "GTC-03", "GTC-04", "GTC-05", "GTC-06"),
+            ("GTC-01", "GTC-02", "GTC-03"),
         )
 
     def test_not_ready_until_a_person_loads_the_programs(self) -> None:
@@ -128,10 +128,9 @@ class ProcessTest(unittest.TestCase):
             {report.reason for report in decoded.ctc_reports},
             {"no PLC program"},
         )
-        # A wayside running nothing transmits nothing (README, Startup).
-        # That is fail-safe: the Track Model reads a block not commanded
-        # this tick as speed 0, authority 0.
-        self.assertEqual(self.circuits(outputs), {})
+        # Every block the CTC Office suggests for is told to stop.
+        self.assertEqual(self.circuits(outputs),
+                         {"63": (0, 0), "64": (0, 0)})
 
     def test_started_up_it_passes_the_suggestions_on(self) -> None:
         self.state.loadStarterPrograms()

@@ -184,7 +184,7 @@ class LinkTests(unittest.TestCase):
         self.assertFalse(self.state.externalControl)
         client = self.connect()
         self.assertTrue(self.state.externalControl)
-        self.assertEqual(len(client.controllerIds), 11)
+        self.assertEqual(len(client.controllerIds), 6)
 
     def test_disconnecting_marks_it_idle_again(self) -> None:
         client = self.connect()
@@ -432,15 +432,15 @@ class LinkTests(unittest.TestCase):
         from track_ctrl.layout import default_layout_dir
 
         client = self.connect()
-        self.assertEqual(len(client.controllerIds), 11)
+        self.assertEqual(len(client.controllerIds), 6)
         # Reloading Green replaces its waysides: same count, since the
         # track fixes it, but no programs until they are loaded again.
         self.state.load_track_config(
             str(default_layout_dir() / "green_line.json"))
         self.assertTrue(wait_for(lambda: not client.controllerReady))
-        self.assertEqual(len(client.controllerIds), 11)
+        self.assertEqual(len(client.controllerIds), 6)
         self.assertIn(client.target, client.controllerIds)
-        self.assertEqual(len(client.blockIds), 25)
+        self.assertEqual(len(client.blockIds), 56)
         # And the controller is still being stepped.
         before = self.ticks()
         self.assertTrue(wait_for(lambda: self.ticks() > before + 3))

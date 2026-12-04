@@ -48,7 +48,7 @@ module with the others (`common/harness/README.md`). The harness runs
 `track_overflow.py --module track-controller-sw`, which is
 `track_ctrl/module_process.py`:
 
-- It holds the Green Line only, six waysides, `GTC-01` to `GTC-06` (R77; the HW
+- It holds the Green Line only, three waysides, `GTC-01` to `GTC-03` (R77; the HW
   variant runs the Red).
 - It starts not ready. A person loads a PLC program on every wayside in the window:
   RUN then COMMIT on each, or **Load starters**. `--load-starters` on the harness
@@ -141,15 +141,17 @@ procedure is the programmer's, from the Track Controller UI:
    program opens an empty editor, and NEW gives an empty one too: nothing is
    written or committed for you.
 
-A wayside is **ready** when its track layout is present and a program is committed
-on it (`ready = layout present AND committed program`). It runs and transmits as soon
-as it is, whatever the other waysides are doing; a wayside with no program runs
-nothing and transmits nothing. The header shows **NOT READY**, with what is missing on hover. Loading a new line, or `reset()`, makes a ready module not
-ready again.
+A wayside is **ready** when its track layout is present, a program is committed on it and
+its two channels agree. **One wayside that is not ready stops its whole line**: no wayside
+of the line runs its program. Each drives its restrictive outputs instead: speed 0 and
+authority 0 for every block the CTC Office suggests for, signals red, crossings active,
+and switches where they are reported. The header shows **NOT READY**, with what is missing
+on hover. Loading a new line, or `reset()`, drops the programs, so the line is not ready
+again.
 
 Readiness is reported **per wayside, and so per line**: each wayside's
 `CtcReport` carries its line, a `ready` flag (its layout is present and a program is committed) and a `reason`
-(`no PLC program`), so the CTC Office, and anyone debugging, can see exactly
+(`no PLC program`, or the channel fault), so the CTC Office, and anyone debugging, can see exactly
 which waysides are not ready. There is no module-level flag on the wire.
 `TrackControllerOutputs.ready` is derived: true only when at least one wayside
 reports and all of them are ready, and `.not_ready()` lists the ones that are
@@ -284,24 +286,24 @@ not code, and `tests/test_hw_language.py` holds them to it: the same text is
 compiled by both and must give the same errors, the same names and the same
 scan, and HW's own sample programs must compile cleanly here.
 
-A program can only name what its own controller has, and the names are HW's.
-The inputs are `OCC_n`, `CLOSED_n` and `FAIL_n` for each block it owns, `SWREV_s`
-(the Track Model's read-back of the switch, reverse) for each switch, and
-`CTCSW_s` and `CTCREV_s` (the CTC Office's command for the switch, which the
-program obeys or not as it decides; the vital code only gates the result),
+A program can only name what its own controller has, and both variants have the
+same inputs. They are `OCC_n` and `CLOSED_n` for each block it owns and for the
+next wayside's blocks a train here may move straight on to (read, never driven),
+`SPD_n_0` to `SPD_n_4` (the CTC Office's speed for block `n` in whole m/s, least
+significant bit first), `SWREV_s` (the Track Model's read-back of the switch,
+reverse) for each switch, `CTCSW_s` and `CTCREV_s` (the CTC Office's maintenance
+command for the switch, which the vital code enforces),
 `REQSW_s` and `REQREV_s` (the CTC Office's route request: a request exists, and it is
 reverse; not a command, not maintenance, and never cleared when maintenance ends), and
-`MAINT`. A suggestion's numbers never enter a user program; only the vital code
-sees the speed. The outputs are
-`AUTH_n` for each block, `SW_s` for each switch (1 is reverse),
+`MAINT`. The outputs are
+`AUTH_n` for each block, `CMD_n_0` to `CMD_n_4` for each block (the speed the program
+wants sent, which the vital code caps at the posted limit), `SW_s` for each switch
+(1 is reverse),
 `SIG_s_R` / `_Y` / `_G` / `_SG` for the signal at each switch, and `XING_c` for
 each crossing. Block numbers are the track layout's own, and a switch, its signal
 and a crossing are named by the block they are listed on. A starter program for
 every wayside is generated from its territory, including waysides that own no
 switch or crossing at all.
-
-`FAIL_n` exists only so a program written for HW compiles. This wayside is told
-of no failures (a failed block reads occupied), so it is always 0.
 
 Every output a controller owns has to be driven, and every `VAR_IN` has to be
 something the controller provides. `RUN` checks the program against the selected
@@ -322,10 +324,13 @@ changes. Speeds are whole m/s and authorities are block counts, the system's
 backend units (D013, `truth/conventions/units.md`). Nothing inside the module is
 in mph.
 
-Numbers never enter the user's PLC program. It answers with one bit per block,
-`AUTH_n`: pass block *n*'s suggestion down its track circuit (1), or send speed 0
-and authority 0 (0). The controller sends a track circuit only for blocks the CTC
-suggested something for.
+Numbers never enter the user's PLC program, only bits. The speed crosses in as five,
+`SPD_n_b`, and back out as five, `CMD_n_b`. A program that just wants the CTC Office's
+speed writes `CMD_n_b := SPD_n_b`, as the starters do. `AUTH_n` sends that speed and the
+CTC Office's authority down block *n*'s track circuit (1), or speed 0 and authority 0
+(0). The program never sees or sets the authority number. The controller sends a track
+circuit only for blocks the CTC suggested something for. A suggested speed over 31 m/s,
+the most five bits hold, is read as 31.
 
 Only the screen shows mph. `display.py` converts at the display layer with the
 factor from `units.md` (1 m/s = 2.236936 mph) and nowhere else. A speed typed in
@@ -343,32 +348,40 @@ program's outputs (`AUTH_n`, `SW_s`, `SIG_s_*`, `XING_c`) and the inputs and
 writes the final `OUT_` bits. Only those leave the wayside. The Program tab
 lists it as a read-only `vital.plc`.
 
-It can only make an output *more* restrictive. It never extends an authority or
-clears a crossing the program left armed. That one-way property is what makes a
+It can only make an output *more* restrictive, except that a maintenance command or a
+hand-set position replaces the program's switch. It never extends an authority, raises a
+speed or clears a crossing the program left armed. That one-way property is what makes a
 wrong program produce a stopped railway rather than a collision:
 
 | Rule | Effect |
 |---|---|
 | `signal_aspect` | A signal showing zero or several aspects falls back to RED |
-| `signal_protects_block` | A signal on an occupied or closed block is RED |
-| `switch_locked_under_train` | A switch on an occupied block stays where it is |
-| `crossing_armed` | Occupancy on the approach forces the gates down |
+| `signal_protects_block` | A signal is RED while its listed or points block is occupied or closed, or its switch is moving |
+| `switch_locked_under_train` | A switch stays where it is under a train on its points block, or on its listed block unless that train is commanded speed 0 |
+| `next_block_occupied` | A train with a block it could move into occupied gets speed 0 and authority 0; at points only the set leg counts |
+| `crossing_armed` | A train on the crossing or beside it, over a wayside edge too, forces the gates down |
 | `closed_block` | A block the CTC closed gets speed 0 and authority 0 |
-| `switch_moving` | A switch not where it was commanded zeroes its block |
+| `switch_moving` | A switch not where it was commanded zeroes its listed block and its points block |
+| `speed_clamped` | A speed over the block's posted limit is cut to the limit, whoever set it |
 | `aspect_speed_cap` | Yellow halves its block's speed, rounded down to whole m/s |
 | `ctc_switch_command` | In maintenance, a switch follows the CTC's command |
 | `manual_switch` | In maintenance, a hand-set switch is held (the CTC wins) |
 
-The OS passes a block's speed, or half of it, or 0, as the bits say. The speed is
-the CTC Office's suggestion **clamped to the block's posted limit by the vital
-code**: the vital code reads the suggested speed as bits no user program can
-declare (`SUGSPD_n_b`, whole m/s, least significant first) and writes
-`OUT_SPD_n_b`, comparing against the limit in Boolean code, and RUN lists it as the
-override `speed_clamped`. Zero speed for zero authority is still the CTC Office's
-(truth `suggested-speed-stops-within-authority`). A wayside running no program
-runs nothing and transmits nothing, except that its
-**crossings are armed** (lights on, gates down): that is their default state until
-a program is running and says otherwise.
+The OS sends a block's speed, or half of it, or 0, as the bits say. The speed is the
+program's, `CMD_n_b`, **clamped to the block's posted limit by the vital code**, which
+compares it with the limit in Boolean code and writes `OUT_CMD_n_b`. Zero speed for zero
+authority is still the CTC Office's (truth `suggested-speed-stops-within-authority`). A
+program may send more than the CTC Office suggested, up to the limit. The CTC Office's
+speed is the one a train can stop from within its authority, so a program that raises it
+gives that up.
+
+### Two channels
+
+Every scan evaluates the program and the vital code twice, with two separately written
+compilers and evaluators (`plc.py`): recursive descent to one compiled function, and
+shunting-yard to stack code. If any output differs, the wayside has a **channel fault**:
+it is not ready, so its line holds, and the fault stays until a program is committed
+again. The hardware variant does the same.
 
 Overrides are worked out by comparing the program's outputs with the vital
 code's, and shown in the UI with the rule and why, so the programmer can see
@@ -444,7 +457,7 @@ crossings, and what loading would replace.
   section boundary, and a switch belongs to the wayside that owns the block it is
   listed on even when its legs lead into a neighbouring territory.
 - **The number of waysides is fixed by the track**, like its blocks; the user
-  cannot change it. Green has 6 and Red 5 (`WAYSIDE_COUNTS` in `layout.py`). A
+  cannot change it. Green and Red have 3 each (`WAYSIDE_CUTS` in `layout.py`). A
   line with no entry there gets 2, the fewest D014 allows. The dialog shows the
   count but offers no control for it.
 - A line of the same name is **replaced**, with its controllers and every program
@@ -457,7 +470,10 @@ crossings, and what loading would replace.
   file is refused.
 
 Block ids are the layout's block numbers (`"12"`), so Green 12 and Red 12 are told
-apart by their line. Controller ids are `GTC-01`, `RTC-01` and so on.
+apart by their line. Controller ids are `GTC-01`, `RTC-01` and so on. Both
+variants cut the lines the same way (`layout.WAYSIDE_CUTS`, and the databases in
+`TrackCtrlHw/data/waysides`): Green 1–50 with 145–150, 51–101, 102–144; Red 1–24
+with 73–76, 25–45 with 67–72, 46–66.
 
 ## View tab outputs
 
@@ -582,10 +598,9 @@ recorded here.
 15. **The posted-limit clamp is vital PLC code.** Zero speed for zero authority
     is the CTC Office's (truth `suggested-speed-stops-within-authority`). The clamp
     to the posted limit was once a Python rule in the old supervisor, then the CTC
-    Office's; since 2026-10-28 it is generated Boolean code in the vital program
-    (a comparison against the limit for each block, on speed bits only the vital
-    code can read), so only PLC code decides and a user program still never sees or
-    sets a speed. The stand-in CTC in the test UI
+    Office's; since 2026-10-28 it is generated Boolean code in the vital program, a
+    comparison against the limit for each block. Since 2026-12-04 the program sets
+    the speed (`CMD_n_b`) and the clamp acts on that. The stand-in CTC in the test UI
     suggests under each block's limit. The per-controller speed-limit override is
     gone.
 16. **A physical input is sent on the next step, not the next tick.** Editing
@@ -605,8 +620,6 @@ recorded here.
   layout, PLC image or outputs, and the module architecture diagram lists none,
   so there is nothing for those controls to act on and they were left out rather
   than shown dead.
-- **`FAIL_n` is always 0.** It is in the PLC image only so a program written for
-  HW compiles; this wayside is told of no failures.
 - **Signal and crossing read-back is only reported.** It goes to the CTC Office in
   each wayside's report and into the snapshot, but does not feed the vital code.
 - **Block tiles show `TEST` as the train.** The boundary carries presence, not a

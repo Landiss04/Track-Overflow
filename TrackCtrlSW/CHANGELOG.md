@@ -4,15 +4,69 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-04 — Behaviour merged with the hardware Track Controller
 
+Decided by Harry from the SW/HW comparison of the same day. Both modules
+changed; see also `TrackCtrlHw/CHANGELOG.md`. `tests/test_hw_parity.py` steps
+the two side by side and compares their whole outputs.
 
+- **Vital code**, the stricter rule of the two on each point:
+  - a signal is red while its listed *or* points block is occupied or closed,
+    and while its switch is moving;
+  - a moving switch stops its points block as well as its listed block;
+  - a train with an occupied block ahead is held whatever the program says
+    (`next_block_occupied`); at points only the set leg counts;
+  - a crossing is armed for a train beside it across a wayside edge;
+  - the CTC Office's maintenance command wins over the program and a hand-set
+    position (`ctc_switch_command`). This takes back the choice of 2026-10-30.
+- **One input list.** A program may now read `SPD_n_b` and the next wayside's
+  `OCC_n` and `CLOSED_n` beside its own. `FAIL_n` (always 0), `PEER_OCC_n`
+  and `PEER_CNT_*` are gone. `MAINT` is on both variants.
+- **One cut.** `WAYSIDE_CUTS` replaces `WAYSIDE_COUNTS`: Green 1..50 with
+  145..150, 51..101, 102..144; Red 1..24 with 73..76, 25..45 with 67..72,
+  46..66. Every switch's points and legs share a wayside, except Red 27's leg
+  76, and both guards lie in one wayside.
+- The test UI's world orders blocks by number, so its trains follow the line
+  whatever the cut.
 
+The points left open by the comparison, settled the same day by Harry, with
+Braden's go-ahead to decide for both:
 
+- **A program sets the speed** (`CMD_n_b`), and the vital code caps it at the
+  posted limit. Every program must now drive `CMD_n_0` to `CMD_n_4` for every
+  block: a program written before this is refused until it does. The starters
+  pass the CTC Office's speed on.
+- **One wayside that is not ready stops its whole line.** The others no longer
+  run on. A held wayside drives speed 0 and authority 0, red signals, active
+  crossings and switches where they are reported, where it used to send nothing.
+- **Two channels**, as on HW: the program and the vital code are evaluated twice,
+  by separately written compilers and evaluators, and a difference is a fault
+  that holds the line until a program is committed again.
+- Channel A compiles a program to one Python function and channel B to stack
+  code, at commit. A module step takes about 6.4 ms with both channels (5.3 ms
+  before with one).
+- Unchanged here, and now on HW too: yellow halves the speed, a train held at
+  speed 0 on the listed block frees the switch, a speed over 31 m/s is clamped,
+  switches can be set by hand in maintenance, a warning blocks a commit, and a
+  reset drops the programs.
 
+Restored after the merges of 2026-12-04 had dropped them (`242d500`): the
+removal of the test ranking and its regression test, and the clipped line
+numbers in `CodeEditor.qml`.
 
+---
 
+## 2026-11-13 — Test ranking removed: the CTC Office's route request outranks the starter again
 
+Schedule v4 deadlock: G1 on 78 routed 77 to 101, G3 waiting on 76. The test ranking
+let the starter, seeing G3 on 76, keep switch 76 normal against the CTC Office's
+reverse request. G1 still reached 77 (findings C2) and locked the switch normal,
+and neither train could move. `ACT_s` and the override are gone, and a leg's
+approach block is no longer read over the peer link. Switch order: points lock
+(vital), maintenance command, loop guard, route request, the starter's own rule.
+Regression test: `test_a_request_for_a_train_on_78_beats_a_train_on_76`.
 
+---
 ## 2026-11-13 — Count guard: GTC-04 crowded holds GTC-03's train on 75
 
 Simplified from loop guard N. GTC-04 tells GTC-03, over the link between track

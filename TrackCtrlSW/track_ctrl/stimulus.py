@@ -247,7 +247,6 @@ def _describe(
 ) -> dict[str, Any]:
     """Everything the test UI shows about one controller."""
     labels = {block.block_id: block.label for block in controller.blocks}
-    first, last = controller.blocks[0], controller.blocks[-1]
 
     blocks = []
     for block in controller.blocks:
@@ -298,7 +297,7 @@ def _describe(
         "id": controller.config.controller_id,
         "line": controller.config.line_name,
         "line_key": line_key,
-        "span": f"{first.label} – {last.label}",
+        "span": controller.span,
         "iteration": controller.iteration,
         "file": controller.file_name,
         "blocks": blocks,

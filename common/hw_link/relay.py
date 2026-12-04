@@ -334,6 +334,13 @@ class HardwareRelay(QObject):
         self._keep_until_durable(current, op, incoming.get("durable"))
         if op != "REJECTED" and current.get("action") in REPLAYED_ACTIONS:
             self._history.append(current)
+        if op != "REJECTED" and current.get("action") == "reset":
+            # A reset drops the programs, so a replaced Pi is not given
+            # back the ones loaded before it.
+            self._history = [
+                each for each in self._history
+                if each.get("action") != "load_program"
+            ]
         if current["op"] == "STEP":
             trains = incoming.get("outputs", {}).get("trains")
             if isinstance(trains, dict):

@@ -8,7 +8,7 @@ The physical-input tests need no Qt at all. The user-input tests build
 the real ``TrackControllerState``, which needs a Qt application object
 but no window.
 
-All of these use GTC-01, the first Green wayside. It owns blocks 1 to 25;
+All of these use GTC-01, the first Green wayside. It owns blocks 1 to 50 and 145 to 150;
 switch 12 (reverse leg to block 1), whose signal stands on block 12; and
 crossing 19. Blocks 1 to 12 are posted at 12 m/s, 13 to 16 at 19 m/s.
 """
@@ -309,16 +309,16 @@ class TrackConfigTests(unittest.TestCase):
             (info["line"], info["blocks"], info["switches"], info["crossings"]),
             ("Green Line", 150, 6, 2),
         )
-        self.assertEqual(info["controllers"], 6)
+        self.assertEqual(info["controllers"], 3)
         self.assertEqual(info["replaces"], 0)
         self.assertNotIn("min", info)
         self.assertNotIn("max", info)
         red = self.state.inspect_track_config(str(self.folder / "red_line.json"))
-        self.assertEqual(red["controllers"], 5)
+        self.assertEqual(red["controllers"], 3)
         self.load("green_line.json")
         again = self.state.inspect_track_config(
             str(self.folder / "green_line.json"))
-        self.assertEqual(again["replaces"], 6)
+        self.assertEqual(again["replaces"], 3)
 
     def test_inspecting_changes_nothing(self) -> None:
         self.state.inspect_track_config(str(self.folder / "green_line.json"))
@@ -328,13 +328,13 @@ class TrackConfigTests(unittest.TestCase):
         self.assertEqual(self.load("green_line.json"), "")
         green = self.state.system.controllers_for("Green Line")
         self.assertEqual([c.config.controller_id for c in green],
-                         [f"GTC-0{n}" for n in range(1, 7)])
+                         [f"GTC-0{n}" for n in range(1, 4)])
         self.assertEqual(sum(len(c.blocks) for c in green), 150)
         self.assertEqual(self.load("red_line.json"), "")
         self.assertEqual(
-            len(self.state.system.controllers_for("Red Line")), 5)
+            len(self.state.system.controllers_for("Red Line")), 3)
         self.assertEqual(
-            len(self.state.system.controllers_for("Green Line")), 6)
+            len(self.state.system.controllers_for("Green Line")), 3)
 
     def test_a_loaded_track_has_no_programs_and_an_empty_editor(self) -> None:
         self.load("green_line.json")
@@ -447,7 +447,7 @@ class TrackConfigTests(unittest.TestCase):
         self.load("green_line.json")
         snapshot = json.loads(json.dumps(build_snapshot(self.state)))
         ids = [c["id"] for c in snapshot["controllers"]]
-        self.assertEqual(ids, [f"GTC-0{n}" for n in range(1, 7)])
+        self.assertEqual(ids, [f"GTC-0{n}" for n in range(1, 4)])
 
     def test_the_test_ui_snapshot_works_with_no_track(self) -> None:
         snapshot = json.loads(json.dumps(build_snapshot(self.state)))
@@ -481,7 +481,7 @@ class SnapshotTests(unittest.TestCase):
             (7, 2, 7, 2),
         )
         self.assertFalse(snapshot["maintenance"])
-        self.assertEqual(len(snapshot["controllers"]), 11)
+        self.assertEqual(len(snapshot["controllers"]), 6)
         self.assertIn("ui", snapshot)
         self.assertNotIn("standin", snapshot)
 
@@ -492,7 +492,7 @@ class SnapshotTests(unittest.TestCase):
                      if c["id"] == CONTROLLER)
         self.assertEqual(entry["line_key"], "Green")
         self.assertEqual(entry["crossings"], ["19"])
-        self.assertEqual(entry["signals"], ["12"])
+        self.assertEqual(entry["signals"], ["12", "28"])
         self.assertEqual(entry["switches"][0]["block_id"], "12")
 
     def test_snapshot_carries_switch_commands_and_maintenance(self) -> None:
