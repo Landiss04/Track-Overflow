@@ -6,8 +6,8 @@
 - **Module and host test date** 2026-12-03
 - **Project** Track Overflow — ECE1140 Train Management System
 - **Tester of record and Train Model owner** Kevin Schillinger
-- **Execution** Automated tests and offscreen checks were run.
-- **Build tested** `hw_pi_test` at `380312b4cf0fb68b07599e5ea27adf6c7c816f62`
+- **Execution** Automated tests, offscreen checks, and the TM-17 Windows desktop test were run.
+- **Module and host build tested** `hw_pi_test` at `380312b4cf0fb68b07599e5ea27adf6c7c816f62`
 
 ## 1. Introduction
 
@@ -122,7 +122,7 @@ section 3 for the full parameter sets.
 | TM-13 | Mixed Green/Red dispatch and dwell — REQ-INTF-006–007, REQ-FUNC-036, D007, D021 | In the seven-core host fixture dispatch G1 to Green 65 and R1 to Red 16. When R1 is at rest with its platform doors open, dispatch it to Red 21 immediately. | R1 traverses blocks 9 through 16 in ascending order, stops in block 16, and holds its doors open for ≥45 simulated seconds. No tick is rejected and no train leaves the track. | **Pass on host.** `common/harness/tests/test_harness_red_loop.py`. R1's observed door-open interval was **45.1 sim s**. |
 | TM-14 **S** | Controller release of the passenger emergency brake — REQ-FUNC-047, D011 | Initialize G1 through the module harness and pull the passenger emergency brake. At dt = 0.1 s, send three consecutive steps with controller `emergency_brake` set to false, true, and false. | The reported emergency brake stays active on the first two steps. The true-to-false transition clears the passenger latch and the reported emergency brake on the third step. | **Pass.** `test_module_process.py::test_controller_brake_going_off_clears_a_passenger_pull`, `test_physics_extended.py::test_pull_holds_until_the_controller_brake_goes_off`, and `EmergencyBrakeTest::test_passenger_pull_and_release` in the host harness. |
 | TM-16 | Harness edge and hardware-link boundary regression — D005, D021 | Send a hardware-link STEP changing the roster from R1/R2/R3 to R2/R4/R1 with malformed R2 light state `[false]`. In the separate sales fixture, set 600 tickets/min, place G1 in Green block 63 and R1 in Red block 9, and step 0.1 s with an empty controller input. Pass the generated sales through the harness edge. | The malformed STEP is refused and the previous roster order and all train states are unchanged. The sales fixture yields more than 10 station records and the CTC validates the records. | **Pass after retest.** The Train Model edge and rollback checks passed on 2026-12-03. The targeted ticket-sales case passed on 2026-12-04 at `5a322cc`, confirming that the corrected fixture produced more than 10 records and CTC accepted them. |
-| TM-17 | Native Windows window and minimum display — REQ-INTF-001.3, REQ-INTF-008, REQ-INTF-011 | Set the Windows 11 test desktop to 720 × 450. Run `TrainModel\.venv\Scripts\python TrainModel\tests\windows_startup_check.py`. Open both launchers, confirm an emergency-brake pull by mouse, and use the keyboard to enter 10 kW and submit it from the test UI. | Both launchers report PASS, the window frames fit the work area, and their icons are present. The brake state changes to applied after confirmation. The test UI accepts the keyboard input and shows the submitted 10 kW command. | **Blocked.** The startup script reported that a Windows 11 desktop session was required. The offscreen scaling and Qt input regressions passed on Linux. |
+| TM-17 | Native Windows window and minimum display — REQ-INTF-001.3, REQ-INTF-008, REQ-INTF-011 | Set the Windows 11 test desktop to 720 × 450. Run `TrainModel\.venv\Scripts\python TrainModel\tests\windows_startup_check.py`. Open both launchers, confirm an emergency-brake pull by mouse, and use the keyboard to enter 10 kW and submit it from the test UI. | Both launchers report PASS, the window frames fit the work area, and their icons are present. The brake state changes to applied after confirmation. The test UI accepts the keyboard input and shows the submitted 10 kW command. | **Fail.** On 2026-12-04, both launcher frames measured 720 × 481 in a 720 × 402 work area on the 720 × 450 Windows desktop. Each extended 79 px below the work area, and the startup check exited 1. Both icons were present. Mouse confirmation applied the passenger emergency brake, and the test UI displayed the keyboard-submitted 10 kW and accepted 10,000 W. See §6.3 for the build and evidence. |
 
 ### Run totals and follow-up
 
@@ -133,7 +133,7 @@ section 3 for the full parameter sets.
 | TM-16 ticket-sales retest, 2026-12-04 | **1 passed** in 0.14 s at `5a322cc`. Ran `common/harness/tests/test_harness_edges.py::EdgeContractTest::test_the_ctc_office_takes_the_track_models_sales` only. |
 | Static analysis | **Pass.** mypy reported no issues in 14 source files. |
 | Additional GUI checks | **Pass.** Banner, fleet selector, and the G1/R1 telemetry probe. |
-| Native Windows and customer acceptance | **Open.** TM-17 requires a Windows 11 desktop. See section 6 for system cases. Customer sign-off is recorded at the system demonstration. |
+| Native Windows and customer acceptance | **TM-17 failed** the minimum-display window fit check. Customer sign-off remains open and is recorded at the system demonstration. |
 
 ## 6. Packaged-system test procedure and result record
 
@@ -180,7 +180,7 @@ the wayside switch and maintenance cases (ST-05 and ST-07) in the group plan.
 | ST-16 — CSV event log | Complete ST-02, then open the run's event-log CSV. Search for the G1 dispatch, yard release, and Glenbury stop. | One CSV contains all three G1 events with simulated timestamps in sequence. | Packaged-system log inspection. |
 | ST-17 — Yard return | After ST-02, issue the yard-return command for G1 in CTC. Follow the train until it stops at the Green yard entry. | G1 retires at block 57, the occupancy clears, and CTC marks the run done. | TM-12 host yard-return check. |
 
-### 6.3 Blank system execution record
+### 6.3 System and native Windows execution record
 
 Complete one row per case during system testing. Use a new copy for a retest.
 Enter Pass, Fail, Blocked, or Not run in the outcome field. Record the actual
@@ -213,7 +213,7 @@ entered in the team's [test-case workbook](test-case-template.xlsx).
 | ST-15 | | | | | |
 | ST-16 | | | | | |
 | ST-17 | | | | | |
-| TM-17 | | | | | |
+| TM-17 | Windows 11 build 26300.9974 on `kevin-vm`, desktop 720 × 450, `hw_pi_test` at `d5ae2d1`, Python 3.14.4 and PySide6 6.11.2. Both frames were 720 × 481 against a 720 × 402 work area. Both icons were present. Mouse brake confirmation and keyboard submission of 10 kW passed. | Fail | Codex via SSH | 2026-12-04, 10:44 a.m. EST | `C:\Users\k\to-build\tm17-d5ae2d1\run-verified.log` and `720x450\startup.log` in the same run folder. |
 
 ## 7. Approvals
 
