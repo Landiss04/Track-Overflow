@@ -268,6 +268,7 @@ class Wayside:
             (name, OUT + name) for name in output_names(territory)
         )
         self._vital = compile_program(vital_source(territory))
+        self._vital.prepare()
         if self._vital.diagnostics:
             raise RuntimeError(
                 f"Vital block for wayside {territory.wayside_id} does not "
@@ -318,6 +319,7 @@ class Wayside:
                 f"{file_name} was not loaded: {len(problems)} problem(s).",
                 problems,
             )
+        program.prepare()
         self._program = program
         self._program_info = ProgramInfo(
             file_name=file_name,
@@ -431,6 +433,7 @@ class Wayside:
             sent_at_s=time_s,
             ready=not reason,
             reason=reason,
+            program="" if self._program is None else self._program.checksum,
             blocks={
                 key: BlockReport(
                     occupied=key in occupied,

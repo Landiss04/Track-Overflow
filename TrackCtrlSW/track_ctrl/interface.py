@@ -196,6 +196,9 @@ class CtcReport:
     blocks: Mapping[BlockKey, BlockReport] = field(default_factory=dict)
     # Why it is not ready, or "" when it is.
     reason: str = ""
+    # The committed PLC program's checksum, or "" without one. The harness
+    # compares it with the HW variant's; the CTC Office never sees it.
+    program: str = ""
 
 
 @dataclass(frozen=True, slots=True)

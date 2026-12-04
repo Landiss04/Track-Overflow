@@ -27,7 +27,6 @@ this module as occupancy.
 
 from __future__ import annotations
 
-import hashlib
 import math
 
 from track_ctrl.controller import TrackController, default_program_source
@@ -532,6 +531,7 @@ class SwTrackController:
             ready=not reason,
             blocks=blocks,
             reason=reason,
+            program=controller.checksum,
         )
 
     # --- programs ------------------------------------------------------------
@@ -564,9 +564,7 @@ class SwTrackController:
         return ProgramInfo(
             file_name=controller.file_name,
             iteration=controller.iteration,
-            checksum=hashlib.sha256(
-                newest.source.encode("utf-8")
-            ).hexdigest()[:12],
+            checksum=controller.checksum,
             boolean_count=program.boolean_count,
             statement_count=newest.line_count,
         )

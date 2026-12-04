@@ -17,6 +17,7 @@ from common.harness.console import (
     HarnessConsole,
 )
 from common.harness.core import Harness
+from common.harness.edges import SystemEdges
 from common.harness.modules import (
     CTC_OFFICE,
     MODULE_NAMES,
@@ -26,6 +27,7 @@ from common.harness.modules import (
     stub_specs,
 )
 from common.harness.tests.test_harness_end_to_end import wait_until
+from common.harness.wayside_mask import SyncCheck
 from common.harness.window import resource_path
 from utils.event_log import EventLog
 
@@ -70,6 +72,26 @@ class ConsoleStateTest(unittest.TestCase):
                          str(self.log.path.resolve()))
         self.assertFalse(self.harness.show_window(TRAIN_MODEL))
         self.assertFalse(self.harness.show_window("unknown"))
+
+    def test_whether_the_track_controllers_agree(self) -> None:
+        """Show nothing for stubs, then agreement, then who differs."""
+        self.assertEqual(self.console.snapshot["waysides"], "")
+        edges = SystemEdges()
+        harness = Harness(stub_specs(), self.log, edges)
+        console = HarnessConsole(harness)
+        self.addCleanup(console.deleteLater)
+        self.assertEqual(console.snapshot["waysides"], "")
+        for names, text in (
+            ((), "SW = HW"),
+            (("Green-2", "Red-1"), "SW ≠ HW: Green-2, Red-1"),
+            (("a", "b", "c", "d"), "SW ≠ HW: 4 waysides"),
+        ):
+            with (
+                patch.object(SyncCheck, "compared", True),
+                patch.object(SyncCheck, "mismatched", names),
+            ):
+                console.refresh()
+                self.assertEqual(console.snapshot["waysides"], text)
 
     def test_events_wait_for_one_bounded_batch(self) -> None:
         """Avoid per-event QML changes even when the queue overflows."""

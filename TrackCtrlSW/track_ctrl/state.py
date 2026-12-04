@@ -14,7 +14,7 @@ anything on the track that they have not just watched execute.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -229,10 +229,11 @@ class TrackControllerState(QObject):
 
     def loadStarterPrograms(self) -> None:  # noqa: N802
         """Commit the generated starter program to every wayside
-        without one, as a programmer loading each would. For the
-        harness and its tests, which have no programmer; the UI never
-        calls it (``track_ctrl.module_process`` ``--load-starters``)."""
-        loaded = self._system.load_starter_programs()
+        without one, as a programmer loading each would. For tests, which
+        have no programmer; the UI never calls it."""
+        self._show_loaded(self._system.load_starter_programs())
+
+    def _show_loaded(self, loaded: list[str]) -> None:
         if not loaded:
             return
         self._log(
@@ -245,6 +246,21 @@ class TrackControllerState(QObject):
         self.terminalChanged.emit()
         self.selectionChanged.emit()
         self.controllerChanged.emit()
+
+    def load_programs(
+        self, programs: Mapping[str, tuple[str, str]]
+    ) -> None:
+        """Commit a program to each of these waysides at launch.
+
+        Args:
+            programs: The source and file name by wayside ID.
+
+        Raises:
+            InvalidProgramError: If one is refused.
+        """
+        for wayside_id, (source, file_name) in programs.items():
+            self._system.load_program(wayside_id, source, file_name)
+        self._show_loaded(list(programs))
 
     def set_clock_status(self, paused: bool, speed: int) -> None:
         """Note the sender's clock state, for the header badges."""

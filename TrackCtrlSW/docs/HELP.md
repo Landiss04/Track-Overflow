@@ -13,12 +13,16 @@ The words in **bold** are the labels on screen.
 
 ## 1. What the module does
 
-The Track Controller runs the waysides of a line. A wayside owns a stretch of consecutive
+The Track Controller runs the waysides of the Green and Red Lines. A wayside owns a stretch of consecutive
 blocks with their switches, signals and crossings. Every tick it reads what the Track Model and
 the CTC Office tell it, runs its PLC program, and sends the results to the track.
 
 - Each wayside runs its **own** PLC program. The Green Line has three: GTC-01
-  (blocks 1–50 and 145–150), GTC-02 (51–101) and GTC-03 (102–144).
+  (blocks 1–50 and 145–150), GTC-02 (51–101) and GTC-03 (102–144). The Red Line has RTC-01
+  (1–24 and 73–76), RTC-02 (25–45 and 67–72) and RTC-03 (46–66).
+- The hardware Track Controller runs the same waysides beside this one. Commit the same
+  program, and set the same switch by hand, in both windows: the harness window shows
+  `SW ≠ HW` while they differ.
 - After your program, every wayside runs **vital code**. You cannot edit it. It can only make an
   output safer: stop a block, turn a signal red, arm a crossing, hold a switch. A wrong program
   stops trains; it cannot cause a collision.
@@ -36,7 +40,7 @@ the CTC Office tell it, runs its PLC program, and sends the results to the track
 | Run only the Track Controller | `.venv/Scripts/python main.py` from `TrackCtrlSW` |
 | Drive it by hand, as tester | `.venv/Scripts/python test_main.py` from `TrackCtrlSW`, in a second window |
 
-Under the whole system the Green Line is loaded for you. Run on its own, the module starts
+Under the whole system both lines are loaded for you. Run on its own, the module starts
 with no track and an empty editor.
 
 ---

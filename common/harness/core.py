@@ -331,6 +331,23 @@ class Harness(QObject):
         return self._log_path
 
     @property
+    def track_controllers_text(self) -> str:
+        """Whether the two Track Controllers agree, in a few words.
+
+        Empty until both have replied to one tick, and in a run of stubs.
+        """
+        sync = getattr(self._edges, "sync", None)
+        if sync is None or not sync.compared:
+            return ""
+        if not sync.mismatched:
+            return "SW = HW"
+        names = sync.mismatched
+        # The header has room for three; the event log names them all.
+        return "SW ≠ HW: " + (
+            ", ".join(names) if len(names) <= 3 else f"{len(names)} waysides"
+        )
+
+    @property
     def hold_reason(self) -> str | None:
         """Return why the clock is held, or None if it may run."""
         return self._hold_reason()
@@ -393,6 +410,9 @@ class Harness(QObject):
             "HARNESS_STARTED",
             f"{len(names)} modules; server {self.server_name}",
         )
+        assigned = getattr(self._edges, "assignment_text", "")
+        if assigned:
+            self._log_event(HARNESS, "WAYSIDES_ASSIGNED", assigned)
         self._supervisor.start()
         self._pacer.start()
 

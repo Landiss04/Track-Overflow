@@ -48,11 +48,13 @@ module with the others (`common/harness/README.md`). The harness runs
 `track_overflow.py --module track-controller-sw`, which is
 `track_ctrl/module_process.py`:
 
-- It holds the Green Line only, three waysides, `GTC-01` to `GTC-03` (R77; the HW
-  variant runs the Red).
+- It holds both lines, `GTC-01` to `GTC-03` and `RTC-01` to `RTC-03`, and so does the HW
+  variant. The harness passes on each wayside's output from the variant it is assigned to,
+  and logs where the two differ, so commit every program in both windows
+  (`common/harness/README.md`).
 - It starts not ready. A person loads a PLC program on every wayside in the window:
   RUN then COMMIT on each, or **Load starters**. `--load-starters` on the harness
-  command line commits the starter programs at launch instead, for tests and
+  command line commits the programs both variants share at launch instead, for tests and
   demonstrations. Until every wayside is ready, nothing is released, and the harness
   logs `WAYSIDES_NOT_READY` with the waysides and the reason.
 - It steps once per `STEP`, on its own JSON forms (`track_ctrl/wire.py`). Bad input

@@ -4,6 +4,26 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-04 — Both lines at once
+
+Both Track Controllers now run both lines, and the harness passes on each wayside's
+output from the variant a configuration file assigns it to (Harry Tye; see
+`common/harness/README.md`). Here:
+
+- **Waysides of both lines load side by side.** A database for another line is no longer
+  refused. One wayside that is not ready still stops its whole line, and now only its
+  line. `MAINT` stays one flag for both, as on the software variant.
+- **`--load-starters` loads all six waysides**, with the programs both variants share
+  (`utils/starter_programs.py`): the software starters on Green, Braden's on Red.
+- **Every report carries its program's checksum** (`CtcReport.program`), for the harness
+  to compare. The checksum is now the software variant's, the first 12 hex digits of the
+  source's SHA-256, in place of a CRC-32.
+- **Faster scans.** Each channel of a program runs as one Python function, made when the
+  program is loaded rather than on the first scan. The channels keep their separate
+  parsers and evaluation orders. Twice the waysides cost about what the Red Line alone
+  did.
+- The window shows the line of the wayside on screen.
+
 ## 2026-12-04 — Behaviour merged with the software Track Controller
 
 Decided by Harry Tye from the SW/HW comparison of the same day, with Braden's

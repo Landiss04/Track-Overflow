@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import unittest
 from dataclasses import replace
@@ -95,11 +96,39 @@ class Contract(unittest.TestCase):
 
 
 class Loading(unittest.TestCase):
-    def test_one_line_only(self) -> None:
-        controller = loaded(1, programs=False)
-        red = replace(territory(2), line="Red")
-        with self.assertRaises(TerritoryError):
-            controller.load_territory(red)
+    def test_waysides_of_both_lines_run_side_by_side(self) -> None:
+        # The same block numbers on the other line are other blocks.
+        green = territory(1)
+        controller = loaded(1)
+        self.assertEqual(controller.line, "Green")
+        red = replace(
+            green, line="Red", wayside_id="R1",
+            blocks=tuple(replace(b, key=replace(b.key, line="Red"))
+                         for b in green.blocks),
+            switches=tuple(replace(s, key=replace(s.key, line="Red"))
+                           for s in green.switches),
+            crossings=tuple(replace(k, line="Red") for k in green.crossings),
+        )
+        controller.load_territory(red)
+        self.assertEqual(controller.line, "Green and Red")
+        # Red has no program: it holds, and Green runs on.
+        out = controller.step(0.1, TrackControllerInputs(
+            time_s=1.0, ctc=CtcInputs(suggestions={
+                BlockRef(line, "3"): Suggestion(5, 5)
+                for line in ("Green", "Red")
+            })))
+        sent = {key.line: value for key, value
+                in out.track_model.track_circuits.items()
+                if key.block_id == "3"}
+        self.assertEqual(sent["Green"].speed_mps, 5)
+        self.assertEqual((sent["Red"].speed_mps,
+                          sent["Red"].authority_blocks), (0, 0))
+        self.assertEqual([r.ready for r in out.ctc_reports], [True, False])
+        # A report carries its program's fingerprint, "" without one.
+        self.assertEqual(
+            [r.program for r in out.ctc_reports],
+            [hashlib.sha256(
+                program_source(1).encode("utf-8")).hexdigest()[:12], ""])
 
     def test_a_block_belongs_to_one_wayside(self) -> None:
         controller = loaded(1, programs=False)

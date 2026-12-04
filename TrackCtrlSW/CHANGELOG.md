@@ -4,6 +4,20 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-04 — Both lines at once
+
+Both Track Controllers now run both lines, and the harness passes on each wayside's
+output from the variant a configuration file assigns it to
+(`common/harness/README.md`). Here:
+
+- **Under the harness the module holds the Green and the Red Line**, six waysides
+  (`module_process.py`).
+- **`--load-starters` commits the programs both variants share**
+  (`utils/starter_programs.py`): the generated starters on Green, the hardware variant's
+  on Red. The generated Red starters are unchanged and still what the editor offers.
+- **Every report carries its program's checksum** (`CtcReport.program`), for the harness
+  to compare with the hardware variant's.
+
 ## 2026-12-04 — Behaviour merged with the hardware Track Controller
 
 Decided by Harry from the SW/HW comparison of the same day. Both modules

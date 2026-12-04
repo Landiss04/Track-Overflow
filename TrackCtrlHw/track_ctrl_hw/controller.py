@@ -1,12 +1,14 @@
-"""The hardware Track Controller: every wayside of one line.
+"""The hardware Track Controller: every wayside of both lines.
 
 ``HwTrackController`` implements the ``TrackController`` protocol in
 ``track_ctrl_hw.interface``. It holds one ``Wayside`` per loaded
-database, all on the same line, and scans each of them once per step.
+database, and scans each of them once per step. The software Track
+Controller does the same with the same waysides.
 
-The track is safe only with every wayside running its program, so the
-whole line stalls with any part: while one wayside is not ready, every
-wayside holds its fail-safe outputs, and each says so in its report.
+The track is safe only with every wayside running its program, so a
+whole line stalls with any part of it: while one wayside is not ready,
+every wayside of its line holds its fail-safe outputs. The other line
+runs on.
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from track_ctrl_hw.wayside import Wayside
 
 
 class HwTrackController:
-    """One line's wayside controllers. See ``TrackController``."""
+    """Every loaded wayside controller. See ``TrackController``."""
 
     def __init__(self) -> None:
         self._waysides: dict[str, Wayside] = {}
@@ -51,10 +53,12 @@ class HwTrackController:
 
     @property
     def line(self) -> str | None:
-        """The line this controller runs, once a wayside is loaded."""
-        for wayside in self._waysides.values():
-            return wayside.territory.line
-        return None
+        """The lines of the loaded waysides, ``Green and Red``; None
+        before any is loaded."""
+        lines = dict.fromkeys(
+            wayside.territory.line for wayside in self._waysides.values()
+        )
+        return " and ".join(lines) or None
 
     @property
     def wayside_ids(self) -> tuple[str, ...]:
@@ -85,16 +89,9 @@ class HwTrackController:
             it, as on the software Track Controller.
 
         Raises:
-            TerritoryError: If the territory is on another line or
-                claims a block another wayside governs.
+            TerritoryError: If the territory claims a block another
+                wayside governs.
         """
-        line = self.line
-        if line is not None and territory.line != line:
-            raise TerritoryError(
-                f"This controller runs the {line} line, and the database "
-                f"is for the {territory.line} line. A Track Controller runs "
-                "one line; restart it to change lines."
-            )
         for other_id, other in self._waysides.items():
             if other_id == territory.wayside_id:
                 continue
@@ -152,7 +149,7 @@ class HwTrackController:
         if position is not None and not self._maintenance:
             raise InvalidInputError(
                 "A switch can be set by hand only while the CTC Office has "
-                "the line in maintenance."
+                "the system in maintenance."
             )
         wayside.set_hand_switch(switch_id, position)
 
@@ -180,14 +177,14 @@ class HwTrackController:
                 f"dt must be finite and positive, got {dt!r}"
             )
         _validate(inputs)
-        stall = ""
+        # One that is not ready stops its whole line: the first of each.
+        stalls: dict[str, str] = {}
         for wayside_id, wayside in self._waysides.items():
             if wayside.not_ready_reason:
-                stall = (
+                stalls.setdefault(wayside.territory.line, (
                     f"Wayside {wayside_id} is not ready: "
                     f"{wayside.not_ready_reason}"
-                )
-                break
+                ))
         # The CTC Office sends no mode flag: a switch command in effect is
         # what maintenance mode looks like from here.
         maintenance = any(
@@ -207,7 +204,7 @@ class HwTrackController:
         for wayside in self._waysides.values():
             result = wayside.scan(
                 float(dt), inputs.time_s, inputs.ctc, inputs.track_model,
-                stall, maintenance,
+                stalls.get(wayside.territory.line, ""), maintenance,
             )
             circuits.update(result.track_circuits)
             switches.update(result.switch_commands)

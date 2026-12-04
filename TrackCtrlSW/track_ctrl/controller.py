@@ -34,6 +34,7 @@ input and obeys it. It has no control of its own to enter or leave it.
 from __future__ import annotations
 
 import copy
+import hashlib
 import math
 from dataclasses import replace
 from datetime import datetime
@@ -203,6 +204,7 @@ class TrackController:
             "-", ""
         )
         self._iteration = 0
+        self._checksum = ""
         #: Simulated time of day, set by the system on every tick so the
         #: controller's log and commit times agree with the shared
         #: clock. Empty until the first tick.
@@ -346,6 +348,12 @@ class TrackController:
         return self._program
 
     @property
+    def checksum(self) -> str:
+        """The committed program's fingerprint, or "" without one: the
+        first 12 hex digits of its source's SHA-256."""
+        return self._checksum
+
+    @property
     def not_ready_reason(self) -> str:
         """Why this wayside is not ready, or "" when it is: a program is
         committed and its channels agree."""
@@ -389,6 +397,9 @@ class TrackController:
         )
         entry.prepare()
         self._program = entry
+        self._checksum = hashlib.sha256(
+            source.encode("utf-8")
+        ).hexdigest()[:12]
         self.channel_fault = ""
         # Newest first, and only the most recent few stay readable.
         self.history.insert(0, entry)

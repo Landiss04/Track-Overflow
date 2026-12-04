@@ -10,7 +10,11 @@ waits for its assigned USB Pi by default. ``--pi-config PATH`` selects
 independent Boolean simulation toggles for tests; true uses the process
 simulator. ``--test-pi`` overrides both, and ``--track-controller-pi``
 or ``--train-controller-pi`` overrides that module's choice. No config
-is loaded automatically. The clock starts paused (D017).
+is loaded automatically.
+
+Both Track Controllers run both lines. ``--wayside-config PATH`` says
+which of the two drives each wayside (``wayside_mask``); without it the
+SW drives the Green Line and the HW the Red. The clock starts paused (D017).
 In a window run the dispatcher presses Run
 in the CTC Office's window (R83). A headless run, which has no window
 to press it in, has the CTC Office press Run as soon as it is ready
@@ -65,6 +69,7 @@ from common.harness.pi_config import (
     resolve_pi_modes,
 )
 from common.harness.supervisor import HarnessStartError
+from common.harness.wayside_mask import DEFAULT_ASSIGNMENT, load_assignment
 from utils.event_log import EventLog
 
 APPLICATION_NAME = "TrackOverflow"
@@ -203,7 +208,9 @@ def _specs(
         if mode != "physical":
             module_options[name] += ["--test-pi", mode]
     specs = system_specs(module_options, wired=wired)
-    return specs, SystemEdges(wired=wired)
+    return specs, SystemEdges(
+        wired=wired, assignment=options.assignment
+    )
 
 
 def _check_rendering() -> None:
@@ -343,6 +350,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "physical Pi; loaded only when explicitly supplied",
     )
     parser.add_argument(
+        "--wayside-config", type=Path, metavar="PATH",
+        help="JSON file naming, for every wayside of both lines, the Track "
+        "Controller that drives it, SW or HW, for the whole run "
+        "(config/waysides.json; default: SW the Green Line, HW the Red)",
+    )
+    parser.add_argument(
         "--test-pi", choices=("process", "pty"),
         help="tests/development only: simulate both Pis, overriding "
         "--pi-config",
@@ -364,6 +377,10 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     options = parser.parse_args(argv)
     try:
+        options.assignment = (
+            DEFAULT_ASSIGNMENT if options.wayside_config is None
+            else load_assignment(options.wayside_config)
+        )
         config = (
             load_pi_config(options.pi_config)
             if options.pi_config is not None else {}

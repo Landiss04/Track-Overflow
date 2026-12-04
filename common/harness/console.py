@@ -55,6 +55,7 @@ FAULT_EVENTS = frozenset({
     "INPUTS_FAILED",
     "EDGES_FAILED",
     "MODULE_KILLED",
+    "TRACK_CONTROLLERS_DIFFER",
 })
 
 
@@ -242,6 +243,7 @@ class HarnessConsole(QObject):
             "behind_s": f"{self._harness.lag_s:.2f}",
             "state": "PAUSED" if clock.is_paused else "RUNNING",
             "hold": _display_reason(self._harness.hold_reason),
+            "waysides": self._harness.track_controllers_text,
             "ready": len(self._harness.ready_modules),
             "total": len(rows),
             "startup_timeout": ", ".join(

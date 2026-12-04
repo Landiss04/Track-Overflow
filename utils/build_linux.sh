@@ -23,6 +23,7 @@ exec "$python_bin" -m PyInstaller --noconfirm --clean --onedir --name track-over
   --add-data "$repo/TrackModel/green_line.json:TrackModel" \
   --add-data "$repo/TrackModel/red_line.json:TrackModel" \
   --add-data "$repo/TrackCtrlSW/ui:TrackCtrlSW/ui" \
+  --add-data "$repo/TrackCtrlSW/programs:TrackCtrlSW/programs" \
   --add-data "$repo/TrackCtrlHw/ui:TrackCtrlHw/ui" \
   --add-data "$repo/TrackCtrlHw/data:TrackCtrlHw/data" \
   --add-data "$repo/CTC-Office/ctc_ui/ui:CTC-Office/ctc_ui/ui" \
