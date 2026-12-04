@@ -1,5 +1,6 @@
 """Owner tooling stays on the same agent, codecs and transport paths."""
 
+import csv
 import json
 import os
 import subprocess
@@ -97,6 +98,7 @@ def test_cli_echo_and_recording(tmp_path, transport):
         output = json.loads(child.stdout)
         assert output["error"] is None
         assert output["samples"] > 0
+        assert 0 <= output["rtt_over_10ms"] <= output["samples"]
         assert output["hello_s"] < 20
         assert not output["hardware_test"]
         assert not child.stderr
@@ -237,3 +239,239 @@ def test_bundle_identity_comes_only_from_shared_table(
             "@SERIAL@",
         )
     )
+
+
+def test_summary_reports_nearest_rank_p99():
+    from common.hw_link.bringup import summary
+
+    values = [float(n) for n in range(1, 101)]
+    assert summary(values) == dict(mean=50.5, p95=95.0, p99=99.0, maximum=100.0)
+    assert summary([]) == dict(mean=None, p95=None, p99=None, maximum=None)
+
+
+def test_a_measurement_opts_out_of_power_throttling(monkeypatch, tmp_path):
+    from PySide6.QtCore import QObject, QTimer, Signal
+    from common.hw_link import bringup
+
+    class Gone(QObject):
+        connected = Signal()
+        received = Signal(bytes)
+        diagnostic = Signal(str)
+        disconnected = Signal()
+
+        def __init__(self, *args, **kwargs):
+            super().__init__()
+
+        def start(self):
+            # After app.exec() has begun, or quit() has nothing to stop.
+            QTimer.singleShot(0, self.disconnected.emit)
+
+        def close(self):
+            pass
+
+    calls = []
+    monkeypatch.setattr(bringup, "keep_full_speed", lambda: calls.append(1))
+    monkeypatch.setattr(bringup, "SerialTransport", Gone)
+    code = bringup.main(
+        ["--module", "train-controller-hw", "--output", str(tmp_path / "r.json")]
+    )
+    assert code == 1 and calls == [1]
+
+
+def test_connected_line_names_the_board_and_its_port(capsys):
+    from common.hw_link import bringup
+
+    class Port:
+        def portName(self):
+            return "COM3"
+
+    class Transport:
+        port = Port()
+
+    bringup._announce("train-controller-hw", Transport(), 0.034)
+    line = capsys.readouterr().err
+    assert line.startswith("CONNECTED train-controller-hw serial=TO-TRAIN-CTRL-HW-01")
+    assert "port=COM3" in line and "hello=0.034 s" in line
+
+
+def test_progress_lines_report_count_rate_and_worst_round_trip(tmp_path):
+    if sys.platform != "linux":
+        pytest.skip("Linux raw tty")
+    child = subprocess.run(
+        [
+            sys.executable, "-m", "common.hw_link.bringup",
+            "--module", "train-controller-hw", "--transport", "pty",
+            "--echo-bytes", "1024", "--count", "200", "--hz", "50",
+            "--progress-s", "1",
+        ],
+        capture_output=True, text=True, timeout=60, check=True,
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen"),
+    )
+    assert json.loads(child.stdout)["samples"] == 200
+    lines = child.stderr.splitlines()
+    assert len(lines) >= 2, child.stderr
+    for line in lines:
+        assert " of 200 requests, " in line
+        assert " Hz and worst round trip " in line
+    counts = [int(line.split("] ")[1].split(" ")[0]) for line in lines]
+    assert counts == sorted(counts) and counts[-1] <= 200
+
+
+def test_count_over_counts_only_round_trips_above_the_limit():
+    from common.hw_link.bringup import count_over
+
+    assert count_over([1.0, 10.0, 10.1, 250.0]) == 2
+    assert count_over([]) == 0
+
+
+# Host-side line damage for the probe tests. The agent is untouched; only what
+# this process reads is changed, as a dropped USB packet would change it.
+_DAMAGE = """
+import sys
+from common.hw_link import bringup, protocol as p
+from utils.harness_protocol import LineBuffer, ProtocolError
+
+mode, kind, nth = sys.argv[1], sys.argv[2], int(sys.argv[3])
+seen = {"n": 0}
+
+
+def is_kind(line):
+    view = isinstance(line, bytes) and line[9:21] == b'{"op":"VIEW"'
+    return view == (kind == "view")
+
+
+def hit(line):
+    if not is_kind(line):
+        return False
+    seen["n"] += 1
+    return seen["n"] == nth
+
+
+if mode == "damage":
+    original = p.unframe
+
+    def unframe(line):
+        if hit(line):
+            raise ProtocolError("line checksum does not match")
+        return original(line)
+
+    p.unframe = unframe
+else:  # "drop": the line never arrives
+
+    class Dropping(LineBuffer):
+        def feed(self, data):
+            return [line for line in super().feed(data) if not hit(line)]
+
+    bringup.LineBuffer = Dropping
+raise SystemExit(bringup.main(sys.argv[4:]))
+"""
+
+
+def _probe(tmp_path, mode, kind, nth, *extra):
+    (tmp_path / "recording").write_text(
+        "\n".join(json.dumps({"request": step(tick)}) for tick in range(1, 31))
+    )
+    child = subprocess.run(
+        [
+            sys.executable, "-c", _DAMAGE, mode, kind, str(nth),
+            "--module", "train-controller-hw", "--transport", "process",
+            "--recording", str(tmp_path / "recording"), "--hz", "100",
+            "--progress-s", "0", *extra,
+        ],
+        capture_output=True, text=True, timeout=60,
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen"),
+    )
+    return json.loads(child.stdout), child.stderr
+
+
+def test_a_clean_probe_run_reports_no_lost_lines(tmp_path):
+    result, stderr = _probe(tmp_path, "damage", "step", 10_000)
+    assert result["error"] is None and result["samples"] == 30
+    assert (
+        result["lines_lost"], result["views_lost"],
+        result["resends"], result["duplicate_replies"],
+    ) == (0, 0, 0, 0)
+    assert result["strict"] is False
+    assert "PI_" not in stderr
+
+
+def test_a_damaged_view_is_skipped_counted_and_not_resent(tmp_path):
+    result, stderr = _probe(tmp_path, "damage", "view", 1)
+    assert result["error"] is None and result["samples"] == 30
+    assert result["lines_lost"] == 1 and result["views_lost"] == 1
+    assert result["resends"] == 0
+    assert "PI_SKIPPED_LINE line checksum does not match" in stderr
+    assert "PI_RESENT" not in stderr
+
+
+def test_a_damaged_reply_is_sent_again_and_counted(tmp_path):
+    result, stderr = _probe(tmp_path, "damage", "step", 5)
+    assert result["error"] is None and result["samples"] == 30
+    assert result["lines_lost"] == 1 and result["views_lost"] == 0
+    assert result["resends"] == 1 and result["duplicate_replies"] == 0
+    assert stderr.count("PI_RESENT") == 1
+
+
+def test_a_reply_that_never_arrives_is_sent_again_after_the_wait(tmp_path):
+    result, stderr = _probe(
+        tmp_path, "drop", "step", 5, "--resend-ms", "100"
+    )
+    assert result["error"] is None and result["samples"] == 30
+    assert result["lines_lost"] == 0 and result["resends"] == 1
+    # The round trip that lost its reply is timed from the first send: about
+    # the wait, not the few ms a timing from the second send would show. Qt's
+    # coarse timers can fire a few percent early, so allow half the wait.
+    assert result["rtt_ms"]["maximum"] >= 50
+    assert result["rtt_over_10ms"] >= 1
+
+
+def test_strict_stops_on_the_first_damaged_line(tmp_path):
+    result, stderr = _probe(tmp_path, "damage", "step", 5, "--strict")
+    assert result["error"] == "line checksum does not match"
+    assert result["strict"] is True
+    assert result["samples"] < 30
+    assert result["resends"] == 0 and "PI_RESENT" not in stderr
+
+
+def _trace(tmp_path, mode, kind, nth, *extra):
+    path = tmp_path / "trace.csv"
+    result, stderr = _probe(
+        tmp_path, mode, kind, nth, "--trace-csv", str(path), *extra
+    )
+    with path.open(newline="") as stream:
+        return result, list(csv.DictReader(stream))
+
+
+def test_trace_csv_has_one_row_per_answered_request(tmp_path):
+    from common.hw_link.bringup import TRACE_COLUMNS
+
+    result, rows = _trace(tmp_path, "damage", "step", 10_000)
+    assert result["error"] is None and result["samples"] == 30
+    assert tuple(rows[0]) == TRACE_COLUMNS
+    assert [int(row["sample"]) for row in rows] == list(range(1, 31))
+    assert all(float(row["rtt_ms"]) > 0 for row in rows)
+    assert all(float(row["send_late_ms"]) >= 0 for row in rows)
+    assert all(row["resent"] == "0" for row in rows)
+    # The first step's reply is followed at once by a VIEW, so VIEWs are
+    # seen around the later requests, before or after each was sent.
+    assert sum(
+        int(row["views_before_send"]) + int(row["views_after_send"])
+        for row in rows
+    ) >= 1
+
+
+def test_trace_csv_flags_the_request_that_was_sent_again(tmp_path):
+    result, rows = _trace(
+        tmp_path, "drop", "step", 5, "--resend-ms", "100"
+    )
+    assert result["samples"] == 30 and result["resends"] == 1
+    flagged = [row for row in rows if row["resent"] == "1"]
+    assert len(flagged) == 1
+    # Timed from the first send, not from the second.
+    assert float(flagged[0]["rtt_ms"]) >= 50
+    assert int(flagged[0]["sample"]) == 4
+
+
+def test_nothing_is_written_without_the_trace_option(tmp_path):
+    _probe(tmp_path, "damage", "step", 10_000)
+    assert not (tmp_path / "trace.csv").exists()

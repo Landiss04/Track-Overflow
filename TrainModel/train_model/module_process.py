@@ -29,6 +29,7 @@ from __future__ import annotations
 __all__ = ["TrainModelProcess", "main"]
 
 import argparse
+import os
 import signal
 import sys
 from collections.abc import Mapping, Sequence
@@ -43,13 +44,26 @@ from train_model.model import TrainModelError
 from train_model.wire import decode_inputs, encode_outputs
 from utils.module_link import ModuleLink, TickRejectedError
 from utils.module_window import keep_windows_open
+from utils.render_check import LOW_FRAME_RATE_ENV
 
 #: This module's name, as the harness knows it.
 MODULE_NAME = "train-model"
 
 #: Real seconds between window redraws while steps arrive: 20 a second,
 #: where at 10x a moving train changes 100 times a second.
-VIEW_INTERVAL_S = 0.05
+FULL_VIEW_INTERVAL_S = 0.05
+#: The same when the harness found software rendering: 4 a second. A
+#: placeholder to tune on target hardware. Rendering at 20 a second
+#: saturated every core in the 2026-11-04 software run.
+LOW_VIEW_INTERVAL_S = 0.25
+
+
+def view_interval_s() -> float:
+    """Return the redraw interval in seconds for this renderer."""
+    if os.environ.get(LOW_FRAME_RATE_ENV):
+        return LOW_VIEW_INTERVAL_S
+    return FULL_VIEW_INTERVAL_S
+
 
 EXIT_QUIT = 0
 EXIT_HARNESS_LOST = 2
@@ -99,6 +113,16 @@ class TrainModelProcess(QObject):
     ) -> dict[str, Any]:
         """Follow the roster in ``inputs``, then step each train.
 
+        Args:
+            tick: Harness tick number.
+            dt: Step duration in seconds.
+            sim_time_s: Shared harness time in seconds.
+            inputs: Incoming harness payload containing the fleet
+                roster.
+
+        Returns:
+            The outgoing harness payload with train outputs.
+
         Raises:
             TickRejectedError: If ``inputs`` has no ``trains`` object.
         """
@@ -129,7 +153,7 @@ class TrainModelProcess(QObject):
                     self._epochs[train_id] + state.elapsed_s - sim_time_s
                 )
                 if state.set_clock_drift(drift_s, tick):
-                    # Normal process diagnostics; the harness owns the log.
+                    # The harness owns the log for process diagnostics.
                     print(
                         f"[{MODULE_NAME}] train {train_id!r} clock drift "
                         f"{drift_s:+.9f} s at tick {tick}",
@@ -149,7 +173,8 @@ class TrainModelProcess(QObject):
         for train_id, entry in trains.items():
             if train_id not in self._fleet:
                 line = entry.get("line", "") if isinstance(
-                    entry, Mapping) else ""
+                    entry, Mapping
+                ) else ""
                 self._fleet.add(train_id, str(line))
 
 
@@ -180,7 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not isinstance(app, QGuiApplication):
             raise RuntimeError("the Train Model needs a QGuiApplication")
         keep_windows_open(app)
-        fleet = TrainModelFleet(view_interval_s=VIEW_INTERVAL_S)
+        fleet = TrainModelFleet(view_interval_s=view_interval_s())
         process = TrainModelProcess(fleet, options.harness, parent=fleet)
         process.finished.connect(app.exit)
         process.start()

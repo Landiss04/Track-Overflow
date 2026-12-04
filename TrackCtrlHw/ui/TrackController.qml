@@ -343,7 +343,10 @@ Item {
         id: plcDetails
         objectName: "plcDetails"
         anchors.fill: parent
-        program: tc.program
+        // Follow the module only while the dialog is up. Its Repeaters take
+        // a fresh array on every change, so a closed dialog rebuilt its rows
+        // on every refresh and cost most of the redraw.
+        program: visible ? tc.program : ({})
         meta: page.waysideName
         onLoadRequested: programDialog.open()
     }

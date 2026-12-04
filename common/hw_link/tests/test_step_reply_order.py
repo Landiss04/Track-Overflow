@@ -55,7 +55,11 @@ class Delegate:
 def rig(monkeypatch, tmp_path):
     trace, clock = [], [10.0]
     rig = types.SimpleNamespace(
-        trace=trace, clock=clock, journal=tmp_path / "journal", fail_view=False
+        trace=trace,
+        clock=clock,
+        journal=tmp_path / "journal",
+        fail_view=False,
+        write_cost=0.0,
     )
     monkeypatch.setattr(
         agent,
@@ -74,7 +78,7 @@ def rig(monkeypatch, tmp_path):
     monkeypatch.setattr(p, "encode", encode)
     monkeypatch.setattr(agent, "keep_full_speed", lambda: None)
 
-    def run(*chunks, write_size=5):
+    def run(*chunks, write_size=5, extra=()):
         """Feed ``chunks`` as successive reads; return the bytes written."""
         reads = list(chunks)
         written = bytearray()
@@ -87,6 +91,7 @@ def rig(monkeypatch, tmp_path):
             assert fd == 101
             # A short positive write, so starting a line is not finishing it.
             piece = bytes(data[:write_size])
+            clock[0] += rig.write_cost
             written.extend(piece)
             journal = rig.journal.read_bytes() if rig.journal.exists() else b""
             trace.append(("write", bytes(written), journal))
@@ -99,7 +104,7 @@ def rig(monkeypatch, tmp_path):
         )
         monkeypatch.setattr(agent, "sys", stdio)
         rig.result = agent.main(
-            ["--module", MODULE, "--journal", str(rig.journal)]
+            ["--module", MODULE, "--journal", str(rig.journal), *extra]
         )
         return bytes(written)
 

@@ -123,16 +123,6 @@ Shared.ScaledWindow {
                                 + backend.snapshot.total + " READY"
                             variant: backend.snapshot.ready
                                 === backend.snapshot.total ? "ok" : "warning"
-                        },
-                        Shared.AppButton {
-                            objectName: "tiledViewButton"
-                            text: "Tiled view"
-                            size: "small"
-                            Accessible.name: "Show every module window tiled"
-                            onClicked: {
-                                tileWall.showMaximized()
-                                tileWall.requestActivate()
-                            }
                         }
                     ]
                     Shared.HelperText {
@@ -370,11 +360,6 @@ Shared.ScaledWindow {
                 }
             }
         }
-    }
-
-    TileWall {
-        id: tileWall
-        harnessWindow: window
     }
 
     Dialog {

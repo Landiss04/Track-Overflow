@@ -204,6 +204,22 @@ class HwTrackController:
             not_ready=not_ready,
         )
 
+    def snapshot_part(self, index: int) -> TrackControllerSnapshot:
+        """``snapshot()`` holding only wayside ``index``. No side effects.
+
+        The display is sent a wayside at a time, so no one reply builds and
+        sends every wayside (see ``common/hw_link/agent.py``).
+        """
+        not_ready = self.not_ready_reasons()
+        return TrackControllerSnapshot(
+            line=self.line,
+            waysides=(tuple(self._waysides.values())[index].snapshot(),),
+            time_s=self._time_s,
+            ticks=self._ticks,
+            ready=not not_ready,
+            not_ready=not_ready,
+        )
+
 
 def _validate(inputs: Any) -> None:
     # Reject anything step must not act on, before any state changes.

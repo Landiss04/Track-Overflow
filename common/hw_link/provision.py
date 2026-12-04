@@ -91,6 +91,13 @@ SupplementaryGroups=dialout
 WorkingDirectory=/opt/track-overflow
 StateDirectory=track-overflow
 Environment=PYTHONDONTWRITEBYTECODE=1
+# Only strips the agent's type-guard asserts; nothing else on the Pi uses them.
+Environment=PYTHONOPTIMIZE=1
+Nice=-10
+# No frequency ramp-up between ticks. "-" tolerates a Pi without cpufreq;
+# "+" runs it as root, since the agent does not. No CPUAffinity: pinning is
+# an A/B test on the Pi (10x-log.md), not a default.
+ExecStartPre=-+/bin/sh -c 'for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$$f"; done'
 ExecStart=/usr/bin/python3 -m common.hw_link.agent \\
  --module @MODULE@ --device /dev/ttyGS0 \\
  --journal /var/lib/track-overflow/session.json \\
@@ -109,7 +116,10 @@ sha256sum -c SHA256SUMS
 /usr/bin/python3 -c 'import sys; assert sys.version_info >= (3,10)'
 id trackoverflow >/dev/null 2>&1 || \\
     useradd --system --create-home --groups dialout trackoverflow
-# Stop before replacing source; keep the durable journal.
+# Stop before replacing source; keep the durable journal. A running agent
+# is started again at the end (try-restart would do nothing once stopped).
+running=
+if systemctl is-active --quiet track-overflow-agent.service; then running=1; fi
 systemctl stop track-overflow-agent.service 2>/dev/null || true
 install -d /opt/track-overflow
 cp -R source/. /opt/track-overflow/
@@ -122,6 +132,7 @@ systemctl disable --now serial-getty@ttyGS0.service 2>/dev/null || true
 systemctl mask serial-getty@ttyGS0.service
 systemctl daemon-reload
 systemctl enable track-overflow-gadget.service track-overflow-agent.service
+[ -z "$running" ] || systemctl start track-overflow-agent.service
 printf '%s\\n' 'Enable dtoverlay=dwc2,dr_mode=peripheral under [all].'
 printf '%s\\n' 'Use the active config.txt; reboot.'
 printf '%s\\n' 'Inspect both track-overflow services and host HELLO.'

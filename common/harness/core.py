@@ -56,7 +56,6 @@ __all__ = [
     "Harness",
 ]
 
-import sys
 import time
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
@@ -78,7 +77,6 @@ from utils.harness_protocol import (
     STATE,
     ProtocolError,
     show_message,
-    snapshot_message,
     step_message,
 )
 from utils.system_clock import SystemClock
@@ -372,32 +370,15 @@ class Harness(QObject):
             })
         return tuple(rows)
 
-    def show_window(self, module: str, maximized: bool = False) -> bool:
+    def show_window(self, module: str) -> bool:
         """Ask a connected module to reopen its window, without a tick.
 
         Return False if the run is stopping or the module is absent.
         """
         if self._stopping or module in self._down:
             return False
-        if maximized and sys.platform == "win32" and module in self._pids:
-            # Windows lets another process take the foreground only if
-            # the foreground process, the harness here, allows it.
-            import ctypes
-
-            ctypes.windll.user32.AllowSetForegroundWindow(self._pids[module])
         return self._supervisor.send(
-            module, show_message(self._clock.tick_count, maximized)
-        )
-
-    def snapshot_window(self, module: str, path: str) -> bool:
-        """Ask a connected module to save an image of its window.
-
-        Return False if the run is stopping or the module is absent.
-        """
-        if self._stopping or module in self._down:
-            return False
-        return self._supervisor.send(
-            module, snapshot_message(self._clock.tick_count, path)
+            module, show_message(self._clock.tick_count)
         )
 
     def start(self) -> None:

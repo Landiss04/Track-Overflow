@@ -815,8 +815,13 @@ class EdgeContractTest(unittest.TestCase):
             sys.path.remove(str(_REPO / "CTC-Office"))
         model = TrackModel(TrackConfig(layout_paths(),
                                        tickets_per_minute=600.0))
+        # Ticket demand on each line opens when its first train appears.
+        trains = {
+            "G1": placement_report("GREEN K-63"),
+            "R1": placement_report("RED C-9"),
+        }
         outputs = encode_outputs(model.step(DT_S, decode_inputs(
-            {"controller": {}, "trains": {}}, SIM_TIME_S
+            {"controller": {}, "trains": trains}, SIM_TIME_S
         )))
         sales = TicketSales()
         sales.add(json.loads(json.dumps(outputs)))

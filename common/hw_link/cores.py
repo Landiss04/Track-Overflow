@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import dataclasses
 import sys
 from pathlib import Path
@@ -24,6 +23,44 @@ class TrackCore:
         from track_ctrl_hw.controller import HwTrackController
 
         self.controller = HwTrackController()
+
+    def __getstate__(self) -> dict[str, Any]:
+        """A checkpoint holds what changes, not what a load made.
+
+        The compiled PLC programs are 93% of the pickle and never change after
+        a load (the vital one is built from the territory, the other from its
+        source text). Keep the source text, leave the compiled form out, and
+        rebuild it in ``__setstate__``. Shallow copies keep the live core as it
+        is, and nothing in track_ctrl_hw is touched.
+        """
+        import copy
+
+        controller = copy.copy(self.controller)
+        waysides = {}
+        sources = {}
+        for wayside_id, wayside in self.controller._waysides.items():
+            lean = copy.copy(wayside)
+            program = wayside._program
+            sources[wayside_id] = None if program is None else program.source
+            lean._vital = None
+            lean._program = None
+            waysides[wayside_id] = lean
+        controller._waysides = waysides
+        return {"controller": controller, "program_sources": sources}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # A checkpoint written before this change holds the whole core.
+        self.controller = state["controller"]
+        sources = state.get("program_sources")
+        if sources is None:
+            return
+        from track_ctrl_hw.plc import compile_program
+        from track_ctrl_hw.vital import vital_source
+
+        for wayside_id, wayside in self.controller._waysides.items():
+            wayside._vital = compile_program(vital_source(wayside._territory))
+            source = sources[wayside_id]
+            wayside._program = None if source is None else compile_program(source)
 
     def step(self, request: dict[str, Any]) -> dict[str, Any]:
         from track_ctrl_hw.wire import inputs_from_wire, outputs_to_wire
@@ -53,6 +90,16 @@ class TrackCore:
 
     def view(self) -> dict[str, Any]:
         return {"snapshot": pack(self.controller.snapshot())}
+
+    def view_part_count(self) -> int:
+        return len(self.controller._waysides)
+
+    def view_part(self, index: int) -> dict[str, Any]:
+        """One wayside of the display snapshot; ``part`` is [index, count]."""
+        return {
+            "snapshot": pack(self.controller.snapshot_part(index)),
+            "part": [index, self.view_part_count()],
+        }
 
 
 class TrainCore:
@@ -99,23 +146,31 @@ class TrainCore:
             raise ValueError(
                 "inputs must hold a trains object, with inputs per train"
             )
-        # Roster updates must roll back too when any input is invalid.
-        candidate = copy.deepcopy(self.fleet)
-        for train_id in candidate.ids():
+        # step_all reads every train's inputs before any train steps, so an
+        # input it refuses leaves each core untouched. Only the roster
+        # change made first needs undoing, which copying the fleet every
+        # tick (the old approach) did at a cost proportional to its size.
+        fleet = self.fleet
+        order = fleet.ids()
+        kept = dict(fleet._cores)
+        for train_id in order:
             if train_id not in trains:
-                candidate.remove(train_id)
-        for train_id, entry in trains.items():
-            if train_id not in candidate:
-                core = candidate.add(train_id, str(entry.get("line", "")))
-                if self.engineer_gains is not None:
-                    core.state.kp, core.state.ki = self.engineer_gains
-                    core.armed = True
-        commands = candidate.step_all(
-            request["dt"],
-            {key: entry["inputs"] for key, entry in trains.items()},
-            request["sim_time_s"],
-        )
-        self.fleet = candidate
+                fleet.remove(train_id)
+        try:
+            for train_id, entry in trains.items():
+                if train_id not in fleet:
+                    core = fleet.add(train_id, str(entry.get("line", "")))
+                    if self.engineer_gains is not None:
+                        core.state.kp, core.state.ki = self.engineer_gains
+                        core.armed = True
+            commands = fleet.step_all(
+                request["dt"],
+                {key: entry["inputs"] for key, entry in trains.items()},
+                request["sim_time_s"],
+            )
+        except Exception:
+            fleet._cores = kept
+            raise
         return {
             "trains": {
                 key: dataclasses.asdict(value)
