@@ -22,6 +22,7 @@ from ctc.interface import (
     NewTrain,
     RetiredTrain,
     ScheduledRun,
+    SignalReport,
     SwitchCommand,
     SwitchReport,
     TrackControllerInputs,
@@ -92,6 +93,8 @@ def inputs_from_wire(data: Mapping[str, Any]) -> CtcInputs:
                            for s in _items(track, "switches")),
             crossings=tuple(CrossingReport(**c)
                             for c in _items(track, "crossings")),
+            signals=tuple(SignalReport(**s)
+                          for s in _items(track, "signals")),
             waysides=tuple(WaysideStatus(**s)
                            for s in _items(track, "waysides")),
         ),
@@ -140,6 +143,10 @@ def snapshot_from_wire(data: Mapping[str, Any]) -> CtcSnapshot:
         schedule_start_s=(None if data.get("schedule_start_s") is None
                           else float(data["schedule_start_s"])),
         orders=tuple(DispatchOrder(**o) for o in data.get("orders", ())),
+        queued_stops=tuple(DispatchOrder(**o)
+                           for o in data.get("queued_stops", ())),
+        returning_trains=tuple(data.get("returning_trains", ())),
+        yard_queued=tuple(data.get("yard_queued", ())),
         closed_blocks=tuple(BlockRef(**b) for b in
                             data.get("closed_blocks", ())),
         switch_commands=tuple(SwitchCommand(**c) for c in

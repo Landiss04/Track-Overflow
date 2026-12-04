@@ -163,15 +163,6 @@ ARRIVED = "Arrived"
 
 _KMH_PER_MPS = 3.6
 
-#: Hours of ticket sales the throughput history shows.
-HISTORY_HOURS = 12
-
-
-def _hour(sim_time_s: float) -> int:
-    """The simulated clock hour a time falls in, counted from midnight
-    of the first simulated day."""
-    return int(sim_time_s // 3600)
-
 
 def _mph(speed_mps: float) -> str:
     return f"{speed_mps * MPS_TO_MPH:.1f}"
@@ -182,18 +173,38 @@ def _block_number(block_id: str) -> tuple[int, str]:
     return (int(block_id) if block_id.isdigit() else -1, block_id)
 
 
+def _blocks(shown: list[Any] | None) -> list[str] | None:
+    """The block IDs a QML list of stops' blocks holds, or None."""
+    if shown is None:
+        return None
+    return [str(block) for block in shown]
+
+
 class CtcHost(QObject):
     """Bindable CTC module for ``Main.qml``, served to the test UI."""
 
     #: Anything the panels show changed: re-read the bound properties.
     stateChanged = Signal()
     #: Simulated time moved on (once per simulated second), or the
-    #: module changed: throughput needs re-reading.
+    #: module changed: what moves with time alone needs re-reading.
     clockChanged = Signal()
     maintenanceModeChanged = Signal()
     clockSpeedupChanged = Signal()
     scheduleChanged = Signal()
     noticesChanged = Signal()
+    # One per panel model, sent by a redraw only when the model's value
+    # is not the one last sent (``_VIEWS``): QML rebuilds a model's
+    # delegates on every notification, changed or not.
+    trainsChanged = Signal()
+    blockStatesChanged = Signal()
+    mapTrainsChanged = Signal()
+    crossingStatesChanged = Signal()
+    signalStatesChanged = Signal()
+    closuresChanged = Signal()
+    switchCommandCountChanged = Signal()
+    departuresChanged = Signal()
+    throughputChanged = Signal()
+    stopQueuesChanged = Signal()
 
     def __init__(self, module: CtcOffice | None = None,
                  layout: Mapping[str, Line] | None = None,
@@ -223,11 +234,14 @@ class CtcHost(QObject):
         self._last_state: object = None
         self._revision = 0
         self._last_second = -1
-        # Tickets sold per (simulated clock hour, line), for the history
-        # chart. Hours count from midnight of the first simulated day.
-        self._hourly_sales: dict[tuple[int, str], int] = {}
-        self._first_hour = 0
-        self._current_hour = 0
+        # Each panel model's value as last sent (``_VIEWS``), and, while
+        # a redraw notifies the panels, the values it worked out, so
+        # every panel reading a model gets them without recomputing.
+        self._shown: dict[str, Any] = {}
+        self._serving: dict[str, Any] | None = None
+        # Counts redraws, so that a redraw a panel's action starts while
+        # another is notifying is noticed by the outer one.
+        self._redraws = 0
         self._clock: SimulationClockBridge | None = None
         # Self-cancelled orders already dismissed from the notices.
         self._cancelled_seen = 0
@@ -267,9 +281,8 @@ class CtcHost(QObject):
         clock.pausedChanged.connect(apply_paused)
         apply_speed()
         apply_paused()
-        self._first_hour = self._current_hour = _hour(clock.clock.sim_time_s)
         self._clock = clock
-        clock.pausedChanged.connect(self.noticesChanged)
+        clock.pausedChanged.connect(self._notify_notices)
         clock.clock.add_tick_listener(self._on_tick)
 
     def _on_tick(self, sim_time_s: float, tick_s: float) -> None:
@@ -279,7 +292,6 @@ class CtcHost(QObject):
             # Inputs are validated on arrival, so this is a module bug.
             print(f"CTC step failed: {error}", file=sys.stderr)
             return
-        self._count_sales(sim_time_s, self._inputs)
         # Ticket sales count tickets sold since the previous tick, so a
         # sale is stepped with once.
         if self._inputs.track_model.ticket_sales:
@@ -287,35 +299,21 @@ class CtcHost(QObject):
                 self._inputs, track_model=TrackModelInputs())
         self._refresh()
 
-    def _count_sales(self, sim_time_s: float, inputs: CtcInputs) -> None:
-        """Add a step's ticket sales to the hour it falls in."""
-        self._current_hour = _hour(sim_time_s)
-        for station, tickets in inputs.track_model.ticket_sales.items():
-            key = (self._current_hour, self._station_lines[station])
-            self._hourly_sales[key] = self._hourly_sales.get(key, 0) + tickets
-
     # -- Under the central harness ------------------------------------
-
-    def start_at(self, sim_time_s: float) -> None:
-        """Start the throughput history at the harness's time, before
-        the first step: the hour the simulation starts in (D017)."""
-        self._first_hour = self._current_hour = _hour(sim_time_s)
 
     def step_at(self, dt: float, sim_time_s: float,
                 inputs: CtcInputs) -> CtcOutputs:
         """Step the module once for the harness, at its time.
 
         The module takes ``sim_time_s`` as its time (D017), so a tick
-        it refused or never got does not put its schedule behind. Each
-        step's ticket sales are counted once, in the hour of
-        ``sim_time_s``. The window is not redrawn: call ``refresh``.
+        it refused or never got does not put its schedule behind. The
+        window is not redrawn: call ``refresh``.
 
         Raises:
             CtcError: If the module rejects the step; nothing changed.
         """
         outputs = self._module.step(dt, inputs, sim_time_s)
         self._inputs = inputs
-        self._count_sales(sim_time_s, inputs)
         return outputs
 
     def refresh(self) -> None:
@@ -338,34 +336,101 @@ class CtcHost(QObject):
         self._module.stage_inputs(inputs)
         self._inputs = inputs
 
-    def _applied(self) -> CtcInputs:
+    def _applied(self, snap: CtcSnapshot | None = None) -> CtcInputs:
         """The reports the module last stepped with: what to show."""
-        applied = self._module.snapshot().inputs
+        if snap is None:
+            snap = self._module.snapshot()
+        applied = snap.inputs
         return applied if applied is not None else CtcInputs()
 
+    #: The panel models a redraw sends only when changed: the name (its
+    #: value comes from ``_view_<name>``), the signal that notifies it,
+    #: and whether time alone moves it.
+    _VIEWS: tuple[tuple[str, str, bool], ...] = (
+        ("notices", "noticesChanged", False),
+        ("trains", "trainsChanged", False),
+        ("blockStates", "blockStatesChanged", False),
+        ("mapTrains", "mapTrainsChanged", False),
+        ("crossingStates", "crossingStatesChanged", False),
+        ("signalStates", "signalStatesChanged", False),
+        ("closures", "closuresChanged", False),
+        ("switchCommandCount", "switchCommandCountChanged", False),
+        ("departures", "departuresChanged", False),
+        ("throughput", "throughputChanged", True),
+        ("stopQueues", "stopQueuesChanged", False),
+    )
+
+    def _view(self, name: str) -> Any:
+        """A panel model's value: the one the redraw now notifying the
+        panels worked out, or else worked out now."""
+        serving = self._serving
+        if serving is not None and name in serving:
+            return serving[name]
+        # Read live, the reader may now hold a value newer than the one
+        # last sent; if the model then goes back to that one before the
+        # next redraw, comparing with it would leave the reader stale.
+        # Forget it, so that the next redraw sends the model.
+        self._shown.pop(name, None)
+        return getattr(self, f"_view_{name}")(self._module.snapshot())
+
     def _refresh(self) -> None:
-        """Tell the panels and the test UI about any change."""
+        """Tell the panels and the test UI about any change.
+
+        Each panel model is worked out once, from one snapshot, and its
+        signal sent only if it differs from what was last sent. QML
+        rebuilds a list's delegates on every notification, so sending
+        an unchanged one costs the window most of a redraw.
+        ``stateChanged`` (``revision``) still goes out on any change,
+        for what QML reads through a slot.
+        """
         snap = self._module.snapshot()
         state = (dataclasses.replace(snap, elapsed_s=0.0), self._inputs)
         second = int(snap.elapsed_s)
         changed = state != self._last_state
         new_second = second != self._last_second
+        if not (changed or new_second):
+            return
         if changed:
             self._last_state = state
             self._reversals_seen &= self._reversal_keys(snap)
             self._revision += 1
-            self.stateChanged.emit()
-            self.noticesChanged.emit()
-            self.maintenanceModeChanged.emit()
-            self.clockSpeedupChanged.emit()
-            self.scheduleChanged.emit()
         if new_second:
             self._last_second = second
-        if changed or new_second:
-            # Throughput moves with time and with every sale.
+        self._redraws += 1
+        redraw = self._redraws
+        # A change can move every model; time alone, only throughput,
+        # which moves with time and with every sale.
+        views = [(name, signal) for name, signal, timed in self._VIEWS
+                 if changed or timed]
+        self._serving = {name: getattr(self, f"_view_{name}")(snap)
+                         for name, _ in views}
+        try:
+            if changed:
+                self.stateChanged.emit()
+                self.maintenanceModeChanged.emit()
+                self.clockSpeedupChanged.emit()
+                self.scheduleChanged.emit()
             self.clockChanged.emit()
-        if (changed or new_second) and self._server is not None:
+            for name, signal in views:
+                if self._redraws != redraw:
+                    # A panel's action redrew meanwhile, from a newer
+                    # state, and sent every model that changed.
+                    break
+                value = self._serving[name]
+                if name in self._shown and self._shown[name] == value:
+                    continue
+                self._shown[name] = value
+                getattr(self, signal).emit()
+        finally:
+            if self._redraws == redraw:
+                self._serving = None
+        if self._server is not None:
             self._server.push()
+
+    def _notify_notices(self) -> None:
+        """Make the panels re-read the notices, whatever was last sent."""
+        self._shown.pop("notices", None)
+        self.noticesChanged.emit()
 
     def _act(self, action: Any, *args: Any) -> str:
         """Run a dispatcher action; return its error text, or ""."""
@@ -480,10 +545,12 @@ class CtcHost(QObject):
             "tracked": tracked is not None,
         }
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=trainsChanged)
     def trains(self) -> list[dict[str, Any]]:
         """Rows for the Train occupancy window."""
-        snap = self._module.snapshot()
+        return self._view("trains")
+
+    def _view_trains(self, snap: CtcSnapshot) -> list[dict[str, Any]]:
         return [self._train_row(train_id, line, snap)
                 for train_id, line in self._train_lines(snap).items()]
 
@@ -633,18 +700,21 @@ class CtcHost(QObject):
 
     # -- Track state ----------------------------------------------------
 
-    @Property(dict, notify=stateChanged)
+    @Property(dict, notify=blockStatesChanged)
     def blockStates(self) -> dict[str, str]:  # noqa: N802
         """``Line:block`` -> closed, for the map.
 
         Occupancy is drawn as trains instead; see ``mapTrains``. A
         block the module infers has failed is drawn only as occupied.
         """
-        snap = self._module.snapshot()
+        return self._view("blockStates")
+
+    def _view_blockStates(  # noqa: N802
+            self, snap: CtcSnapshot) -> dict[str, str]:
         return {block_key(block.line, block.block_id): "closed"
                 for block in snap.closed_blocks}
 
-    @Property(list, notify=stateChanged)
+    @Property(list, notify=mapTrainsChanged)
     def mapTrains(self) -> list[dict[str, Any]]:  # noqa: N802
         """Trains to draw on the map: ``{train, line, block, fraction}``.
 
@@ -654,10 +724,14 @@ class CtcHost(QObject):
         block (a train not followed, or an inferred failure) gets an
         unnamed train at its middle, so occupancy always shows.
         """
-        track = self._applied().track_controller
+        return self._view("mapTrains")
+
+    def _view_mapTrains(  # noqa: N802
+            self, snap: CtcSnapshot) -> list[dict[str, Any]]:
+        track = self._applied(snap).track_controller
         trains = []
         placed: set[tuple[str, str]] = set()
-        for train in self._module.snapshot().trains:
+        for train in snap.trains:
             trains.append({"train": train.train_id, "line": train.line,
                            "block": train.blocks[-1], "fraction": 0.5})
             placed.update((train.line, b) for b in train.blocks)
@@ -670,19 +744,39 @@ class CtcHost(QObject):
                 placed.add(key)
         return trains
 
-    @Property(dict, notify=stateChanged)
+    @Property(dict, notify=crossingStatesChanged)
     def crossingStates(self) -> dict[str, str]:  # noqa: N802
         """``Line:crossing`` -> inactive | active, as last reported."""
-        return {block_key(c.line, c.crossing_id): c.state
-                for c in self._applied().track_controller.crossings}
+        return self._view("crossingStates")
 
-    @Property(list, notify=stateChanged)
+    def _view_crossingStates(  # noqa: N802
+            self, snap: CtcSnapshot) -> dict[str, str]:
+        return {block_key(c.line, c.crossing_id): c.state
+                for c in self._applied(snap).track_controller.crossings}
+
+    @Property(dict, notify=signalStatesChanged)
+    def signalStates(self) -> dict[str, str]:  # noqa: N802
+        """``Line:switch`` -> RED | YELLOW | GREEN | SUPER_GREEN: the
+        aspect each signal light last reported, by its switch's ID. A
+        light with no report is absent. Display only: aspects never feed
+        an authority or a speed."""
+        return self._view("signalStates")
+
+    def _view_signalStates(  # noqa: N802
+            self, snap: CtcSnapshot) -> dict[str, str]:
+        return {block_key(s.line, s.signal_id): s.aspect
+                for s in self._applied(snap).track_controller.signals}
+
+    @Property(list, notify=closuresChanged)
     def closures(self) -> list[dict[str, Any]]:
         """Closed blocks, for Active closures."""
+        return self._view("closures")
+
+    def _view_closures(self, snap: CtcSnapshot) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = [
             {"block": f"{block.line} {block.block_id}", "state": "Closed",
              "line": block.line, "blockId": block.block_id}
-            for block in self._module.snapshot().closed_blocks]
+            for block in snap.closed_blocks]
         rows.sort(key=lambda r: (r["line"], _block_number(r["blockId"])))
         return rows
 
@@ -707,16 +801,19 @@ class CtcHost(QObject):
             "commanded": commanded.get((line, switch_id), NO_VALUE),
         }
 
-    @Property(int, notify=stateChanged)
+    @Property(int, notify=switchCommandCountChanged)
     def switchCommandCount(self) -> int:  # noqa: N802
-        return len(self._module.snapshot().switch_commands)
+        return self._view("switchCommandCount")
+
+    def _view_switchCommandCount(  # noqa: N802
+            self, snap: CtcSnapshot) -> int:
+        return len(snap.switch_commands)
 
     # -- Throughput ---------------------------------------------------
 
-    def _tickets_per_hour(self) -> dict[str, str]:
+    def _view_throughput(self, snap: CtcSnapshot) -> dict[str, str]:
         """Tickets per hour on each line since the simulation started,
         keyed by line name; a dash until a simulated minute has passed."""
-        snap = self._module.snapshot()
         hours = snap.elapsed_s / 3600
         sold = {line: 0 for line in sorted(self._layout)}
         for station, tickets in snap.tickets_sold.items():
@@ -725,50 +822,26 @@ class CtcHost(QObject):
                        if snap.elapsed_s >= 60 else NO_VALUE)
                 for line, tickets in sold.items()}
 
-    @Property(dict, notify=clockChanged)
+    @Property(dict, notify=throughputChanged)
     def throughput(self) -> dict[str, str]:
-        return self._tickets_per_hour()
-
-    @Property(list, notify=clockChanged)
-    def throughputRows(self) -> list[dict[str, str]]:  # noqa: N802
-        """One row per line for the throughput table."""
-        return [{"line": line, "tickets": per_hour, "trains": NO_VALUE,
-                 "dwell": NO_VALUE}
-                for line, per_hour in self._tickets_per_hour().items()]
-
-    @Property(dict, notify=clockChanged)
-    def throughputHistory(self) -> dict[str, Any]:  # noqa: N802
-        """Tickets sold per line in each of 12 simulated clock hours.
-
-        The window starts at the hour the simulation started and, once
-        12 hours have passed, follows the current hour. ``hours`` labels
-        each hour (``HH:00``); each series has one count per hour;
-        ``peak`` is the largest count, the shared scale; ``current`` is
-        the index of the hour in progress.
-        """
-        last = max(self._current_hour,
-                   self._first_hour + HISTORY_HOURS - 1)
-        hours = range(last - HISTORY_HOURS + 1, last + 1)
-        counts = {line: [self._hourly_sales.get((hour, line), 0)
-                         for hour in hours]
-                  for line in self._layout}
-        return {
-            "hours": [f"{hour % 24:02d}:00" for hour in hours],
-            "series": [{"line": line, "counts": line_counts}
-                       for line, line_counts in counts.items()],
-            "peak": max((count for line_counts in counts.values()
-                         for count in line_counts), default=0),
-            "current": self._current_hour - hours[0],
-        }
+        return self._view("throughput")
 
     # -- Notices ------------------------------------------------------
 
     @Property(list, notify=noticesChanged)
     def notices(self) -> list[str]:
         """Messages for the dispatcher, newest last."""
-        snap = self._module.snapshot()
+        return list(self._view("notices")["notices"])
+
+    def _view_notices(self, snap: CtcSnapshot) -> dict[str, list[Any]]:
+        """The notices and the reversal alerts, which ``noticesChanged``
+        notifies together."""
+        return {"notices": self._notices(snap),
+                "reversalAlerts": self._reversal_alerts(snap)}
+
+    def _notices(self, snap: CtcSnapshot) -> list[str]:
         found = []
-        waysides = self._applied().track_controller.waysides
+        waysides = self._applied(snap).track_controller.waysides
         ready = ready_lines(waysides)
         waiting = []
         for line in self._layout:
@@ -800,11 +873,12 @@ class CtcHost(QObject):
         return {(a.train_id, a.line, a.reverse_at)
                 for a in snap.authorities if a.reverse_at}
 
-    def _blocked_by(self, limit: TrainAuthority) -> str:
+    @staticmethod
+    def _blocked_by(limit: TrainAuthority, snap: CtcSnapshot) -> str:
         """What stops a held train, as a clause: "T5 is standing in
         block 28", "block 29 is closed"."""
         if limit.reason == "occupied":
-            standing = [t.train_id for t in self._module.snapshot().trains
+            standing = [t.train_id for t in snap.trains
                         if t.line == limit.line and limit.at in t.blocks]
             if standing:
                 return (f"{standing[0]} is standing in block {limit.at} "
@@ -824,7 +898,9 @@ class CtcHost(QObject):
         round what blocks them: ``{train, line, reverseAt, destination,
         blockedBy}``. The CTC never reverses a train; the dispatcher
         decides."""
-        snap = self._module.snapshot()
+        return list(self._view("notices")["reversalAlerts"])
+
+    def _reversal_alerts(self, snap: CtcSnapshot) -> list[dict[str, str]]:
         orders = self._orders(snap)
         alerts = []
         for limit in snap.authorities:
@@ -838,7 +914,7 @@ class CtcHost(QObject):
                 "reverseAt": limit.reverse_at,
                 "destination": (order.destination_block_id
                                 if order else ""),
-                "blockedBy": self._blocked_by(limit),
+                "blockedBy": self._blocked_by(limit, snap),
             })
         return alerts
 
@@ -848,14 +924,14 @@ class CtcHost(QObject):
         snap = self._module.snapshot()
         self._reversals_seen |= {key for key in self._reversal_keys(snap)
                                  if key[0] == train_id}
-        self.noticesChanged.emit()
+        self._notify_notices()
 
     @Slot()
     def dismissNotices(self) -> None:  # noqa: N802
         """Clear the cancelled-order notices (a staged update stays
         until it applies)."""
         self._cancelled_seen = len(self._module.snapshot().cancelled_orders)
-        self.noticesChanged.emit()
+        self._notify_notices()
 
     # -- Dispatcher actions -------------------------------------------
 
@@ -887,17 +963,115 @@ class CtcHost(QObject):
                 "authorityBlocks": str(preview.authority_blocks),
                 "error": ""}
 
-    @Slot(str, str, str, result=str)
-    def setAuthority(self, train_id: str, line: str,  # noqa: N802
-                     block_id: str) -> str:
-        """Send a train directly to a block, with no arrival time."""
-        return self._act(self._module.dispatch, train_id, line, block_id,
-                         None)
+    # -- Stops (Manual mode) --------------------------------------------
+
+    @Property(dict, notify=stopQueuesChanged)
+    def stopQueues(self) -> dict[str, list[dict[str, Any]]]:  # noqa: N802
+        """Each ordered train's stops, by train ID, for the Dispatch
+        panel's list: the stop it is heading for first, then the ones
+        queued after it. Each ``{index, block, name, station, arrival,
+        state}``; ``state`` is ``yard`` (not on the track yet),
+        ``heading``, ``at stop``, ``returning`` (to the yard) or
+        ``queued``. A yard stop, heading there or queued last
+        (``return_to_yard``), is named "Yard"."""
+        return self._view("stopQueues")
+
+    def _view_stopQueues(  # noqa: N802
+            self, snap: CtcSnapshot) -> dict[str, list[dict[str, Any]]]:
+        heads = {t.train_id: t.blocks for t in snap.trains}
+        queued: dict[str, list[DispatchOrder]] = {}
+        for stop in snap.queued_stops:
+            queued.setdefault(stop.train_id, []).append(stop)
+        returning = set(snap.returning_trains)
+        yard_queued = set(snap.yard_queued)
+        result = {}
+        for order in snap.orders:
+            train_id = order.train_id
+            blocks = heads.get(train_id)
+            if train_id in returning:
+                first = "returning"
+            elif blocks is None:
+                first = "yard"
+            elif blocks == (order.destination_block_id,):
+                first = "at stop"
+            else:
+                first = "heading"
+            stops = [order, *queued.get(train_id, ())]
+            result[train_id] = [
+                self._stop_card(i, stop, first if i == 0 else "queued",
+                                yard=(i == 0 and train_id in returning)
+                                or (i == len(stops) - 1 and i > 0
+                                    and train_id in yard_queued))
+                for i, stop in enumerate(stops)]
+        return result
+
+    def _stop_card(self, index: int, stop: DispatchOrder,
+                   state: str, yard: bool = False) -> dict[str, Any]:
+        layout_line = self._layout.get(stop.line)
+        block = (layout_line.block(stop.destination_block_id)
+                 if layout_line else None)
+        station = block is not None and block.station is not None
+        return {
+            "index": index,
+            "line": stop.line,
+            "block": stop.destination_block_id,
+            "name": ("Yard" if yard
+                     else block.station.title() if station and block.station
+                     else f"Block {stop.destination_block_id}"),
+            "station": station,
+            "arrival": (format_time_of_day(stop.arrival_s)
+                        if stop.arrival_s is not None else NO_VALUE),
+            "state": state,
+        }
+
+    @Slot(str, result=str)
+    def stopAction(self, train_id: str) -> str:  # noqa: N802
+        """The Dispatch panel's button for a train: "Dispatch train"
+        when it has no order (a new train, or one with none left), else
+        "Queue stop" (on its way back to the yard too: the stop goes
+        before the yard)."""
+        snap = self._module.snapshot()
+        return ("Queue stop" if train_id in self._orders(snap)
+                else "Dispatch train")
+
+    @Slot(str, str, str, str, result=str)
+    def addStop(self, train_id: str, line: str,  # noqa: N802
+                block_id: str, arrival_text: str) -> str:
+        """Dispatch a train to a station or block, or queue the stop
+        after its last (``stopAction``); arrival is optional HH:MM.
+        Return the refusal's text, or ""."""
+        arrival: float | None = None
+        if arrival_text.strip():
+            try:
+                arrival = parse_time_of_day(arrival_text)
+            except TimeOfDayError as error:
+                return str(error)
+        return self._act(self._module.queue_stop, train_id, line,
+                         block_id, arrival)
+
+    @Slot(str, int, list, result=str)
+    def removeStop(self, train_id: str, index: int,  # noqa: N802
+                   shown: list[str] | None = None) -> str:
+        """Remove one of a train's stops (0: the one it is heading
+        for); return the refusal's text, or "". ``shown`` is the
+        stops' blocks as the list showed them: if the train has moved
+        on since, nothing is removed (``CtcOffice.remove_stop``)."""
+        return self._act(self._module.remove_stop, train_id, index,
+                         _blocks(shown))
+
+    @Slot(str, int, int, list, result=str)
+    def moveStop(self, train_id: str, from_index: int,  # noqa: N802
+                 to_index: int, shown: list[str] | None = None) -> str:
+        """Move one of a train's stops; return the refusal's text, or
+        "". ``shown`` as for ``removeStop``."""
+        return self._act(self._module.move_stop, train_id, from_index,
+                         to_index, _blocks(shown))
 
     @Slot(str, result=str)
     def returnToYard(self, train_id: str) -> str:  # noqa: N802
-        """Send a manual train back to the yard, where it is retired
-        (R66, D022); return the refusal's text, or ""."""
+        """Queue the yard as a manual train's last stop, after the ones
+        it has, where it is retired (R66, D022); return the refusal's
+        text, or "" (``CtcOffice.return_to_yard``)."""
         return self._act(self._module.return_to_yard, train_id)
 
     @Slot(str, str, result=str)
@@ -985,16 +1159,19 @@ class CtcHost(QObject):
             return "T = 0 when you press Run"
         return f"T = 0 at {format_time_of_day(snap.schedule_start_s)}"
 
-    @Property(list, notify=scheduleChanged)
+    @Property(list, notify=departuresChanged)
     def departures(self) -> list[dict[str, Any]]:
         """Every run of the schedule as a row for the Departures table:
         when it is due out of the yard, its train, and how far it has
         got."""
+        return self._view("departures")
+
+    def _view_departures(self, snap: CtcSnapshot) -> list[dict[str, Any]]:
         return [
             {"time": format_time_of_day(run.departure_s),
              "train": run.train_id,
              "status": _run_status(run)}
-            for run in self._module.snapshot().scheduled_runs
+            for run in snap.scheduled_runs
         ]
 
     @Property(bool, notify=scheduleChanged)

@@ -19,6 +19,7 @@ from ctc.interface import (  # noqa: E402
     CrossingReport,
     CtcInputs,
     CtcSnapshot,
+    SignalReport,
     SwitchReport,
     TrackControllerInputs,
     TrackModelInputs,
@@ -278,13 +279,18 @@ class PanelDataTest(unittest.TestCase):
                          ("8-9", "yard-9"))
 
     def test_return_to_yard(self) -> None:
-        # Selected train's Return to yard: an order to the yard entry.
+        # Selected train's Return to yard: the yard entry queued as its
+        # last stop, after the one it heads for.
         host, module, _ = _host()
         self.assertIn("not on the track", host.returnToYard("T1"))
         _report(host, module, at("T1", "56"))
         self.assertEqual(host.dispatchTrain("T1", "Green", "65", ""), "")
         self.assertEqual(host.returnToYard("T1"), "")
-        self.assertEqual(host.trainDetail("T1")["destinationBlock"], "57")
+        self.assertEqual(host.trainDetail("T1")["destinationBlock"], "65")
+        self.assertEqual(
+            [(c["block"], c["name"], c["state"])
+             for c in host.stopQueues["T1"]],
+            [("65", "Glenbury", "heading"), ("57", "Yard", "queued")])
 
     def test_trains_merge_tracking_and_orders(self) -> None:
         host, module, clock = _host()
@@ -482,40 +488,39 @@ class PanelDataTest(unittest.TestCase):
             clock.clock.tick()
         # Sales count once, on the first tick: 30 in a tenth of an hour.
         self.assertEqual(host.throughput, {"Green": "300", "Red": "60"})
-        self.assertEqual(
-            [(r["line"], r["tickets"]) for r in host.throughputRows],
-            [("Green", "300"), ("Red", "60")])
 
-    def test_history_buckets_sales_by_clock_hour(self) -> None:
-        host, _, clock = _host()           # the clock starts at 05:00
+    def test_signal_states_are_the_last_applied_aspects(self) -> None:
+        host, module, clock = _host()
+        self.assertEqual(host.signalStates, {})
+        _report(host, module,
+                signals=[SignalReport("Green", "12", "RED"),
+                         SignalReport("Red", "9", "SUPER_GREEN")])
+        # Staged only: the window shows what the module last applied,
+        # as for every other report while the clock is paused.
+        self.assertEqual(host.signalStates, {})
+        clock.clock.tick()
+        self.assertEqual(host.signalStates,
+                         {"Green:12": "RED", "Red:9": "SUPER_GREEN"})
+        # A light left out of the next report is no longer shown.
+        _report(host, module,
+                signals=[SignalReport("Green", "12", "YELLOW")])
+        clock.clock.tick()
+        self.assertEqual(host.signalStates, {"Green:12": "YELLOW"})
 
-        def sell(station: str, tickets: int, at_s: float) -> None:
-            clock.clock.reset(at_s)
-            host._receive_inputs(CtcInputs(track_model=TrackModelInputs(
-                {station: tickets})))
+    def test_signal_aspects_never_change_what_is_suggested(self) -> None:
+        # Display only: the same report with any aspects, or none,
+        # gives the Track Controller the same suggestions.
+        sent = []
+        for signals in ((), tuple(SignalReport("Green", s, "RED")
+                                  for s in ("12", "28", "58", "62", "76",
+                                            "85"))):
+            host, module, clock = _host()
+            host.dispatchTrain("T1", "Green", "65", "")
+            _report(host, module, at("T1", "63"), signals=signals)
             clock.clock.tick()
-
-        sell("GLENBURY", 10, 5 * 3600)
-        sell("DORMONT", 5, 5 * 3600 + 1800)
-        sell("SHADYSIDE", 4, 7 * 3600)
-        history = host.throughputHistory
-        # Twelve hours from the start hour, 05:00 to 16:00.
-        self.assertEqual(history["hours"][0], "05:00")
-        self.assertEqual(history["hours"][-1], "16:00")
-        counts = {s["line"]: s["counts"] for s in history["series"]}
-        self.assertEqual(counts["Green"][:3], [15, 0, 0])
-        self.assertEqual(counts["Red"][:3], [0, 0, 4])
-        self.assertEqual((history["peak"], history["current"]), (15, 2))
-
-        # Past 12 hours the window follows the current hour, across
-        # midnight: 05:00 drops out.
-        sell("SHADYSIDE", 1, 24 * 3600 + 900)        # 00:15 the next day
-        history = host.throughputHistory
-        self.assertEqual((history["hours"][0], history["hours"][-1]),
-                         ("13:00", "00:00"))
-        counts = {s["line"]: s["counts"] for s in history["series"]}
-        self.assertEqual(sum(counts["Green"]), 0)
-        self.assertEqual(counts["Red"][-1], 1)
+            sent.append(module.snapshot().outputs.track_controller)
+        self.assertTrue(sent[0].suggestions)
+        self.assertEqual(sent[0], sent[1])
 
     def test_test_ui_changes_reach_the_window(self) -> None:
         # The link server's changed signal makes the panels re-read.
@@ -541,6 +546,273 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(host.blockStates, {"Green:65": "closed"})
         self.assertEqual([t["train"] for t in host.mapTrains], ["T1"])
         self.assertTrue(host.maintenanceMode)
+
+
+class RedrawTest(unittest.TestCase):
+    """A redraw notifies a panel model only when its value changed, and
+    works each one out once (issue #66: QML rebuilds a list's delegates
+    on every notification)."""
+
+    _MODELS = ("trains", "blockStates", "mapTrains", "crossingStates",
+               "signalStates", "closures", "switchCommandCount",
+               "departures", "throughput", "notices", "stopQueues")
+
+    def _count(self, host: CtcHost) -> dict[str, list[int]]:
+        # Each model's notifications, and stateChanged's.
+        seen: dict[str, list[int]] = {}
+        for name in (*self._MODELS, "state", "clock"):
+            seen[name] = []
+            getattr(host, f"{name}Changed").connect(
+                lambda name=name: seen[name].append(1))
+        return seen
+
+    def test_only_what_changed_is_notified(self) -> None:
+        host, module, clock = _host()
+        _report(host, module, at("T1", "3"))
+        clock.clock.tick()
+        seen = self._count(host)
+        # T1 moves on: its row and the map change; nothing is closed,
+        # crossed or commanded, so those are not sent again.
+        _report(host, module, at("T1", "2"))
+        clock.clock.tick()
+        self.assertEqual(len(seen["state"]), 1)
+        self.assertEqual(len(seen["trains"]), 1)
+        self.assertEqual(len(seen["mapTrains"]), 1)
+        for name in ("blockStates", "crossingStates", "signalStates",
+                     "closures", "switchCommandCount", "departures",
+                     "notices", "stopQueues"):
+            self.assertEqual(seen[name], [], name)
+        self.assertEqual(
+            [t["block"] for t in host.mapTrains], ["2"])
+
+    def test_a_redraw_with_nothing_new_sends_nothing(self) -> None:
+        host, module, clock = _host()
+        _report(host, module, at("T1", "3"))
+        clock.clock.tick()
+        seen = self._count(host)
+        host.refresh()
+        host.refresh()
+        self.assertEqual(sum(map(len, seen.values())), 0)
+
+    def test_throughput_is_sent_when_it_changes(self) -> None:
+        host, _, clock = _host()
+        seen = self._count(host)
+        # Under a simulated minute it is a dash: each new second sends
+        # the clock, not the unchanged throughput.
+        for _ in range(100):                 # 10 s
+            clock.clock.tick()
+        self.assertEqual(len(seen["clock"]), 10)
+        self.assertEqual(seen["throughput"], [1])
+        host._receive_inputs(CtcInputs(track_model=_green(30)))
+        for _ in range(600):                 # past the first minute
+            clock.clock.tick()
+        self.assertEqual(host.throughput["Green"], "1543")
+        self.assertGreater(len(seen["throughput"]), 1)
+
+    def test_a_panel_reads_the_redraws_values(self) -> None:
+        # Every panel reading a model during the redraw gets the values
+        # the redraw worked out, not a fresh copy of each.
+        host, module, clock = _host()
+        _report(host, module, at("T1", "3"))
+        snapshots: list[int] = []
+        original = module.snapshot
+
+        def counted() -> CtcSnapshot:
+            snapshots.append(1)
+            return original()
+
+        module.snapshot = counted  # type: ignore[method-assign]
+        read: list[object] = []
+        host.trainsChanged.connect(
+            lambda: read.extend([host.trains, host.trains]))
+        clock.clock.tick()
+        self.assertEqual(len(read), 2)
+        self.assertEqual(read[0], read[1])
+        # The step's own and the redraw's one; none per read.
+        before = len(snapshots)
+        self.assertEqual(host.trains, read[0])
+        self.assertEqual(len(snapshots), before + 1)
+
+    def test_outside_a_redraw_the_models_are_live(self) -> None:
+        host, module, clock = _host()
+        clock.clock.tick()
+        module.set_maintenance_mode(True)
+        module.set_block_closed("Green", "5", True)
+        # No redraw yet: read straight from the module.
+        self.assertEqual(host.blockStates, {"Green:5": "closed"})
+
+    def test_a_live_read_is_not_left_stale(self) -> None:
+        # Under the harness the module steps between redraws. A panel
+        # reading a model then holds a newer value than the one last
+        # sent; if the model goes back before the next redraw, that
+        # redraw still sends it, so the panel does not keep the newer.
+        host, module, clock = _host()
+        host.setMaintenanceMode(True)
+        _report(host, module, at("T1", "3"))
+        clock.clock.tick()
+        seen = self._count(host)
+        module.set_block_closed("Green", "5", True)
+        held = host.blockStates                  # a panel re-reads
+        self.assertEqual(held, {"Green:5": "closed"})
+        module.set_block_closed("Green", "5", False)
+        _report(host, module, at("T1", "2"))
+        clock.clock.tick()
+        self.assertEqual(seen["blockStates"], [1])
+        self.assertEqual(host.blockStates, {})
+
+    def test_an_action_during_a_redraw_is_shown(self) -> None:
+        # A panel acting while a redraw notifies it starts a redraw of
+        # its own; the outer one stops there, and what the panels hold
+        # is what the module now says.
+        host, module, clock = _host()
+        host.setMaintenanceMode(True)
+        _report(host, module, at("T1", "3"))
+        acted: list[str] = []
+
+        def close_once() -> None:
+            if not acted:
+                acted.append(host.closeBlock("Green", "9"))
+
+        host.trainsChanged.connect(close_once)
+        seen = self._count(host)
+        clock.clock.tick()
+        self.assertEqual(acted, [""])
+        self.assertEqual(seen["blockStates"], [1])
+        self.assertEqual(host._shown["blockStates"], {"Green:9": "closed"})
+        self.assertEqual(host._shown["closures"], host.closures)
+        self.assertIsNone(host._serving)
+
+    def test_signal_states_are_sent_only_when_an_aspect_changes(
+            self) -> None:
+        host, module, clock = _host()
+        green = SignalReport("Green", "12", "GREEN")
+        _report(host, module, at("T1", "3"), signals=[green])
+        clock.clock.tick()
+        seen = self._count(host)
+        # T1 moves; the aspect stays: the signals are not sent again.
+        _report(host, module, at("T1", "2"), signals=[green])
+        clock.clock.tick()
+        self.assertEqual(seen["signalStates"], [])
+        _report(host, module, at("T1", "2"),
+                signals=[SignalReport("Green", "12", "RED")])
+        clock.clock.tick()
+        self.assertEqual(seen["signalStates"], [1])
+        self.assertEqual(host.signalStates, {"Green:12": "RED"})
+
+    def test_dismissing_resends_the_notices(self) -> None:
+        host, module, clock = _host()
+        clock.clock.tick()
+        seen = self._count(host)
+        host.dismissNotices()
+        self.assertEqual(seen["notices"], [1])
+        # And the next change sends them again, though unchanged since
+        # the last redraw: the dismissal may have changed what shows.
+        _report(host, module, at("T1", "3"))
+        clock.clock.tick()
+        self.assertEqual(seen["notices"], [1, 1])
+
+
+class StopsTest(unittest.TestCase):
+    """The Dispatch panel's stops: its button, its list and its
+    actions."""
+
+    def test_the_button_says_dispatch_then_queue(self) -> None:
+        host, module, clock = _host()
+        self.assertEqual(host.stopAction("T1"), "Dispatch train")
+        self.assertEqual(host.addStop("T1", "Green", "65", "05:10"), "")
+        self.assertEqual(host.stopAction("T1"), "Queue stop")
+        _report(host, module, at("T1", "64"))
+        clock.clock.tick()
+        self.assertEqual(host.returnToYard("T1"), "")
+        # The yard queued last: a stop given now goes before it.
+        self.assertEqual(host.stopAction("T1"), "Queue stop")
+        self.assertEqual(host.stopAction("T9"), "Dispatch train")
+
+    def test_the_list_shows_every_stop_in_order(self) -> None:
+        host, module, clock = _host()
+        host.addStop("T1", "Green", "65", "05:10")
+        host.addStop("T1", "Green", "73", "05:20:30")
+        host.addStop("T1", "Green", "70", "")
+        self.assertEqual(host.stopQueues["T1"], [
+            {"index": 0, "line": "Green", "block": "65",
+             "name": "Glenbury", "station": True, "arrival": "05:10",
+             "state": "yard"},
+            {"index": 1, "line": "Green", "block": "73",
+             "name": "Dormont", "station": True, "arrival": "05:20:30",
+             "state": "queued"},
+            {"index": 2, "line": "Green", "block": "70",
+             "name": "Block 70", "station": False, "arrival": "—",
+             "state": "queued"},
+        ])
+        _report(host, module, at("T1", "64"))
+        clock.clock.tick()
+        self.assertEqual(host.stopQueues["T1"][0]["state"], "heading")
+        _report(host, module, at("T1", "65"))
+        clock.clock.tick()
+        self.assertEqual(host.stopQueues["T1"][0]["state"], "at stop")
+        host.returnToYard("T1")
+        self.assertEqual(
+            [(c["name"], c["state"]) for c in host.stopQueues["T1"]],
+            [("Glenbury", "at stop"), ("Dormont", "queued"),
+             ("Block 70", "queued"), ("Yard", "queued")])
+        for _ in range(3):
+            host.removeStop("T1", 0, [c["block"]
+                                      for c in host.stopQueues["T1"]])
+        self.assertEqual(
+            [(c["name"], c["state"]) for c in host.stopQueues["T1"]],
+            [("Yard", "returning")])
+
+    def test_remove_and_move(self) -> None:
+        host, _, _ = _host()
+        for block in ("65", "73", "77"):
+            host.addStop("T1", "Green", block, "")
+        self.assertEqual(host.moveStop("T1", 2, 0), "")
+        self.assertEqual([c["block"] for c in host.stopQueues["T1"]],
+                         ["77", "65", "73"])
+        self.assertEqual(host.trainDetail("T1")["destinationBlock"], "77")
+        self.assertEqual(host.removeStop("T1", 0), "")
+        self.assertEqual([c["block"] for c in host.stopQueues["T1"]],
+                         ["65", "73"])
+        self.assertEqual(host.removeStop("T1", 1), "")
+        self.assertIn("only stop", host.removeStop("T1", 0))
+        self.assertIn("no stop", host.moveStop("T1", 0, 4))
+        self.assertEqual([c["block"] for c in host.stopQueues["T1"]],
+                         ["65"])
+
+    def test_a_stale_list_changes_nothing(self) -> None:
+        host, _, _ = _host()
+        for block in ("65", "73", "77"):
+            host.addStop("T1", "Green", block, "")
+        shown = [c["block"] for c in host.stopQueues["T1"]]
+        self.assertEqual(host.removeStop("T1", 0, shown), "")
+        # The list the dispatcher acts on next is the one before.
+        self.assertIn("changed", host.removeStop("T1", 1, shown))
+        self.assertIn("changed", host.moveStop("T1", 1, 0, shown))
+        self.assertEqual([c["block"] for c in host.stopQueues["T1"]],
+                         ["73", "77"])
+
+    def test_refusals_come_back_as_text(self) -> None:
+        host, _, _ = _host()
+        self.assertIn("08:61", host.addStop("T1", "Green", "65", "08:61"))
+        self.assertNotIn("T1", host.stopQueues)
+        host.addStop("T1", "Green", "65", "")
+        self.assertIn("Red", host.addStop("T1", "Red", "16", ""))
+        self.assertIn("last stop", host.addStop("T1", "Green", "65", ""))
+
+    def test_the_list_is_sent_only_when_it_changes(self) -> None:
+        host, module, clock = _host()
+        host.addStop("T1", "Green", "65", "")
+        host.addStop("T1", "Green", "73", "")
+        _report(host, module, at("T1", "63"))
+        clock.clock.tick()
+        seen: list[int] = []
+        host.stopQueuesChanged.connect(lambda: seen.append(1))
+        # Time passes, the train holds its block: the list is the same.
+        for _ in range(20):
+            clock.clock.tick()
+        self.assertEqual(seen, [])
+        host.moveStop("T1", 1, 0)
+        self.assertEqual(seen, [1])
 
 
 if __name__ == "__main__":
