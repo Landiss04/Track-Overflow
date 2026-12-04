@@ -412,6 +412,7 @@ def wayside_outputs(
             "sent_at_s": SIM_TIME_S,
             "ready": ready,
             "reason": "" if ready else "no PLC program",
+            "program": "0123456789ab" if ready else "",
             "blocks": [
                 {"block": _green(number), "value": {
                     "occupied": number in occupied,
@@ -913,13 +914,23 @@ class SystemEdgesTest(unittest.TestCase):
         inputs = self.inputs(TRACK_CONTROLLER_SW, {
             TRACK_MODEL: track_model_outputs(("GREEN K-64", "RED C-9")),
         })
-        self.assertEqual(inputs["track_model"]["occupied_blocks"],
-                         [_green("64")])
+        # Both lines: every Track Controller runs both.
+        self.assertEqual(
+            inputs["track_model"]["occupied_blocks"],
+            [_green("64"), {"line": "Red", "block_id": "9"}])
 
     def test_readiness_is_logged_as_it_changes(self) -> None:
         edges = SystemEdges()
 
         def complete(tick: int, fresh: dict[str, Any]) -> list[Any]:
+            for outputs in fresh.values():
+                if "ctc_reports" in outputs:
+                    # The line's two other waysides, ready throughout.
+                    outputs["ctc_reports"] += [
+                        {**wayside_outputs()["ctc_reports"][0],
+                         "wayside_id": wayside_id, "blocks": []}
+                        for wayside_id in ("GTC-01", "GTC-02")
+                    ]
             return edges.tick_completed(tick, SIM_TIME_S + tick * DT_S,
                                         fresh)
 
@@ -954,8 +965,14 @@ class SystemEdgesTest(unittest.TestCase):
             TRACK_CONTROLLER_SW: sent,
             # The HW controller has not reported yet.
         })
-        self.assertEqual(inputs["track_controller"],
-                         track_controller_to_ctc(sent))
+        expected = track_controller_to_ctc(sent)
+        # The line is not ready by its one loaded wayside alone.
+        waysides = inputs["track_controller"].pop("waysides")
+        self.assertEqual(waysides[-1:], expected.pop("waysides"))
+        self.assertEqual(
+            [(each["wayside_id"], each["ready"]) for each in waysides],
+            [("GTC-01", False), ("GTC-02", False), ("GTC-03", True)])
+        self.assertEqual(inputs["track_controller"], expected)
 
     def test_the_track_controller_takes_the_ctc_offices_suggestions(
         self,

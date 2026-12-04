@@ -5,7 +5,7 @@ import "components"
 import "../../ui" as Shared
 
 // Hold one switch by hand, or give it back to the PLC program. Opened from
-// the Switches panel, only while the CTC Office has the line in maintenance.
+// the Switches panel, only while the CTC Office is in maintenance.
 // The CTC Office's own command for a switch still wins, and a train still
 // locks it: both are the vital block's.
 ModalDialog {

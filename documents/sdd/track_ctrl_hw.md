@@ -22,8 +22,9 @@ linked by `common/hw_link/`.
 
 ## 1. Scope
 
-The hardware Track Controller runs every wayside controller of the **Red Line**; the
-software Track Controller runs the Green Line (D021). Each wayside governs a territory
+The hardware Track Controller runs every wayside controller of **both lines**, and so does
+the software one, on the same inputs. The harness passes on each wayside's output from the
+variant a configuration file assigns it to. Each wayside governs a territory
 loaded from a database file and runs its own Boolean PLC program. The module knows the
 blocks it governs, never the trains on them: everything it exchanges is keyed by block.
 A broken rail, a dead track circuit or a power failure reaches it only as an occupied
@@ -312,8 +313,8 @@ Design choices:
 
 ![Core classes: PLC engine](../uml/track_ctrl_hw/class_core_plc.png)
 
-- `HwTrackController` holds one `Wayside` per loaded database, all on one line, and scans each
-  once per `step`. While any wayside is not ready, every wayside holds fail-safe.
+- `HwTrackController` holds one `Wayside` per loaded database, of either line, and scans each
+  once per `step`. While any wayside is not ready, every wayside of its line holds fail-safe.
 - `Wayside` owns its territory, the user's `Program`, and (planned) the generated vital
   `Program`. `scan` builds the input image, runs the programs on both channels, compares
   them, drives the outputs and builds the `CtcReport`.
@@ -397,7 +398,7 @@ One sequence diagram per use case.
 
 The module is part of the system deployment diagram. Specific to it: the Track Ctrl HW
 process on the PC (`common/hw_link/host.py`) shows the window and owns the serial port, and
-one Raspberry Pi 5 in USB device mode runs the core for every Red Line wayside. Wayside
+one Raspberry Pi 5 in USB device mode runs the core for every wayside of both lines. Wayside
 databases and PLC programs are files on the PC; the window sends their contents to the Pi.
 The test UI is a debugging tool, not packaged and never started by the harness.
 

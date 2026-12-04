@@ -27,10 +27,11 @@ Everything else exists on `Track-Ctrl-SW`. One part of the design is planned:
 
 ## 1. Scope
 
-The software Track Controller runs every wayside controller of the **Green Line**. The
-hardware Track Controller runs the Red Line (D021).
+The software Track Controller runs every wayside controller of **both lines**, and so does
+the hardware one, on the same inputs. The harness passes on each wayside's output from the
+variant a configuration file assigns it to.
 
-- **Territory.** The Green Line is divided into three waysides. The track fixes that number;
+- **Territory.** Each line is divided into three waysides. The track fixes that number;
   the user does not choose it. Each wayside governs its blocks, switches, signals and
   crossings.
 - **PLC program.** Each wayside runs its own Boolean PLC program, written in the same
@@ -504,14 +505,14 @@ Startup, numbered as in the figure:
    them.
 3. The harness talks to each process in newline JSON with a request ID and a tick number.
    Each module reports when it is ready, and the harness then runs the shared clock (D017).
-4. In the Track Ctrl SW window, the programmer loads the Green Line and commits a PLC
-   program to each of its three waysides. Until then the line reports NOT READY and
+4. In the Track Ctrl SW window, both lines are loaded, and the programmer commits a PLC
+   program to each of the six waysides, as in the Track Ctrl HW window. Until then the line reports NOT READY and
    is held (UC-18).
 5. Every tick, the harness sends `step(dt, inputs)` through the «planned»
    `HarnessEndpoint` and waits for the outputs.
 
-- The Track Ctrl SW host process (`main.py`) shows the window and runs every Green Line
-  wayside in the same process. There is no separate hardware.
+- The Track Ctrl SW host process (`main.py`) shows the window and runs every wayside of
+  both lines in the same process. There is no separate hardware.
 - The track layout and the PLC programs are files on the PC, picked in the window. Layouts
   default to the `Track_layout/` folder.
 - The test UI (`test_main.py`) is a debugging tool.
@@ -525,7 +526,7 @@ Startup, numbered as in the figure:
 
 | # | Item | Owner |
 |---|---|---|
-| 1 | D021 gives the software variant the Green Line only, but the module and window still load any line, Red included (`WAYSIDE_CUTS` has Red: 3). Decide whether to refuse other lines. | Harry |
+| 1 | Closed 2026-12-04: both variants run both lines, and the harness picks each wayside's output by a configuration file. | — |
 | 2 | The harness endpoint of D005 is not built. It needs the process protocol (newline JSON with a request ID and a tick number), a single driver, and a ready message. Today `StimulusServer` accepts `step` with an ID only. | Harry |
 | 3 | Closed 2026-12-04: one input and output list for both variants, so one program file runs on either (REQ-INTF-009). | — |
 | 4 | Closed 2026-12-04: both variants let a person set a switch by hand, in maintenance only, under the CTC Office's command. | — |

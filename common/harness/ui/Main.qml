@@ -31,6 +31,14 @@ Shared.ScaledWindow {
             moduleName: window.title
             clock: backend.snapshot.time
             statusExtras: [
+                // Whether both Track Controllers send the same, and the
+                // waysides where they do not.
+                Shared.StatusBadge {
+                    objectName: "waysideSync"
+                    visible: backend.snapshot.waysides !== ""
+                    label: backend.snapshot.waysides
+                    variant: label === "SW = HW" ? "ok" : "fault"
+                },
                 Shared.StatusBadge {
                     label: backend.snapshot.state
                     variant: label === "RUNNING" ? "ok" : "warning"

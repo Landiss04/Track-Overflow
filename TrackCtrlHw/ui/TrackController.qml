@@ -188,9 +188,9 @@ Item {
                     visible: !tc.ready
                     kind: "warning"
                     heading: qsTr("NOT READY")
-                    body: tc.notReadyText + qsTr(" Until every wayside is "
-                        + "ready, every wayside holds its fail-safe outputs "
-                        + "and reports not ready to the CTC Office.")
+                    body: tc.notReadyText + qsTr(" Until every wayside of "
+                        + "a line is ready, all of them hold their "
+                        + "fail-safe outputs.")
                 }
 
                 Banner {
@@ -297,7 +297,7 @@ Item {
                             enabled: tc.inMaintenance
                             text: qsTr("Set by hand")
                             tooltip: tc.inMaintenance ? ""
-                                : qsTr("Only while the CTC Office has the line in maintenance")
+                                : qsTr("Only while the CTC Office is in maintenance")
                             onClicked: {
                                 // Once: a list that follows every refresh
                                 // would reset the choice being made.

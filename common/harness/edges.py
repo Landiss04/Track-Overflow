@@ -4,11 +4,16 @@
 gives every module still a stub its producers' outputs whole
 (``stub_edges``). Phase 1 wired in the Train Model and the Train
 Controller SW, Phase 2 the Track Model, Phase 3 the Track Controller
-SW, which runs the Green Line (R77), and Phase 4 the CTC Office:
+SW, and Phase 4 the CTC Office:
 
-- The CTC Office takes what every wired Track Controller reports of its
-  line, joined into one input (occupancy, switches, crossings and each
-  wayside's readiness; ``wayside_edges``), and the Track Model's ticket
+- Both Track Controllers run every wayside of both lines on the same
+  inputs. Each wayside is assigned to one of them for the run; its
+  commands and its report come from that one, and the other's are only
+  compared with them (``wayside_mask``). Where they differ, the harness
+  logs it and the assigned one's stand.
+- The CTC Office takes each wayside's report from the Track Controller
+  that drives it (occupancy, switches, crossings and the wayside's
+  readiness; ``wayside_edges``), and the Track Model's ticket
   sales, each sale exactly once (R52, ``track_edges.TicketSales``).
   It runs the clock: the harness reads its ``clock_paused`` and
   ``clock_speedup`` (``core``).
@@ -28,8 +33,8 @@ SW, which runs the Green Line (R77), and Phase 4 the CTC Office:
   first commands arrive, the Train Model holds the train
   (``train_edges.INERT_COMMANDS``).
 - Each Track Controller takes the CTC Office's suggestions, closures
-  and switch commands for its line, and the Track Model's occupancy
-  and device read-back; the Track Model takes the Track Controllers'
+  and switch commands for both lines, and the Track Model's occupancy
+  and device read-back; the Track Model takes the masked
   per-block commands, switches, crossings and lights, and each train's
   Train Model report (``wayside_edges``, ``track_edges``). Each train's
   Train Model takes its Track Model feed and its Train Controller's
@@ -56,9 +61,9 @@ their own (``ctc.wire``, ``track_model.wire``, ``track_ctrl.wire``).
 
 from __future__ import annotations
 
-__all__ = ["CONTROLLER_FOR_LINE", "TRACK_CONTROLLER_FOR_LINE", "SystemEdges"]
+__all__ = ["CONTROLLER_FOR_LINE", "SystemEdges"]
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from common.harness import hw_wayside_edges
@@ -92,6 +97,15 @@ from common.harness.train_edges import (
 from common.harness.wayside_edges import (
     line_ready,
     merge_ctc_inputs,
+    track_controller_to_ctc,
+    track_controller_to_track_model,
+)
+from common.harness.wayside_mask import (
+    DEFAULT_ASSIGNMENT,
+    WAYSIDES,
+    SyncCheck,
+    assignment_text,
+    combine,
 )
 
 #: The Train Controller each line's trains run on (D021).
@@ -100,11 +114,10 @@ CONTROLLER_FOR_LINE: Mapping[str, str] = {
     "Red": TRAIN_CONTROLLER_HW,
 }
 
-#: The Track Controller that runs each line (R77, D021).
-TRACK_CONTROLLER_FOR_LINE: Mapping[str, str] = {
-    "Green": TRACK_CONTROLLER_SW,
-    "Red": TRACK_CONTROLLER_HW,
-}
+#: Both Track Controllers run every line; ``wayside_mask`` picks whose
+#: output drives each wayside.
+TRACK_CONTROLLERS = (TRACK_CONTROLLER_SW, TRACK_CONTROLLER_HW)
+LINES = ("Green", "Red")
 
 HARNESS = "harness"
 
@@ -126,6 +139,7 @@ class SystemEdges:
         self,
         wired: Collection[str] = WIRED_MODULES,
         devices: TrackDevices | None = None,
+        assignment: Mapping[str, str] = DEFAULT_ASSIGNMENT,
     ) -> None:
         """Prepare the edges, with no train in service.
 
@@ -133,7 +147,15 @@ class SystemEdges:
             wired: The modules that are real, not stubs.
             devices: Where each switch and light stands; read from the
                 layout files if None.
+            assignment: The Track Controller that drives each wayside
+                (``wayside_mask.load_assignment``).
         """
+        self._assignment = dict(assignment)
+        self._sync = SyncCheck(self._assignment)
+        # What each Track Controller last sent, and the two masked into
+        # one: both the Track Model and the CTC Office take it.
+        self._sent: dict[str, Mapping[str, Any]] = {}
+        self._combined: dict[str, Any] | None = None
         self._wired = frozenset(wired)
         self._devices = TrackDevices.load() if devices is None else devices
         self._roster = Roster(CTC_OFFICE)
@@ -155,6 +177,16 @@ class SystemEdges:
     def block_names(self) -> BlockNames:
         """The Track Model's block names, as learned so far."""
         return self._names
+
+    @property
+    def assignment_text(self) -> str:
+        """Which Track Controller drives each wayside, for the log."""
+        return assignment_text(self._assignment)
+
+    @property
+    def sync(self) -> SyncCheck:
+        """Whether the two Track Controllers agree."""
+        return self._sync
 
     def tick_completed(
         self,
@@ -185,12 +217,7 @@ class SystemEdges:
                 (TRAIN_MODEL, "TICK_REJECTED", f"{train_id}: {reason}")
                 for train_id, reason in rejected.items()
             ]
-        for line, name in TRACK_CONTROLLER_FOR_LINE.items():
-            if name in fresh and name in self._wired:
-                reported = _wayside_mapping(name).track_controller_to_ctc(
-                    fresh[name]
-                )
-                events += self._readiness(line, reported["waysides"])
+        events += self._track_controllers(fresh)
         # Sales the CTC Office stepped on are done with; this tick's
         # go to it on the next.
         self._sales.delivered(CTC_OFFICE in fresh)
@@ -224,7 +251,7 @@ class SystemEdges:
             return self._ctc_inputs(outputs)
         if consumer == TRACK_MODEL:
             return self._track_model_inputs(outputs)
-        if consumer in TRACK_CONTROLLER_FOR_LINE.values():
+        if consumer in TRACK_CONTROLLERS:
             result = self._track_controller_inputs(consumer, outputs)
             if consumer == TRACK_CONTROLLER_HW:
                 result["time_s"] = sim_time_s
@@ -238,17 +265,60 @@ class SystemEdges:
     def _ctc_inputs(
         self, outputs: Mapping[str, Mapping[str, Any]]
     ) -> dict[str, Any]:
-        # What every wired Track Controller reported, joined, and the
-        # ticket sales the CTC Office has not stepped on.
-        reports = [
-            _wayside_mapping(name).track_controller_to_ctc(outputs[name])
-            for name in TRACK_CONTROLLER_FOR_LINE.values()
-            if name in self._wired and outputs.get(name)
-        ]
+        # What each wayside's Track Controller reported, and the ticket
+        # sales the CTC Office has not stepped on.
+        combined = self._masked(outputs)
         return {
-            "track_controller": merge_ctc_inputs(reports),
+            "track_controller": (
+                merge_ctc_inputs([]) if combined is None
+                else track_controller_to_ctc(combined)
+            ),
             "track_model": {"ticket_sales": self._sales.send()},
         }
+
+    def _masked(
+        self, outputs: Mapping[str, Mapping[str, Any]]
+    ) -> dict[str, Any] | None:
+        # The Track Controllers' last outputs as one, or None before
+        # either has replied. Kept until one of them sends new outputs.
+        sent = {
+            name: outputs[name] for name in TRACK_CONTROLLERS
+            if name in self._wired and outputs.get(name)
+        }
+        if not sent:
+            return None
+        if self._combined is None or len(sent) != len(self._sent) or any(
+            self._sent.get(name) is not each for name, each in sent.items()
+        ):
+            self._combined = combine(
+                {name: _sw_form(name, each) for name, each in sent.items()},
+                self._assignment,
+            )
+            self._sent = sent
+        return self._combined
+
+    def _track_controllers(
+        self, fresh: Mapping[str, Mapping[str, Any]]
+    ) -> list[Event]:
+        # Whether the two agree on this tick, and each line's readiness.
+        new = {
+            name: fresh[name] for name in TRACK_CONTROLLERS
+            if name in fresh and name in self._wired
+        }
+        if not new:
+            return []
+        events: list[Event] = []
+        if len(new) == len(TRACK_CONTROLLERS):
+            # Only outputs of one tick compare. One that rejected its tick
+            # is in the log already, and shows here if it has drifted.
+            events += self._sync.compare(*(
+                _sw_form(name, new[name]) for name in TRACK_CONTROLLERS
+            ))
+        combined = self._masked({**self._sent, **new})
+        if combined is not None:
+            for line in LINES:
+                events += self._readiness(line, combined["ctc_reports"])
+        return events
 
     def _readiness(
         self, line: str, waysides: list[Mapping[str, Any]]
@@ -261,7 +331,11 @@ class SystemEdges:
         if self._ready.get(line) == ready:
             return []
         self._ready[line] = ready
-        source = TRACK_CONTROLLER_FOR_LINE[line]
+        drivers = {
+            self._assignment[name]
+            for name, (each, _) in WAYSIDES.items() if each == line
+        }
+        source = drivers.pop() if len(drivers) == 1 else HARNESS
         if ready:
             return [(source, "WAYSIDES_READY", line)]
         reasons: dict[str, list[str]] = {}
@@ -293,45 +367,37 @@ class SystemEdges:
     def _track_controller_inputs(
         self, consumer: str, outputs: Mapping[str, Mapping[str, Any]]
     ) -> dict[str, Any]:
-        # The CTC Office's suggestions for this Track Controller's
-        # line, and what the Track Model reported of it.
-        line = next(
-            line for line, name in TRACK_CONTROLLER_FOR_LINE.items()
-            if name == consumer
-        )
+        # What the CTC Office sends for both lines, and what the Track
+        # Model reported of them: the same for both Track Controllers.
+        edge = _wayside_mapping(consumer)
         ctc = outputs.get(CTC_OFFICE)
         track_model = outputs.get(TRACK_MODEL)
         return {
-            "ctc": (
-                _wayside_mapping(consumer).ctc_to_track_controller(ctc, line)
-                if ctc and CTC_OFFICE in self._wired else dict(_NO_CTC)
-            ),
-            "track_model": (
-                _wayside_mapping(consumer).track_model_to_track_controller(
+            "ctc": _joined(
+                edge.ctc_to_track_controller(ctc, line) for line in LINES
+            ) if ctc and CTC_OFFICE in self._wired else dict(_NO_CTC),
+            "track_model": _joined(
+                edge.track_model_to_track_controller(
                     track_model, line, self._names, self._devices
                 )
-                if track_model and TRACK_MODEL in self._wired
-                else dict(_NO_TRACK_MODEL)
-            ),
+                for line in LINES
+            ) if track_model and TRACK_MODEL in self._wired
+            else dict(_NO_TRACK_MODEL),
         }
 
     def _track_model_inputs(
         self, outputs: Mapping[str, Mapping[str, Any]]
     ) -> dict[str, Any]:
-        # Every wired Track Controller's commands, and every train on
-        # the track: its Train Model's report, or, until the Train
-        # Model reports a block for it, the stand-in that places it at
-        # the yard exit.
-        controller: dict[str, dict[str, Any]] = {}
-        for name in TRACK_CONTROLLER_FOR_LINE.values():
-            commands = outputs.get(name)
-            if name not in self._wired or not commands or not self._names:
-                continue
-            mapped = _wayside_mapping(name).track_controller_to_track_model(
-                commands, self._names, self._devices
+        # Each wayside's commands from its Track Controller, and every
+        # train on the track: its Train Model's report, or, until the
+        # Train Model reports a block for it, the stand-in that places
+        # it at the yard exit.
+        combined = self._masked(outputs) if self._names else None
+        controller = {} if combined is None else (
+            track_controller_to_track_model(
+                combined, self._names, self._devices
             )
-            for field, values in mapped.items():
-                controller.setdefault(field, {}).update(values)
+        )
         reports = _trains(outputs.get(TRAIN_MODEL))
         trains = {}
         for entry in self._roster:
@@ -408,6 +474,22 @@ class SystemEdges:
 
 def _wayside_mapping(module: str) -> Any:
     return hw_wayside_edges if module == TRACK_CONTROLLER_HW else wayside_edges
+
+
+def _sw_form(module: str, outputs: Mapping[str, Any]) -> Mapping[str, Any]:
+    # A Track Controller's outputs in the SW variant's JSON form.
+    if module == TRACK_CONTROLLER_HW:
+        return hw_wayside_edges.sw_outputs(outputs)
+    return outputs
+
+
+def _joined(parts: Iterable[Mapping[str, list[Any]]]) -> dict[str, list[Any]]:
+    # Each line's lists as one.
+    joined: dict[str, list[Any]] = {}
+    for part in parts:
+        for field, values in part.items():
+            joined.setdefault(field, []).extend(values)
+    return joined
 
 
 def _trains(outputs: Mapping[str, Any] | None) -> Mapping[str, Any]:

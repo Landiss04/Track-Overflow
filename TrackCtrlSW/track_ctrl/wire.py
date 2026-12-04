@@ -279,6 +279,7 @@ def _report_to_wire(report: CtcReport) -> dict[str, Any]:
         "sent_at_s": report.sent_at_s,
         "ready": report.ready,
         "reason": report.reason,
+        "program": report.program,
         "blocks": _map_to_wire(
             report.blocks,
             lambda each: {
@@ -314,7 +315,8 @@ def _block_report_from_wire(value: Any, where: str) -> BlockReport:
 def _report_from_wire(value: Any, where: str) -> CtcReport:
     entry = _object(
         value, where,
-        {"wayside_id", "line", "sent_at_s", "ready", "reason", "blocks"},
+        {"wayside_id", "line", "sent_at_s", "ready", "reason", "program",
+         "blocks"},
     )
     return CtcReport(
         wayside_id=_text(entry["wayside_id"], f"{where}.wayside_id"),
@@ -322,6 +324,7 @@ def _report_from_wire(value: Any, where: str) -> CtcReport:
         sent_at_s=_seconds(entry["sent_at_s"], f"{where}.sent_at_s"),
         ready=_flag(entry["ready"], f"{where}.ready"),
         reason=_text(entry["reason"], f"{where}.reason"),
+        program=_text(entry["program"], f"{where}.program"),
         blocks=_map_from_wire(
             entry["blocks"], f"{where}.blocks", _block_report_from_wire
         ),

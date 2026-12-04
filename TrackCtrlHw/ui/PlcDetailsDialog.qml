@@ -51,7 +51,7 @@ ModalDialog {
             model: [
                 [qsTr("File"), root.program.file],
                 [qsTr("Loaded"), root.program.loadedAt],
-                [qsTr("Checksum (CRC-32)"), root.program.checksum],
+                [qsTr("Checksum (SHA-256)"), root.program.checksum],
                 [qsTr("Boolean variables"), root.program.booleans],
                 [qsTr("Statements"), root.program.statements],
                 [qsTr("Scan interval"), root.program.scanInterval],
@@ -106,7 +106,7 @@ ModalDialog {
 
         Shared.KeyValueRow {
             Layout.fillWidth: true
-            label: qsTr("Vital block checksum (CRC-32)")
+            label: qsTr("Vital block checksum (SHA-256)")
             value: root.program.vitalChecksum !== undefined ? root.program.vitalChecksum : "\u2014"
         }
 

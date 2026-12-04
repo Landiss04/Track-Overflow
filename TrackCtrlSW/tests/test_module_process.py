@@ -13,6 +13,7 @@ Run from ``TrackCtrlSW``::
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -34,10 +35,13 @@ from track_ctrl.module_process import (  # noqa: E402
     CLOCK_IDLE_MS,
     TrackControllerProcess,
     green_line,
+    load_starters,
+    red_line,
 )
 from track_ctrl.state import TrackControllerState  # noqa: E402
 from track_ctrl.wire import outputs_from_wire  # noqa: E402
 from utils.module_link import TickRejectedError  # noqa: E402
+from utils.starter_programs import starter_program  # noqa: E402
 
 _APP = QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
 
@@ -112,13 +116,30 @@ class ProcessTest(unittest.TestCase):
                 outputs).track_model.track_circuits.items()
         }
 
-    def test_it_runs_the_green_line_alone(self) -> None:
-        system = self.state.system
-        self.assertEqual([line.key for line in system.lines], ["Green"])
+    def test_it_runs_both_lines_on_the_programs_both_variants_share(
+        self,
+    ) -> None:
+        state = TrackControllerState(lines=(green_line(), red_line()))
+        self.addCleanup(state.deleteLater)
+        system = state.system
         self.assertEqual(
             system.wayside_ids,
-            ("GTC-01", "GTC-02", "GTC-03"),
+            ("GTC-01", "GTC-02", "GTC-03", "RTC-01", "RTC-02", "RTC-03"),
         )
+        self.assertFalse(system.ready)
+        load_starters(state)
+        self.assertTrue(system.ready)
+        for wayside_id, (line, number) in {
+            "GTC-02": ("Green", 2), "RTC-01": ("Red", 1),
+        }.items():
+            controller = system.controller(wayside_id)
+            source, file_name = starter_program(line, number)
+            assert controller.program is not None
+            self.assertEqual(controller.program.source, source)
+            self.assertEqual(controller.file_name, file_name)
+            self.assertEqual(
+                controller.checksum,
+                hashlib.sha256(source.encode("utf-8")).hexdigest()[:12])
 
     def test_not_ready_until_a_person_loads_the_programs(self) -> None:
         outputs = self.step()

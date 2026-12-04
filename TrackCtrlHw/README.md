@@ -1,7 +1,9 @@
 # Track Controller (hardware)
 
-The hardware Track Controller runs **every wayside of one line**; the software
-Track Controller runs the other line. Each wayside governs a territory loaded
+The hardware Track Controller runs **every wayside of both lines**, and so does
+the software one, on the same inputs. For each wayside the harness passes on the
+output of the variant it is assigned to (`common/harness/README.md`). Neither
+knows which that is. Each wayside governs a territory loaded
 from a database file and runs its own Boolean PLC program. The module knows the
 blocks it governs, never the trains on them: everything it exchanges is keyed
 by block. Nor does it know failures: a broken rail, a dead track circuit or a
@@ -45,7 +47,7 @@ python -m unittest discover -s tests -t .
 
 ```
 track_ctrl_hw/interface.py   boundary types and the TrackController Protocol
-track_ctrl_hw/controller.py  HwTrackController: the module (one line)
+track_ctrl_hw/controller.py  HwTrackController: the module (both lines)
 track_ctrl_hw/wayside.py     one wayside: I/O image, scan, outputs, report
 track_ctrl_hw/plc.py         the PLC language: compile, scan on two channels
 track_ctrl_hw/territory.py   wayside database parsing

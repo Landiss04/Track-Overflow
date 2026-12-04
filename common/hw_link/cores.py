@@ -59,8 +59,11 @@ class TrackCore:
 
         for wayside_id, wayside in self.controller._waysides.items():
             wayside._vital = compile_program(vital_source(wayside._territory))
+            wayside._vital.prepare()
             source = sources[wayside_id]
             wayside._program = None if source is None else compile_program(source)
+            if wayside._program is not None:
+                wayside._program.prepare()
 
     def step(self, request: dict[str, Any]) -> dict[str, Any]:
         from track_ctrl_hw.wire import inputs_from_wire, outputs_to_wire

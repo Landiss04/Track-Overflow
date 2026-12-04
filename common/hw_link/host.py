@@ -17,6 +17,7 @@ from PySide6.QtCore import QTimer, QStandardPaths
 from PySide6.QtGui import QGuiApplication
 from utils.module_link import ModuleLink
 from utils.module_window import keep_windows_open
+from utils.starter_programs import starter_program
 from . import protocol as p
 from .cores import ROOT
 from .relay import HardwareRelay
@@ -184,17 +185,17 @@ def main(argv: list[str] | None = None) -> int:
         if options.module == "track-controller-hw" and options.load_starters:
             from track_ctrl_hw.territory import load_territory_file
 
-            for file in sorted(
-                (ROOT / "TrackCtrlHw/data/waysides").glob(
-                    "red_*_integration_test.json"
-                )
-            ):
-                territory = load_territory_file(file)
-                remote.load_territory(territory)
-                program = ROOT / "TrackCtrlHw/data/plc" / (file.stem + ".plc")
-                remote.load_program(
-                    territory.wayside_id, program.read_text(), program.name
-                )
+            for line in ("Green", "Red"):
+                for number in (1, 2, 3):
+                    territory = load_territory_file(
+                        ROOT / "TrackCtrlHw/data/waysides"
+                        / f"{line.lower()}_wayside_{number}"
+                        "_integration_test.json"
+                    )
+                    remote.load_territory(territory)
+                    remote.load_program(
+                        territory.wayside_id, *starter_program(line, number)
+                    )
         if options.module == "train-controller-hw" and options.engineer_gains:
             relay.call_action(
                 "test_engineer_gains",

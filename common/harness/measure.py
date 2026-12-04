@@ -59,6 +59,7 @@ from common.harness.modules import (
     system_specs,
 )
 from common.harness.pi_config import PI_MODES, resolve_pi_modes
+from common.harness.wayside_mask import DEFAULT_ASSIGNMENT, load_assignment
 from utils.event_log import EventLog
 from utils.process_speed import keep_full_speed
 from utils.system_clock import ALLOWED_SPEEDS, DEFAULT_TICK_S
@@ -221,7 +222,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "--engineer-gains", *ENGINEER_GAINS
         ]
         specs = system_specs(module_options)
-        edges = SystemEdges()
+        edges = SystemEdges(assignment=options.assignment)
     else:
         specs = stub_specs(stub_options)
         edges = None
@@ -400,6 +401,13 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--system, in place of the single default train (see "
         "utils/schedule_v4.json)",
     )
+    parser.add_argument(
+        "--wayside-config",
+        type=Path,
+        metavar="PATH",
+        help="the Track Controller that drives each wayside for --system, "
+        "as the launcher's --wayside-config",
+    )
     options = parser.parse_args(argv)
     if not options.system and (
         options.test_pi
@@ -407,13 +415,21 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         or options.train_controller_pi
         or options.dispatch
         or options.schedule
+        or options.wayside_config
     ):
         parser.error(
             "--test-pi, --track-controller-pi, --train-controller-pi, "
-            "--dispatch and --schedule require --system"
+            "--dispatch, --schedule and --wayside-config require --system"
         )
     if options.schedule is not None and not options.schedule.is_file():
         parser.error(f"--schedule: no such file: {options.schedule}")
+    try:
+        options.assignment = (
+            DEFAULT_ASSIGNMENT if options.wayside_config is None
+            else load_assignment(options.wayside_config)
+        )
+    except ValueError as error:
+        parser.error(str(error))
     options.pi_modes = resolve_pi_modes(
         {},
         options.test_pi,

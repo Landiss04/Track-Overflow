@@ -193,7 +193,7 @@ class TrackControllerState(QObject):
         wayside = views.wayside(snapshot, self._selected)
         report = None if wayside is None else wayside.report
         self._scalars = {
-            "line": snapshot.line or "",
+            "line": "" if wayside is None else wayside.territory.line,
             "waysides": ids,
             "selected": self._selected,
             "clock": display.clock(snapshot.time_s),
@@ -267,7 +267,7 @@ class TrackControllerState(QObject):
 
     @Property(str, notify=changed)
     def line(self) -> str:
-        """The line this controller runs, or "" before a database."""
+        """The line of the wayside on screen, or "" before a database."""
         return self._scalar("line")
 
     @Property("QVariantList", notify=changed)
@@ -308,7 +308,7 @@ class TrackControllerState(QObject):
 
     @Property(bool, notify=changed)
     def inMaintenance(self) -> bool:  # noqa: N802
-        """Whether the CTC Office commands a switch of the line, so that
+        """Whether the CTC Office commands any switch, so that
         switches may be set by hand."""
         return self._scalar("inMaintenance")
 

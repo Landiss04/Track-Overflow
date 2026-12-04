@@ -36,8 +36,8 @@ loaded.
 
 from __future__ import annotations
 
+import hashlib
 import re
-import zlib
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Callable, Mapping, Union
@@ -241,19 +241,25 @@ def _walker(node: Node) -> Walker:
     return lambda values: left(values) != right(values)
 
 
-def _expression(node: Node) -> str:
-    # EXPERIMENT (10x-pi-speed, revert with its commit): the same logic as
-    # _walker, written out as the text of one Python expression over the
-    # scan's values `v`: AND and OR still stop early, XOR is still `!=`,
-    # an undefined read is still 0.
+def _scan_value(name: str) -> str:
+    return f"v.get({name!r}, False)"
+
+
+def _expression(
+    node: Node, read: Callable[[str], str] = _scan_value
+) -> str:
+    # The same logic as _walker, written out as the text of one Python
+    # expression: AND and OR still stop early, XOR is still `!=`. `read`
+    # writes the read of a name; by default from the scan's values `v`,
+    # where an undefined one is still 0.
     if isinstance(node, Constant):
         return repr(node.value)
     if isinstance(node, Read):
-        return f"v.get({node.name!r}, False)"
+        return read(node.name)
     if isinstance(node, Negate):
-        return f"(not {_expression(node.operand)})"
-    left = _expression(node.left)
-    right = _expression(node.right)
+        return f"(not {_expression(node.operand, read)})"
+    left = _expression(node.left, read)
+    right = _expression(node.right, read)
     if node.operator == "AND":
         return f"({left} and {right})"
     if node.operator == "OR":
@@ -343,31 +349,34 @@ def _check_stack(code: list[Instruction], line: int) -> None:
         raise _SyntaxProblem(line, "operands are missing an operator")
 
 
-def _run_postfix(
-    code: tuple[Instruction, ...], values: Mapping[str, bool]
-) -> bool:
-    # A unary or binary operator replaces the stack top in place.
-    stack: list[bool] = []
-    push = stack.append
-    pop = stack.pop
-    read = values.get
+def _stack_code(
+    target: str, code: tuple[Instruction, ...], defined: set[str]
+) -> list[str]:
+    # One statement's postfix code as Python lines, one an instruction:
+    # several times faster than looking each instruction up on every scan.
+    # _check_stack proved the stack's depth before each, so every place on
+    # it is a local, s0 the bottom. A read of a name that has no value yet
+    # is 0; the compiler has warned about it.
+    lines = []
+    depth = 0
     for kind, value in code:
         if kind == "load":
-            # An undefined read is 0; the compiler has warned about it.
-            push(read(value, False))
+            source = f"values[{value!r}]" if value in defined else "False"
+            lines.append(f"    s{depth} = {source}")
+            depth += 1
         elif kind == "push":
-            push(value == "1")
+            lines.append(f"    s{depth} = {value == '1'}")
+            depth += 1
         elif value == "NOT":
-            stack[-1] = not stack[-1]
+            lines.append(f"    s{depth - 1} = not s{depth - 1}")
         else:
-            right = pop()
-            if value == "AND":
-                stack[-1] = stack[-1] and right
-            elif value == "OR":
-                stack[-1] = stack[-1] or right
-            else:
-                stack[-1] = stack[-1] != right
-    return pop()
+            depth -= 1
+            operator = {"AND": "and", "OR": "or", "XOR": "!="}[value]
+            lines.append(
+                f"    s{depth - 1} = s{depth - 1} {operator} s{depth}"
+            )
+    lines.append(f"    values[{target!r}] = s0")
+    return lines
 
 
 # ------------------------------------------------------------------ #
@@ -419,12 +428,12 @@ class Program:
             names.update(_tree_reads(statement.tree))
         return len(names)
 
-    @property
+    @cached_property
     def checksum(self) -> str:
-        """CRC-32 of the source text, as ``XXXX-XXXX``."""
-        value = zlib.crc32(self.source.encode("utf-8")) & 0xFFFFFFFF
-        text = f"{value:08X}"
-        return f"{text[:4]}-{text[4:]}"
+        """The first 12 hex digits of the source text's SHA-256, as the
+        software Track Controller shows it: the same program has the same
+        checksum on both."""
+        return hashlib.sha256(self.source.encode("utf-8")).hexdigest()[:12]
 
     @cached_property
     def _walkers(self) -> tuple[tuple[str, Walker], ...]:
@@ -434,15 +443,67 @@ class Program:
             for statement in self.statements
         )
 
+    @cached_property
+    def _stack_run(self) -> Callable[[dict[str, bool]], None]:
+        # Channel B's stack code as one function, made on the first scan.
+        lines = ["def run(values):", "    pass"]
+        defined = set(self.inputs)
+        for statement in self.statements:
+            lines += _stack_code(statement.target, statement.code, defined)
+            defined.add(statement.target)
+        scope: dict[str, Callable[[dict[str, bool]], None]] = {}
+        exec("\n".join(lines), {}, scope)
+        return scope["run"]
+
+    def prepare(self) -> None:
+        """Make both channels' functions now, not on the first scan: that
+        takes far longer than a tick, above all on a Raspberry Pi."""
+        if self._tree_run is None:
+            self._walkers
+        self._stack_run
+
+    @cached_property
+    def _tree_run(
+        self,
+    ) -> Callable[[Mapping[str, bool]], dict[str, bool]] | None:
+        # Channel A's trees as one function, its values local variables.
+        # None if a tree is too deep to compile: the walkers run it.
+        defined = set(self.inputs)
+
+        def read(name: str) -> str:
+            # An undefined read is 0; the compiler has warned about it.
+            return f"_{name}" if name in defined else "False"
+
+        lines = ["def run(v):"]
+        lines += [f"    _{name} = v[{name!r}]" for name in self.inputs]
+        scope: dict[
+            str, Callable[[Mapping[str, bool]], dict[str, bool]]
+        ] = {}
+        try:
+            for statement in self.statements:
+                lines.append(f"    _{statement.target} = "
+                             + _expression(statement.tree, read))
+                defined.add(statement.target)
+            lines.append("    return {" + ", ".join(
+                f"{name!r}: {read(name)}" for name in self.outputs) + "}")
+            exec("\n".join(lines), {}, scope)
+        except (SyntaxError, RecursionError, MemoryError):
+            return None
+        return scope["run"]
+
     def __getstate__(self) -> dict[str, object]:
         # Functions do not pickle: a copy, or a Pi's checkpoint, makes
-        # its own walkers again on its first scan.
+        # its own again on its first scan.
         state = dict(self.__dict__)
-        state.pop("_walkers", None)
+        for name in ("_walkers", "_tree_run", "_stack_run"):
+            state.pop(name, None)
         return state
 
     def scan_a(self, inputs: Mapping[str, bool]) -> dict[str, bool]:
-        """Channel A: run every statement by walking its tree."""
+        """Channel A: run every statement's expression tree."""
+        flat = self._tree_run
+        if flat is not None:
+            return flat(inputs)
         values = {name: inputs[name] for name in self.inputs}
         for target, walk in self._walkers:
             values[target] = walk(values)
@@ -452,8 +513,7 @@ class Program:
     def scan_b(self, inputs: Mapping[str, bool]) -> dict[str, bool]:
         """Channel B: run every statement's postfix code on a stack."""
         values = {name: inputs[name] for name in self.inputs}
-        for statement in self.statements:
-            values[statement.target] = _run_postfix(statement.code, values)
+        self._stack_run(values)
         return {name: values.get(name, False) for name in self.outputs}
 
 

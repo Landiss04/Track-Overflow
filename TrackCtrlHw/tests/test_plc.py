@@ -6,9 +6,10 @@ import random
 import unittest
 import unittest.mock
 from typing import Any
+from unittest import mock
 
 from track_ctrl_hw import plc
-from track_ctrl_hw.plc import ERROR, WARNING, compile_program
+from track_ctrl_hw.plc import ERROR, WARNING, Program, compile_program
 
 NAMES = ("A", "B", "C", "D")
 # Binding strength: higher binds tighter.
@@ -72,7 +73,7 @@ class Grammar(unittest.TestCase):
 
     def test_checksum_and_counts(self) -> None:
         program = compile_program("VAR_IN A B\nVAR_OUT X\nX := A AND B\n")
-        self.assertRegex(program.checksum, r"^[0-9A-F]{4}-[0-9A-F]{4}$")
+        self.assertRegex(program.checksum, r"^[0-9a-f]{12}$")
         self.assertEqual(program.boolean_count, 3)
         self.assertEqual(len(program.statements), 1)
 
@@ -189,10 +190,17 @@ class Channels(unittest.TestCase):
                 with self.subTest(case=case, text=text, values=values):
                     self.assertEqual(program.scan_a(values)["X"], expected)
                     self.assertEqual(program.scan_b(values)["X"], expected)
+            # The walkers, which run a tree too deep for one function.
+            with mock.patch.object(Program, "_tree_run", None):
+                for bits in range(16):
+                    values = {
+                        n: bool(bits >> i & 1) for i, n in enumerate(NAMES)}
+                    self.assertEqual(
+                        program.scan_a(values), program.scan_b(values), text)
 
 
 class FlatWalker(unittest.TestCase):
-    """EXPERIMENT (10x-pi-speed): the one-expression form of channel A."""
+    """The one-expression form of channel A."""
 
     NAMES = ("A", "B", "C", "D")
 

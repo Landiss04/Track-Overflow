@@ -6,10 +6,11 @@ and translates other modules' types into these and back. No other
 module's struct layout appears here, and ``common/interfaces.py`` is
 not imported (decision D008).
 
-The module is one line's set of wayside controllers: the hardware
-Track Controller runs every wayside of its line, the software one the
-other line. Each wayside governs a territory loaded from a database
-file. Everything the module exchanges is keyed by block, because a
+The module is the wayside controllers of the Green and Red Lines. The
+software Track Controller runs the same ones on the same inputs, and the
+harness takes each wayside's output from the variant it is assigned to;
+neither knows which, and they never talk to each other. Each wayside
+governs a territory loaded from a database file. Everything the module exchanges is keyed by block, because a
 wayside knows the blocks it governs, never the trains on them. Nor does
 it know failures: a broken rail, a dead track circuit or a power
 failure reaches it only as an occupied block, and it reports that block
@@ -257,6 +258,9 @@ class CtcReport:
     blocks: Mapping[BlockKey, BlockReport] = field(default_factory=dict)
     # Why it is not ready, or "" when it is.
     reason: str = ""
+    # The loaded PLC program's checksum, or "" without one. The harness
+    # compares it with the SW variant's; the CTC Office never sees it.
+    program: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,6 +380,7 @@ class WaysideSnapshot:
 class TrackControllerSnapshot:
     """Full observable state of the module, for the UI."""
 
+    # The lines of the loaded waysides, ``Green and Red``; None before any.
     line: str | None
     waysides: tuple[WaysideSnapshot, ...]
     # Simulation time of the last tick; None before the first.
@@ -394,12 +399,13 @@ class TrackControllerSnapshot:
 # ------------------------------------------------------------------ #
 
 class TrackController(Protocol):
-    """One line's wayside controllers, stepped by the harness.
+    """Every line's wayside controllers, stepped by the harness.
 
     Constructed with no arguments, and not ready; waysides are added by
     loading their databases from the Track Controller UI. A wayside is
     ready once a PLC program is loaded on it and running. While any
-    wayside is not ready, every wayside holds its fail-safe outputs.
+    wayside is not ready, every wayside of its line holds its fail-safe
+    outputs.
     """
 
     def step(
