@@ -12,11 +12,41 @@ the application dependencies.
 4. Connect both prepared Raspberry Pis to the PC using their USB data cables.
    If either board still needs setup, see [Prepare the Raspberry Pis](#prepare-the-raspberry-pis)
    below, then return to this step.
-5. Double-click `track-overflow.exe`. The main Track Overflow window opens and
-   launches the modules automatically.
-6. Wait until the **Modules** panel shows **7 / 7 READY**. The system is now
-   ready to use. The simulation starts paused. Click **Run** in the CTC Office
-   window when you’re ready to start the simulation clock.
+5. Choose a launch configuration below. Both use the same `track-overflow.exe`
+   and the two connected Pis.
+
+## Run 1 — Manual Setup
+
+1. Double-click `track-overflow.exe`. Wait for **7 / 7 READY** in the main
+   Track Overflow window. The simulation starts paused.
+2. In Track Model, select **Load track…** and open the layout JSON you want to
+   demonstrate. Do this before dispatching a train. In the Track Controller
+   windows, load and commit the PLC programs for the line you’ll use.
+3. In CTC Office, click **Run** and dispatch a train in Manual mode. Once the
+   train appears in Train Controller, open the engineer controls and apply
+   **Kp** and **Ki**. Show the train moving once it has permission to proceed.
+4. In CTC Office, switch to **Automatic** and use **Load schedule** to show
+   how the dispatcher loads a schedule file.
+5. Close the main Track Overflow window and confirm shutdown. Wait for the
+   run to exit before launching Demo Mode.
+
+## Run 2 — Demo Mode
+
+1. Copy [station-review.json](../common/harness/scenarios/station-review.json)
+   into the extracted folder beside `track-overflow.exe`. You can use another
+   schedule JSON by changing the filename in the command below.
+2. Open PowerShell in that folder and run:
+
+   ```powershell
+   .\track-overflow.exe --load-starters --engineer-gains 400000 8000 --schedule ".\station-review.json"
+   ```
+
+   Track Model loads the bundled Green and Red layouts at startup. The startup
+   options load the starter PLC programs, put CTC Office in Automatic with the
+   selected schedule, and apply the preset Kp and Ki to each newly released train.
+3. Wait for **7 / 7 READY** and verify that the schedule is visible in CTC Office.
+   Click **Run** when you’re ready to start the simulation clock and show
+   automatic dispatch.
 
 ## Prepare the Raspberry Pis
 
