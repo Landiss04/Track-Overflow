@@ -7,8 +7,9 @@ the application dependencies.
 1. Copy the release ZIP to the Windows PC.
 2. In File Explorer, right-click the ZIP, select **Extract All**, and choose a
    location such as **Documents**.
-3. Open the extracted `track-overflow` folder. Keep `track-overflow.exe` and
-   the `_internal` folder together.
+3. Open the extracted `track-overflow` folder. Keep `track-overflow.exe`,
+   `_internal`, and `data` together. The `data` folder contains the Green and
+   Red layout JSONs, the PLC files, and the presentation schedule.
 4. Connect both prepared Raspberry Pis to the PC using their USB data cables.
    If either board still needs setup, see [Prepare the Raspberry Pis](#prepare-the-raspberry-pis)
    below, then return to this step.
@@ -19,32 +20,31 @@ the application dependencies.
 
 1. Double-click `track-overflow.exe`. Wait for **7 / 7 READY** in the main
    Track Overflow window. The simulation starts paused.
-2. In Track Model, select **Load track…** and open the layout JSON you want to
-   demonstrate. Do this before dispatching a train. In the Track Controller
-   windows, load and commit the PLC programs for the line you’ll use.
+2. In Track Model, select **Load track…** and open the layout JSONs from
+   the release's `data` folder before dispatching a train. In the Track
+   Controller windows, load the matching PLC files from `data` and commit
+   them where required.
 3. In CTC Office, click **Run** and dispatch a train in Manual mode. Once the
    train appears in Train Controller, open the engineer controls and apply
    **Kp** and **Ki**. Show the train moving once it has permission to proceed.
-4. In CTC Office, switch to **Automatic** and use **Load schedule** to show
-   how the dispatcher loads a schedule file.
+4. In CTC Office, switch to **Automatic** and use **Load schedule** to
+   open `presentation-demo.json` from the release's `data` folder.
 5. Close the main Track Overflow window and confirm shutdown. Wait for the
    run to exit before launching Demo Mode.
 
 ## Run 2 — Demo Mode
 
-1. Copy [station-review.json](../common/harness/scenarios/station-review.json)
-   into the extracted folder beside `track-overflow.exe`. You can use another
-   schedule JSON by changing the filename in the command below.
-2. Open PowerShell in that folder and run:
+1. Open PowerShell in the extracted release folder beside `track-overflow.exe`
+   and run the following command.
 
    ```powershell
-   .\track-overflow.exe --load-starters --engineer-gains 400000 8000 --schedule ".\station-review.json"
+   .\track-overflow.exe --load-starters --engineer-gains 400000 8000 --schedule ".\data\presentation-demo.json"
    ```
 
    Track Model loads the bundled Green and Red layouts at startup. The startup
    options load the starter PLC programs, put CTC Office in Automatic with the
    selected schedule, and apply the preset Kp and Ki to each newly released train.
-3. Wait for **7 / 7 READY** and verify that the schedule is visible in CTC Office.
+2. Wait for **7 / 7 READY** and verify that the schedule is visible in CTC Office.
    Click **Run** when you’re ready to start the simulation clock and show
    automatic dispatch.
 
