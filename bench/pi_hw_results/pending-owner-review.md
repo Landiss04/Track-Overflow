@@ -5,7 +5,7 @@
 | # | Module and files | Commit | Owner (truth index) | Wanted? |
 | --- | --- | --- | --- | --- |
 | 1 | Track Controller window: `TrackCtrlHw/ui/TrackController.qml` | `1c66aea` | Harry Tye | Yes. Draft is Issue 5 in `owner-issues.md`. The redraw fell from 7.5 ms to 1.3 ms; the speed gain alone is not resolved by one run |
-| 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | Kept for now (decided 2 Dec): no measured gain, no harm seen. It needs an issue for the Track Controller owner if the branch is merged: draft is Issue 6 in `owner-issues.md`; see section 2 |
+| 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | Ignored (decided 7 Dec): left in, no revert, no further issue. Posted as #68 and closed with the owner's "NO"; see section 2 |
 | 3 | Shared harness window: `common/harness/window.py`, `common/harness/measure.py` | `10fc13a`, `52d88b2` | unassigned | Measurement tool only; `app.py` is no longer touched. Strip before the merge, or add to Issue 4 |
 
 ## 1. The closed PLC details dialog is rebuilt on every refresh
@@ -18,11 +18,11 @@ Evidence (offscreen, software renderer, real QML window, Red waysides): `state.r
 
 Adds `HwTrackController.snapshot_part(index)`, used by the Pi agent to send the Track VIEW as one wayside per reply (3 parts of about 14 KB, each about 1.4 ms on the Pi, instead of one 41 KB VIEW of about 4 ms).
 
-**Decision (2 Dec): kept.** It measured no gain: 9.42x against 9.43x for the full VIEW, and run-to-run spread on identical code is about 8.77x to 9.68x, so a small gain could be hiding in the noise. It has not been shown to hurt. The reason it might help: the Pi builds the VIEW after a reply, and the next STEP can arrive while it does, so a 4 ms build can delay one tick in 20 where 1.4 ms pieces barely do. Since the window redraw was fixed, that Pi-side cost is a larger share than when the spread was measured.
+**Decision (7 Dec): ignore it.** From testing it has no real benefit and no downside, so it stays in and is not reverted. It was posted as #68 (the Issue 6 draft in `owner-issues.md`), where the owner answered "NO. VERY VERY BAD DID NOT LIKE" (4 Dec, no reason given) and it was closed on 7 Dec. The branch `Track-Ctrl-SW` also carries `snapshot_part`, through its merge of `hw_pi_test`.
 
-**Not done:** a clean A/B (the same run with the spread reverted, on a rebuilt and reinstalled Pi bundle, at least twice). If it shows nothing, revert the Pi-link side and `snapshot_part` together, and no issue is needed.
+**Measured:** no gain: 9.42x against 9.43x for the full VIEW, with run-to-run spread on identical code of about 8.77x to 9.68x. No clean A/B (the same run with the spread reverted, repeated) was done. Nothing was seen to hurt.
 
-**Cost of keeping it:** a change in the Track Controller owner's `controller.py`, so it needs an issue for review if the branch is merged; extra part-assembly code in `common/hw_link/remote_track.py`; and a lost part leaves that wayside one VIEW old (tested in `common/hw_link/tests/test_view_parts.py`).
+**What keeping it means:** a change in the Track Controller owner's `controller.py` (reviewed in #68, answer "NO", closed); extra part-assembly code in `common/hw_link/remote_track.py`; and a lost part leaves that wayside one VIEW old (tested in `common/hw_link/tests/test_view_parts.py`).
 
 ## 3. Harness window raised during the run
 
