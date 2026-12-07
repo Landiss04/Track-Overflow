@@ -8,7 +8,7 @@ process is up.
 The stand-in Track Model loads the Blue Line unless told otherwise:
 
     python test_ui.py                         # Blue Line, to Station B
-    python test_ui.py --line green            # Green Line loop from the yard
+    python test_ui.py --line green            # Green loop from the yard
     python test_ui.py --line red --route 9-1,16-66
 """
 
@@ -52,13 +52,21 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         help="blocks to travel, in order, as ranges such as 63-100,85-77;"
         " a range that counts down runs against the block numbering."
         " Defaults: " + "; ".join(
-            f"{line} {route}" for line, route in DEFAULT_ROUTES.items()),
+            f"{line} {route}" for line, route in DEFAULT_ROUTES.items()
+        ),
     )
     return parser.parse_known_args(argv)
 
 
 def load_track(args: argparse.Namespace) -> TrackStub:
-    """Load the line and route the flags name, or exit with the reason."""
+    """Load the flagged line and route, or exit with the reason.
+
+    Args:
+        args: Parsed arguments naming the line and route.
+
+    Returns:
+        The track stub for the requested route.
+    """
     try:
         return load_line(args.line, args.route)
     except (OSError, ValueError, KeyError) as exc:
@@ -66,7 +74,14 @@ def load_track(args: argparse.Namespace) -> TrackStub:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the test UI window against the Train Model process."""
+    """Run the test UI window against the Train Model process.
+
+    Args:
+        argv: Command-line arguments, or None to read sys.argv.
+
+    Returns:
+        The Qt application's exit code.
+    """
     args, qt_args = parse_args(sys.argv[1:] if argv is None else argv)
     track = load_track(args)
     # Qt reads its own options from sys.argv; hand it only those.

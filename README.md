@@ -1,5 +1,7 @@
 # Trains by Kevin, Harry, Landis, Deni, Ivan, Braden
 
+[Track Overflow installation guide](documents/installation-guide.md)
+
 CTC
 
 

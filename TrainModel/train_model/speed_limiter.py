@@ -1,16 +1,16 @@
-"""Speed limiter for the Train Model test UI's stand-in Train Controller.
+"""Limit speed for the test UI's stand-in Train Controller.
 
-The Train Model applies the power it is given and does not govern its own
-speed (D009): regulating speed is the Train Controller's job. The test UI
+The Train Model applies the power it is given. The Train Controller
+regulates speed (D009). The test UI
 stands in for the Train Controller (D010), so without this limiter a
 steady power command entered there would accelerate the train without
 bound.
 
 The limiter is a PI control law in the course's discrete form: the speed
 error is integrated with the trapezoidal rule, and the integration stops
-while the output saturates (anti-windup). Its output only ever lowers the
-entered power, so the speed settles at the cap instead of passing it. Well
-over the cap, or over it and still speeding up with no power, as on a
+while the output saturates (anti-windup). Its output only lowers the
+entered power so speed settles at the cap. Well over the cap, or over
+it and still speeding up with no power, as on a
 downhill, it cuts power, drops the integral and applies the service
 brake until the train is back under it by ``RELEASE_MARGIN_MPS``. Like
 the rest of the test UI, this file is test scaffolding and is removed at
@@ -99,12 +99,16 @@ class SpeedLimiter:
         # Over the cap and sped up through a tick with no power: that
         # is gravity, which power cannot fight, so brake now, not at
         # the margin.
-        runaway = (error < min(0.0, prev.last_error_mps)
-                   and prev.last_power_w == 0.0)
+        runaway = (
+            error < min(0.0, prev.last_error_mps)
+            and prev.last_power_w == 0.0
+        )
         braking = (
             speed_mps > cap_mps + self._brake_margin_mps or runaway
-            or (prev.braking
-                and speed_mps > cap_mps - self._release_margin_mps)
+            or (
+                prev.braking
+                and speed_mps > cap_mps - self._release_margin_mps
+            )
         )
         # The Train Controller cuts traction when it brakes.
         ceiling = 0.0 if braking else power_cmd_w

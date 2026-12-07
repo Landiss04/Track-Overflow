@@ -28,8 +28,14 @@ from train_model.model import InvalidInputError
 def decode_inputs(data: Any) -> TrainModelInputs:
     """Return one train's inputs from their JSON form.
 
-    Values are checked by the model when it steps; this checks only
-    the shape.
+Values are checked by the model when it steps; this checks only
+the shape.
+
+    Args:
+        data: Decoded JSON input object.
+
+    Returns:
+        Typed train inputs.
 
     Raises:
         InvalidInputError: If an object is missing, a field is missing
@@ -41,22 +47,36 @@ def decode_inputs(data: Any) -> TrainModelInputs:
     if "passengers_boarded" not in track:
         raise InvalidInputError("track is missing passengers_boarded")
     return TrainModelInputs(
-        controller=_build(ControllerCommands, entry.get("controller"),
-                          "controller"),
+        controller=_build(
+            ControllerCommands, entry.get("controller"),
+            "controller"
+        ),
         track=TrackInputs(
-            track_info=_build(TrackInfo, track.get("track_info"),
-                              "track_info"),
-            track_signal=_build(TrackSignal, track.get("track_signal"),
-                                "track_signal"),
+            track_info=_build(
+                TrackInfo, track.get("track_info"),
+                "track_info"
+            ),
+            track_signal=_build(
+                TrackSignal, track.get("track_signal"),
+                "track_signal"
+            ),
             beacon=None if beacon is None else _build(
-                Beacon, beacon, "beacon"),
+                Beacon, beacon, "beacon"
+            ),
             passengers_boarded=track["passengers_boarded"],
         ),
     )
 
 
 def encode_outputs(outputs: TrainModelOutputs) -> dict[str, Any]:
-    """Return one train's outputs in their JSON form."""
+    """Return one train's outputs in their JSON form.
+
+    Args:
+        outputs: The train outputs for one tick.
+
+    Returns:
+        A serializable mapping.
+    """
     return dataclasses.asdict(outputs)
 
 
