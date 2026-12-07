@@ -1,12 +1,12 @@
 # Train Model Quality Assurance & Test Plan
 
 - **Test plan identifier** TO-TM-LTP
-- **Document version** 1.2
-- **Plan updated** 2026-12-04
+- **Document version** 1.3
+- **Plan updated** 2026-12-07
 - **Module and host test date** 2026-12-03
 - **Project** Track Overflow — ECE1140 Train Management System
 - **Tester of record and Train Model owner** Kevin Schillinger
-- **Execution** Automated tests, offscreen checks, and the TM-17 Windows desktop test were run.
+- **Execution** Automated tests, offscreen checks, native Windows tests, and standalone EXE checks were run.
 - **Module and host build tested** `hw_pi_test` at `380312b4cf0fb68b07599e5ea27adf6c7c816f62`
 
 ## 1. Introduction
@@ -218,6 +218,43 @@ entered in the team's [test-case workbook](test-case-template.xlsx).
 | TM-17 | Windows 11 build 26300.9974 on `kevin-vm`, desktop 720 × 450, `hw_pi_test` at `d5ae2d1`, Python 3.14.4 and PySide6 6.11.2. Both frames were 720 × 481 against a 720 × 402 work area. Both icons were present. Mouse brake confirmation and keyboard submission of 10 kW passed. | Fail | Codex via SSH | 2026-12-04, 10:44 a.m. EST | `C:\Users\k\to-build\tm17-d5ae2d1\run-verified.log` and `720x450\startup.log` in the same run folder. |
 | TM-17 (fullscreen retest) | Fullscreen VM viewer on the laptop's 2880 × 1920 panel with a 1440 × 960 logical viewport. Windows 11 build 26300.9974 on `kevin-vm` at 100% scale, Train Model source `d5ae2d1`. Both native startup checks passed at 1440 × 960 and failed on frame fit at 720 × 450. Both input checks passed at both resolutions. | Pass at 1440 × 960. Fail at 720 × 450. | Codex via SSH | 2026-12-04, 11:33 a.m. EST | `C:\Users\k\to-build\tm17-d5ae2d1\fullscreen-cases.log` and the startup logs and screenshots in the two fullscreen run folders. |
 | TM-17 (sizing fix) | Same Windows VM and fullscreen viewer. Train Model source `d5ae2d1` with the local `ui/aspect_lock.py` fix. Both native startup checks and both input checks passed at 720 × 450 and 1440 × 960. | Pass | Codex via SSH | 2026-12-04, 11:48 a.m. EST | `C:\Users\k\to-build\tm17-minimum-fix-1\fullscreen-cases.log` and the startup logs and screenshots in the two fullscreen run folders. |
+
+### 6.4 Standalone Train Model executable
+
+Install [TrainModel.exe](../exes/TrainModel.exe) using the
+[Train Model installation guide](train-model-installation-guide.md).
+Run the EXE and use **Reset module** between independent cases. Read
+input and clock values in the test UI and observe model outputs in the
+Train Model window. These cases cover the controls and values exposed
+by the two packaged windows. Sections 5 and 6.2 retain the source,
+host, and whole-system fixtures required for their full criteria.
+
+| Run information | Entry |
+|---|---|
+| Executable | `exes/TrainModel.exe` from `hw_pi_test` commit `8510d66`. PyInstaller 6.22.2, Python 3.14.4, and PySide6 6.11.2 packaged the `2a161d3` checkout with the local `ui/app_icon.py` edit. |
+| SHA-256 | `d84b811bce1c5f2f87af59fce8d76e6f9aee2874e61cd842c90bc35114e9f9d3` |
+| Host and display | `kevin-vm`, Windows 11 Pro x64, build 26300.9974, at 100% scaling. Desktop checks at 1280 × 800 and 720 × 450. |
+| Tester and date | Codex via SSH and native Windows UI Automation, 2026-12-07, starting at 12:03 p.m. EST. |
+| Evidence directory | `C:\Users\k\to-build\train-model-20261207`. Evidence paths below are relative to this directory. |
+
+| Case | Standalone procedure and observed result | Outcome | Evidence |
+|---|---|---|---|
+| TM-01 | At rest on the Blue Line, submit 480 kW and run at 1×. The model reached 4.3 mph. Send 0 kW with the service brake and advance. The service brake showed applied and the model reached 0.0 mph. | Pass | `qa-cases/tm01-moving.png`, `qa-cases/tm01-service-stop.png` |
+| TM-02, TM-09 | Set Station B and submit a 10-passenger boarding request. With doors closed the count waited for boarding. Opening a door cleared the input count and the model showed 10/222 passengers, 46.4 tons, and five crew. | Pass | `qa-cases/results.log`, `qa-cases/tm02-tm09-model.png`, `qa-cases/tm02-tm09-capacity.png` |
+| TM-03 | Send 30.2 mph, 12 blocks of authority, and a West Loop left-platform beacon. The test UI showed the accepted signal inputs and the model showed the West Loop beacon. | Pass | `qa-cases/results.log`, `qa-cases/tm03-signal-beacon.png` |
+| TM-04 | Switch both lights off, open the left door, set the cabin target to 86 °F, and send `Next stop Station B`. The announcement appeared. Both lights showed OFF, the left door showed OPEN, and the right door showed CLOSED. | Pass for observed outputs | `qa-cases/tm04-announcement.png`, `qa-cases/tm04-cabin-lights-doors.png` |
+| TM-05 **S** | With 480 kW requested and the train moving at 4.3 mph, click **Apply emergency brake** and **Confirm**. The brake applied, the passenger control disabled, and the train stopped at 0.0 mph while the power request remained in effect. | Pass | `qa-cases/tm05-before.png`, `qa-cases/tm05-applied.png` |
+| TM-06 **S** | Inject failures one at a time. With signal pickup failed, commanded speed and authority showed dashes while the speed limit stayed at 31.1 mph. With the engine failed, a 480 kW request at rest produced 0.0 mph. With the brake failed, the service brake stayed released at 4.3 mph despite the command. The passenger emergency brake applied and brought the train to 0.0 mph. | Pass | `qa-cases/tm06-pickup-failure.png`, `qa-cases/tm06-engine-failure.png`, `qa-retest/tm06-service-under-failure.png`, `qa-retest/tm06-emergency-under-failure.png` |
+| TM-07 **S** | From reset, enter −1 kW and send. The UI reported `power_cmd_w must be nonnegative`, retained the −1 kW draft, and held at tick 0 and 05:00:00. | Pass | `qa-retest/results.log`, `qa-retest/tm07-before.png`, `qa-retest/tm07-rejection.png`, `qa-retest/tm07-after.png` |
+| TM-08 | Launch the EXE and verify that the windows connect. A second client received `busy`. Add a train, submit 200 kW for that train, and remove it. The original train retained its 0 kW input. Closing the model shut down both windows with exit code 0. | Pass | `qa-cases/results.log`, `qa-cases/tm08-second-train.png` |
+| TM-10 | Advance one tick from reset, then run for about two wall-clock seconds at 1× and hold. The display advanced from tick 1 to 23 and stayed at 23 through the hold. A reset and comparable 10× run reached tick 224. Both speeds showed a 0.100 s time step. | Pass | `qa-retest/tm10-one-tick.png`, `qa-retest/tm10-1x.png`, `qa-retest/tm10-held.png`, `qa-retest/tm10-10x.png` |
+| TM-11 | At 480 kW the train advanced from Blue Line block 1 to 10, reaching the displayed 31.1 mph cap while the limiter reported active. In a reset, set Station B at rest and open the left door. Dwell showed 45 s left. A close request and 480 kW left the door open, the service brake applied, and the speed at 0.0 mph. After advancing beyond the dwell, the door closed and the train moved. The continued full-power run on terminal block 10 also reproduced B13 with a 3,733.0 ft offset in the 50 m block. | Pass for block advance, cap, and dwell. Known route-end defect B13 reproduced. | `qa-retest/tm11-start.png`, `qa-retest/tm11-progress.png`, `qa-retest/tm11-cap.png`, `qa-retest/tm11-dwell-*.png`. [Known defect B13](../TrainModel/docs/bugs.md#b13). |
+| TM-14 **S** | Apply the passenger brake in the model, select `emergency_brake_command` **False** in the test UI, and send inputs. The passenger latch cleared through the test UI's override. The automated controller-transition fixture in section 5 covers the controller release sequence. | Pass for stand-in override | `qa-cases/results.log`, `qa-cases/tm14-override.png` |
+| TM-17 | Both windows had native icons and fit the Windows work area at 1280 × 800 and 720 × 450. UI Automation measured 1154 × 721 within the 1280 × 752 work area and 594 × 371 within the 720 × 402 work area. Entering 10 kW by keyboard and submitting it through the test UI worked at both resolutions. Native mouse confirmation applied the passenger brake at 720 × 450. The original 1280 × 800 desktop was restored. | Pass | `qa-cases/results.log`, `qa-minimum/results.log`, `qa-minimum-display.log` |
+
+TM-12, TM-13, and TM-16 require the host harness. The ST cases in
+section 6.2 require the packaged Track Overflow system. Their execution
+records are independent of this standalone EXE run.
 
 ## 7. Approvals
 
