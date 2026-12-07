@@ -177,3 +177,30 @@ def test_the_relay_hands_the_harness_the_same_outputs_through_a_real_agent(tmp_p
         assert not [e for e in events if "SKIPPED" in e or "bad compact" in e]
     finally:
         relay.close()
+
+
+def test_the_core_step_metric_does_not_count_compacting_the_reply(monkeypatch):
+    from common.hw_link import agent
+    import time
+
+    def slow_compact(outputs):
+        time.sleep(0.03)
+        return outputs
+
+    monkeypatch.setattr(agent, "compact_reports", slow_compact)
+    server = PiLinkServer("track-controller-hw")
+    server.handle(
+        p.message(
+            p.HELLO, 1, module="track-controller-hw", session="s", protocol=p.VERSION,
+            agent_version="test", agent_hash="test-hash",
+        )
+    )
+    reply = next(
+        r
+        for r in server.handle(step_message(2, 1, 0.1, 18000.1, inputs(1)))
+        if r["op"] == "OUTPUTS"
+    )
+    metrics = reply["metrics"]
+    assert metrics["compact_s"] >= 0.03
+    assert metrics["core_step_s"] < 0.02, "compacting is not the core step"
+

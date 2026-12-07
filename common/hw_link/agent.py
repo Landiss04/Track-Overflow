@@ -424,6 +424,7 @@ class PiLinkServer:
         try:
             if request["op"] == "STEP":
                 result = self.core.step(request)
+                stepped = time.perf_counter()
                 reply = p.message(
                     "OUTPUTS",
                     request["id"],
@@ -431,7 +432,8 @@ class PiLinkServer:
                     outputs=compact_reports(result),
                 )
                 reply["metrics"] = {
-                    "core_step_s": time.perf_counter() - started
+                    "core_step_s": stepped - started,
+                    "compact_s": time.perf_counter() - stepped,
                 }
             else:
                 result = self.core.action(
@@ -750,7 +752,11 @@ class _StepTally:
     def __init__(self) -> None:
         self.count = 0
         self.sums = dict.fromkeys(
-            ("total", "tty", "core", "journal", "ckpt", "disk", "decode"), 0.0
+            (
+                "total", "tty", "core", "compact", "journal", "ckpt", "disk",
+                "decode",
+            ),
+            0.0,
         )
         self.worst = 0.0
         self.over = 0
@@ -764,6 +770,7 @@ class _StepTally:
             ("total", total),
             ("tty", tty),
             ("core", reply.get("metrics", {}).get("core_step_s", 0.0)),
+            ("compact", reply.get("metrics", {}).get("compact_s", 0.0)),
             ("journal", server.journal_s),
             ("ckpt", server.checkpoint_s),
             ("disk", server.disk_wait_s),
@@ -776,11 +783,12 @@ class _StepTally:
     def line(self) -> str:
         n = self.count
         ms = {key: value / n * 1000 for key, value in self.sums.items()}
-        rest = ms["total"] - ms["core"] - ms["journal"] - ms["ckpt"] \
-            - ms["disk"] - ms["decode"] - ms["tty"]
+        rest = ms["total"] - ms["core"] - ms["compact"] - ms["journal"] \
+            - ms["ckpt"] - ms["disk"] - ms["decode"] - ms["tty"]
         return (
             f"STEP_COST n={n} total_ms={ms['total']:.2f}"
-            f" core_ms={ms['core']:.2f} journal_ms={ms['journal']:.2f}"
+            f" core_ms={ms['core']:.2f} compact_ms={ms['compact']:.2f}"
+            f" journal_ms={ms['journal']:.2f}"
             f" ckpt_ms={ms['ckpt']:.2f} disk_wait_ms={ms['disk']:.2f}"
             f" decode_ms={ms['decode']:.2f} tty_ms={ms['tty']:.2f}"
             f" rest_ms={rest:.2f} max_ms={self.worst * 1000:.1f}"
