@@ -60,6 +60,7 @@ from common.harness.modules import (
 )
 from common.harness.pi_config import PI_MODES, resolve_pi_modes
 from utils.event_log import EventLog
+from utils.process_speed import keep_full_speed
 from utils.system_clock import ALLOWED_SPEEDS, DEFAULT_TICK_S
 
 EXIT_OK = 0
@@ -161,6 +162,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         0 if the run kept up with the clock, 1 if it fell behind or
         failed.
     """
+    # The launcher opts every process out of Windows power throttling. A
+    # measurement that did not would slip more with its window behind others.
+    keep_full_speed()
     options = _parse_args(argv)
     physical = sorted(
         name for name, mode in options.pi_modes.items() if mode == "physical"
