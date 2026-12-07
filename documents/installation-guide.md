@@ -51,47 +51,100 @@ the application dependencies.
 ## Prepare the Raspberry Pis
 
 Use the Pi setup archives that match your Windows release. Label the two
-Raspberry Pi 5 boards so you can tell them apart.
+Raspberry Pi 5 boards so you can tell them apart. Both archives must come from
+the same build as `track-overflow.exe`.
 
 | Board | Setup archive |
 | --- | --- |
 | Track Controller | `track-pi.tar.gz` |
 | Train Controller | `train-pi.tar.gz` |
 
-Repeat these steps for each board that needs setup.
+Do part A once for each board, and part B whenever a board gets a new archive.
+
+### A. Set up the board (once)
 
 1. If the board has no operating system, use Raspberry Pi Imager to install
    Raspberry Pi OS on its boot media. Leave the USB networking gadget disabled
-   in Imager. Boot the board and sign in. Run `/usr/bin/python3 --version` and
-   confirm it reports Python 3.10 or later.
+   in Imager. Boot the board and sign in.
    [Raspberry Pi Imager instructions](https://www.raspberrypi.com/documentation/computers/imager.html).
-2. If Raspberry Pi OS USB networking is already enabled, use the Pi's local
-   console to run `sudo rpi-usb-gadget off`. Open `/boot/firmware/config.txt`
-   with `sudo nano /boot/firmware/config.txt`. Under `[all]`, add this line
-   or update the existing `dwc2` entry. Save the file.
+2. Run `/usr/bin/python3 --version` and confirm it reports Python 3.10 or
+   later.
+3. If Raspberry Pi OS USB networking is enabled, run `sudo rpi-usb-gadget off`.
+4. Run `sudo nano /boot/firmware/config.txt`. Under `[all]`, add this line, or
+   update the existing `dwc2` line. Save the file.
 
    ```ini
    dtoverlay=dwc2,dr_mode=peripheral
    ```
 
-3. Copy the matching setup archive to your home folder on the Pi. Run these
-   commands on the board. On the Train Controller Pi, use
-   `archive=train-pi.tar.gz` on the first line.
+5. The kernel must not load the USB gadget on its own, or it takes the USB port
+   before the Track Overflow service can. Remove any `modules-load=dwc2...`
+   from the kernel command line. This does nothing if there is none.
 
    ```sh
-   archive=track-pi.tar.gz
-   install_dir=$(mktemp -d)
-   tar -xzf "$HOME/$archive" -C "$install_dir" &&
-       (cd "$install_dir" && sudo ./install.sh)
+   sudo cp /boot/firmware/cmdline.txt /boot/firmware/cmdline.txt.bak
+   sudo sed -i -E -e 's/ ?modules-load=dwc2[^ ]*//' -e 's/^ //' /boot/firmware/cmdline.txt
+   cat /boot/firmware/cmdline.txt
    ```
 
-4. Once the installer finishes successfully, run `sudo reboot`. After the
-   board restarts, run the following command and confirm both services
-   report `active`.
+   `cmdline.txt` must stay one line. The last command shows it.
+
+### B. Install an archive (each time)
+
+1. On the Windows PC, get the archive's checksum. In PowerShell, in the folder
+   that holds the archive:
+
+   ```powershell
+   (Get-FileHash .\track-pi.tar.gz -Algorithm SHA256).Hash.ToLower()
+   ```
+
+   Do the same for `train-pi.tar.gz`. Keep both values.
+2. Copy each archive to the `Downloads` folder on its own Pi: the Track
+   Controller archive to the Track Controller Pi, the Train Controller archive
+   to the Train Controller Pi.
+3. On the Pi, check the copy. The value must be identical to the one from
+   Windows. If it is not, copy the archive again.
+
+   ```sh
+   sha256sum ~/Downloads/track-pi.tar.gz
+   ```
+
+   On the Train Controller Pi, use `train-pi.tar.gz`.
+4. On the Pi, install it. On the Train Controller Pi, use
+   `archive=$HOME/Downloads/train-pi.tar.gz` on the first line.
+
+   ```sh
+   archive=$HOME/Downloads/track-pi.tar.gz
+   install_dir=$HOME/Documents/track-overflow-install
+   rm -rf "$install_dir" && mkdir -p "$install_dir"
+   tar -xzf "$archive" -C "$install_dir"
+   (cd "$install_dir" && sudo ./install.sh)
+   ```
+
+   The installer checks every file against its checksums and stops with an
+   error if anything is wrong. If it finishes, run `sudo reboot`.
+5. After the board restarts, run this and confirm both services report
+   `active`.
 
    ```sh
    systemctl is-active track-overflow-gadget.service track-overflow-agent.service
    ```
 
-5. When both boards are ready, return to step 4 above. Connect each Pi to
-   the Windows PC through its onboard USB-C port using a USB data cable.
+6. Check which build is installed. The revision and agent hash are the same on
+   both boards and must match the Windows release.
+
+   ```sh
+   grep -E 'revision|agent_hash' ~/Documents/track-overflow-install/manifest.json
+   ```
+
+7. When both boards are ready, return to step 4 above. Connect each Pi to the
+   Windows PC through its onboard USB-C port using a USB data cable.
+
+### If something goes wrong
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| `track-overflow-gadget.service` is `failed`, and `journalctl -u track-overflow-gadget.service` shows `printf: I/O error` | The kernel loaded the USB gadget before the service did | Do A5, then `sudo reboot` |
+| Windows says "USB device not recognized" | The gadget service is not running | Run `systemctl status track-overflow-gadget.service` on the Pi |
+| The checksums differ in B3 | The copy was cut off or is the wrong file | Copy the archive again |
+| The Track Overflow window never reaches 7 / 7 READY, or reports that the modules never started ticking | A Pi has an archive from a different build than `track-overflow.exe` | Copy the matching archives to both Pis, repeat B, and check B6 |
