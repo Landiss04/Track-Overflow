@@ -34,6 +34,7 @@ from typing import Any, Callable, Iterator
 from utils.harness_protocol import LineBuffer, ProtocolError
 from utils.process_speed import keep_full_speed
 from . import protocol as p
+from .codec import compact_reports
 from .cores import make_core
 from .manifest import AGENT_VERSION, expected_hash
 
@@ -424,7 +425,10 @@ class PiLinkServer:
             if request["op"] == "STEP":
                 result = self.core.step(request)
                 reply = p.message(
-                    "OUTPUTS", request["id"], request["tick"], outputs=result
+                    "OUTPUTS",
+                    request["id"],
+                    request["tick"],
+                    outputs=compact_reports(result),
                 )
                 reply["metrics"] = {
                     "core_step_s": time.perf_counter() - started
