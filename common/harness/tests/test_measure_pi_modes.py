@@ -241,3 +241,36 @@ def test_the_report_names_the_schedule(tmp_path):
     schedule.write_text("{}", encoding="utf-8")
     options = measure._parse_args(["--system", "--schedule", str(schedule)])
     assert measure._workload(options) == "schedule busy.json"
+
+
+def test_the_pi_log_dir_goes_to_each_simulated_pi_only(tmp_path):
+    options = _options(
+        "--track-controller-pi", "process", "--train-controller-pi", "physical",
+        "--pi-log-dir", str(tmp_path),
+    )
+    assert measure._pi_args(options) == {
+        TRACK_CONTROLLER_HW: [
+            "--test-pi", "process",
+            "--pi-log", str(tmp_path / "track-controller-hw.log"),
+        ]
+    }
+
+
+def test_the_pi_log_dir_is_made_absolute(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    options = _options("--test-pi", "process", "--pi-log-dir", "logs")
+    args = measure._pi_args(options)[TRACK_CONTROLLER_HW]
+    assert args[args.index("--pi-log") + 1] == str(
+        tmp_path / "logs" / "track-controller-hw.log"
+    )
+
+
+def test_without_the_option_nothing_is_added():
+    options = _options("--test-pi", "process")
+    assert "--pi-log" not in measure._pi_args(options)[TRACK_CONTROLLER_HW]
+
+
+def test_the_pi_log_dir_needs_system(tmp_path):
+    with pytest.raises(SystemExit):
+        measure._parse_args(["--pi-log-dir", str(tmp_path)])
+

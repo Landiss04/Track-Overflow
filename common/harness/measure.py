@@ -408,6 +408,14 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="the Track Controller that drives each wayside for --system, "
         "as the launcher's --wayside-config",
     )
+    parser.add_argument(
+        "--pi-log-dir",
+        type=Path,
+        metavar="DIR",
+        help="keep each simulated Pi's agent log (STEP_COST, VIEW_COST) in "
+        "DIR as <module>.agent.log, which is otherwise deleted when the run "
+        "ends",
+    )
     options = parser.parse_args(argv)
     if not options.system and (
         options.test_pi
@@ -416,10 +424,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         or options.dispatch
         or options.schedule
         or options.wayside_config
+        or options.pi_log_dir
     ):
         parser.error(
             "--test-pi, --track-controller-pi, --train-controller-pi, "
-            "--dispatch, --schedule and --wayside-config require --system"
+            "--dispatch, --schedule, --wayside-config and --pi-log-dir "
+            "require --system"
         )
     if options.schedule is not None and not options.schedule.is_file():
         parser.error(f"--schedule: no such file: {options.schedule}")
@@ -453,8 +463,18 @@ def _workload(options: argparse.Namespace) -> str:
 def _pi_args(options: argparse.Namespace) -> dict[str, list[str]]:
     # What each hardware module is started with: nothing for a physical Pi
     # (it waits for its USB device), --test-pi MODE for a simulated one.
+    log_dir = options.pi_log_dir
     return {
-        name: ["--test-pi", mode]
+        name: [
+            "--test-pi", mode,
+            # The module runs from the repository, so the folder is made
+            # absolute here, relative to where the measurement was started.
+            *(
+                ["--pi-log", str(log_dir.resolve() / f"{name}.log")]
+                if log_dir is not None
+                else []
+            ),
+        ]
         for name, mode in options.pi_modes.items()
         if mode != "physical"
     }
