@@ -1,30 +1,68 @@
-# Handoff: 10x Pi speed work (read this first)
+# Handoff: 10x with the real Pis (read this first)
 
-Published on GitHub as branch `hw_pi_test` (off `main` at `e3077ae`); worked on locally as `10x-pi-speed`. `Co-Authored-By` trailer for Claude. Step-by-step guides: `guide-track-controller-pi.md`, `guide-train-controller-pi.md`; test menu `bench\pi_test_menu.cmd`; what changed and the owner sections: `what-was-changed.md`. Latest report: `10x-final-report.md`; every number is in `10x-log.md`.
-Scratch clone (container only, may disappear): `/tmp/claude-0/-home-user-Track-Overflow/47598598-f0c8-590b-bfc0-e5e8b4ac2081/scratchpad/work`; its bundles are in `../out/new/` next to it.
-**The durable copy is `origin/hw_pi_test` on GitHub** (on the host: `git fetch origin hw_pi_test`). The scratch clone above can disappear.
+State as of 2026-12-07. Branch `hw_pi_test` on GitHub (the durable copy; `git fetch origin hw_pi_test`). Everything below is pushed unless it says otherwise. Older detail: `10x-log.md` and `10x-final-report.md` (Nov), step guides `guide-track-controller-pi.md` and `guide-train-controller-pi.md`, issue drafts `owner-issues.md`, changes in other people's code `pending-owner-review.md`.
 
-## State (2026-11-15)
-- Agent hash `0a7cf856` in every Pi bundle since `2604414`; nothing on a Pi needs reinstalling for host-side changes.
-- The board (Raspberry Pi 5) now runs the **Track** agent again (bundle with the flat channel A, sha256 df1bea35...d70c, agent hash 8d1c457a; the host must run the same code). The Train journal/logs are in `/var/lib/track-overflow/old-train/`. Switching module needs: stop the agent, move the journal and log aside, unpack the other bundle into a fresh folder and `sudo ./install.sh`, `sync`, **reboot** (the gadget refuses to change a bound USB identity). `measure`/`per_module` treat a Pi as physical unless told otherwise: for one real Pi always pass the other with `--...-controller-pi process`, or the harness waits forever for the missing Pi.
-- Results (stress schedule `utils/schedule_stress.json`, Windows host, 10x, headless, 600 s): Train Pi real **10.00x** with the current code (Track simulated, 600 s, 0 slow steps on the Pi); Track Pi real 8.45x before and **9.99x with the flat channel A (`1861469`, agent hash 8d1c457a, three runs 9.94/9.49/9.99x)**; Train Pi real 7.60x; both real estimated 7 to 8.5x (not measured). Track Controller is the slowest module in 85-93% of ticks.
-- Done this stretch: `bringup` tolerant mode, `--strict`, `--trace-csv`; `measure --system` takes `--track-controller-pi`, `--train-controller-pi`, `--dispatch`, `--schedule`, gives gains to both Train Controllers, names workload and Pi modes in its report; `bench/per_module.py --per-tick-csv`, `bench/estimate_both.py`; Pi how-to sections 9 and 10; `plc-channel-a-flat-proposal.md` (a tested diff for the `plc.py` owner, not applied); `ctc-office-tail.md` (profile and A/B, nothing applied).
-- Tests: `common/hw_link` 237 passed + the 2 `test_bundle_is_offline_stdlib_and_shell_parses` that need physical Pis (ignore); `common/harness/tests` 7 fail on this branch and on `main` alike (unrelated); `TrackCtrlHw/tests` 116 passed.
+## Where it stands
 
-## Not done / open
-- Clean all-simulated baseline, 600 s, twice, on a quiet PC (the 60 s one was disturbed by clipboard errors). Both Pis real together; the harness event log to confirm what changes at about 2,600-2,900 simulated seconds.
-- CTC Office tail: the user chose to KEEP the experiment in this branch (commit `b066cde`, `WINDOW_REFRESH_MS_AT_SPEEDUP = 1000` in `CTC-Office/ctc/module_process.py`; revert the commit or set the constant to 200 to undo). Sandbox: 9.8x -> 10.00x all-simulated; Track-Pi-physical 600 s: speed unchanged at 8.45x, tail smaller (see `10x-log.md`). The CTC Office owner (unassigned) still has to accept it, and the 1 s-old window at 10x is their UI call.
-- Per-session slowdown of the Track core (4.7 -> 5.2 -> 5.6 ms): cause not found; restart the agent before a run you will compare. The flat channel A is applied as an experiment (`1861469`); the `plc.py` owner must decide (see `commits-for-owner-review.md`).
-- Damaged VIEW lines on the link (0-3% per run, display-only): cause not found.
-- All-windows run, GPU/WARP check, `QSG_INFO=1` line (need the target machine); original-versus-now on the Pi (`e3077ae` bundle); README section 5 mapping (that README is not in the repo; items are listed by the log's numbering); Green/Red on the HW Pi (`common/harness/edges.py` routes Red only).
-- Left on the Pi: `~/.local/bin/py-spy`, files in `~/Downloads` and `/tmp`; confirm `/etc/systemd/system/track-overflow-agent.service.d/` has no `malloc.conf`.
+Stress schedule `utils/schedule_stress.json`, 10x, 330 s, both Pis real, laptop plugged in:
+
+| Run | Speed | Track HW reply median | Pi time per STEP |
+| --- | --- | --- | --- |
+| Start of 2 Dec | 8.96x | 9.24 ms | not known |
+| Six waysides on the Pi (Dec 4 merge) | 6.04x | 13.26 ms | 8.46 ms |
+| + compact reports, compressed VIEW | 6.40x | 12.54 ms | 7.67 ms |
+| **+ HW loads only the waysides it drives** | **10.00x** | **7.07 ms** | **3.17 ms** |
+
+The last run: 32,998 of 33,001 ticks, 0 slips, 4.5% of ticks over 10 ms, Track HW p95 8.67 ms. One run so far.
+
+## What is built, and where
+
+- **HW loads only its own waysides** (`597276a`, the 10x): the harness gives the HW host process `--waysides` from the assignment (`wayside_mask.driven_by`, in `common/harness/app.py` and `measure.py`); `common/hw_link/host.py` loads only those starters; `SyncCheck.compare` skips a wayside the HW neither drives nor reports. Asked for by the owner in #69.
+- **Pi link, compact** (`e515759`, `e7f4e5b`): the STEP reply's CTC block reports go as columns (`common/hw_link/codec.py`, 35 KB to 6 KB), the Track VIEW's snapshot as zlib text (110 KB to 13 KB). The relay (`relay.py`) opens both.
+- **Logging on the Pi** (`/var/lib/track-overflow/agent.log`): `STEP_COST` every 200 STEPs (total, core, compact, journal, decode, USB write, `inputs_same`), `VIEW_COST` every 50 VIEWs. The core metric is `core_step_s`, and the compaction is `compact_s` (`f69656a`).
+- **Host timing** (`HOST_VIEW_COST` in `relay.py`, `remote_track.py`, `host.py`; log in `%LOCALAPPDATA%\ECE1140 Team 3\Track Controller\logs\track-controller-hw-pi.log`): measurement code, can be stripped.
+- **Window redraw fix** (`1c66aea`, `TrackCtrlHw/ui/TrackController.qml`): the closed PLC details dialog no longer rebuilds on every refresh (7.5 ms to 1.3 ms). Approved on #67.
+- **Measurement tool** (`common/harness/measure.py`): `keep_full_speed()` (`a84326f`), `--pi-log-dir DIR` keeps a simulated Pi's agent log (`e1e26eb`).
+- **From others:** Kevin's Train Model and docs commits are merged. The 7 `h_tye` commits of 4 Dec (both Track Controllers on both lines, `config/waysides.json`, SW/HW mux) were cherry-picked from `Track-Ctrl-SW`, not the whole branch.
+- **Installation guide** (`documents/installation-guide.md`, Pi section rewritten: `4d9ad12`, `31d3815`).
+
+## On the Pis now
+
+Both Pis run bundle revision `564f6fe`, agent hash `a195995533d763f98aee5cd4098bcbe08b28b98ac9adfcb498bd521fa47b5d1d`. Nothing since then changes that hash (`host.py`, harness and window changes are host side), so no reinstall is needed for them. Install, as used all session:
+
+1. `python -m common.hw_link.provision --module track-controller-hw --output ..\track-pi.tar.gz`, and the same with `train-controller-hw` and `train-pi.tar.gz`; the revision printed must be the head, and the host's `expected_hash()` must equal the Pi's manifest.
+2. Copy each into the matching Pi's `~/Downloads`, check `sha256sum` against `Get-FileHash`, then `sh ~/Downloads/pi_install.sh ~/Downloads/<archive>` (the user's own copy of the script, not in the repo; it extracts to `~/Documents/track-overflow-install` and reboots).
+3. Check `grep -E 'revision|agent_hash' ~/Documents/track-overflow-install/manifest.json` on each.
+
+## Issues
+
+- #64 (PLC channel A, `eval`) closed by the owner, "looks good". #67 (dialog) closed, approved. #65, #66 closed earlier.
+- #68 (`snapshot_part`, the VIEW spread): the owner said NO; the user decided to ignore it and keep it in (no gain, no harm seen).
+- **#69 open** (six waysides cost the Track Pi 3.7 ms a STEP). The owner replied: only step the waysides HW is assigned to (done, `597276a`), and report-on-change (`kschillinger`: too late, 10x is worth one point, not doing it). My two comments are posted. **The 10.00x result is not yet posted.**
+
+## Open
+
+- The user runs the stress run once more, then the mixed assignment on the Pis (`--wayside-config config\waysides.json`: HW drives Green-2, Red-1, Red-3).
+- Draft the #69 comment with the 10.00x result (what changed, the table, the cost, the harness files for Harry to review) and post it when the user says.
+- Not checked: the mixed assignment on the Pis, the six-train demo schedule (`common/harness/scenarios/presentation-demo.json`), the Track HW window (should list only Red-1 to Red-3), and the harness's mismatch events on the real Pis.
+- Failing tests unrelated to this work: 7 in `common/harness/tests` (`test_green_follower` also fails on `Track-Ctrl-SW`; the window-state focus probe; 5 in `test_red_owner_diagnostics`), and 2 `test_bringup` bundle-parse tests in the container.
+- Not brought from `Track-Ctrl-SW`: its earlier work before 4 Dec (`TileWall.qml`, `wayside_edges.py` changes, 3 SW tests, SDD docs).
+- `pending-owner-review.md` lists the changes in other people's code that still need a review issue (items 1 to 4).
+
+## Decided, do not reopen
+
+- The presentation needs "very close to 10x" (no number given).
+- The vital checks are a requirement: no reusing a scan result when inputs repeat, on any channel. Savings must come from non-checking work only.
+- No switch for HW-loads-only-its-own-waysides; the SW and HW comparison covers only HW's waysides.
+- The VIEW spread (`snapshot_part`) stays in. The mouse-polling slips (2 kHz mouse) are ignored: the real run uses the trackpad.
+- Co-author trailer `Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>` is fine.
 
 ## Rules in force
-No push, no merge into the user's repo, no repo changes outside this branch; rebuild both bundles after every source change (`python -m common.hw_link.provision --module <m> --output <file>`); `sync` on the Pi before unplug; no `config.txt` edit or reboot without telling the user; ask before any wire-protocol change or any edit to another module's code (`plc.py`, `CTC-Office/`, `track_ctrl_hw`); one change at a time with before/after rows in `10x-log.md`.
 
-## Practical lessons from this stretch
-- `pgrep -af "common.hw_link.agent"` must list exactly one agent before any link test or run (two agents on `/dev/ttyGS0` invalidated a whole set of results).
-- Clipboard history off, copy nothing for a minute before and during a run (a run with clipboard lines lost 0.45x); runs that began with `qt.qpa.mime: ... clipboard` messages were the noisy ones. Plugged in, nothing else heavy running.
-- Never run `git checkout <file>` (or `ln -sf` over a real file) with uncommitted work in a clone: commit first. The harness blocked one such command and one real file was replaced with a broken link (restored).
-- Bundles all share the file name `10x-pi-speed.bundle`: check the size and `git log --oneline -1` after merging, or you will measure with old code.
-- The report header used to say "one train" whatever ran; it now names the workload.
+Author is `paperbird` (take the name and email from `git log -1 --author=paperbird` by command substitution; never type the email); no signing. **Ask before every push; "commit" is not "push".** A push rejected because the remote moved: `git fetch origin hw_pi_test`, merge, push. Changes in other people's code are recorded in `pending-owner-review.md` for a review issue. Tests first, shown failing. Never use `git stash` or `git reset --hard` here.
+
+## Practical lessons
+
+- Reboot both Pis before each run you will compare (the Track core slows with each new agent session). Plug the laptop in, Windows on Best performance, clipboard history off, nothing touched during the run (a 2 kHz mouse caused tick slips).
+- The stress run: `python bench\per_module.py --system --window --schedule utils\schedule_stress.json --seconds 330 --per-tick-csv ..\hw-pi-runs-dec\<name>.csv`, then `python bench\tickstats.py <csv>`; on the Track Pi `grep STEP_COST /var/lib/track-overflow/agent.log | tail -20`. A no-Pi run adds `--test-pi process --pi-log-dir <dir>` (agent log in `<dir>\track-controller-hw.agent.log`).
+- The container used for offline checks lacks a display; tests run with `QT_QPA_PLATFORM=offscreen` in a venv with PySide6 (the scratchpad may be gone).
