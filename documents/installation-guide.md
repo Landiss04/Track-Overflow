@@ -110,15 +110,14 @@ Do part A once for each board, and part B whenever a board gets a new archive.
    ```
 
    On the Train Controller Pi, use `train-pi.tar.gz`.
-4. On the Pi, install it. On the Train Controller Pi, use
-   `archive=$HOME/Downloads/train-pi.tar.gz` on the first line.
+4. On the Pi, install it from the same folder the archive is in. On the Train
+   Controller Pi, use `train-pi.tar.gz` in the third line.
 
    ```sh
-   archive=$HOME/Downloads/track-pi.tar.gz
-   install_dir=$HOME/Documents/track-overflow-install
-   rm -rf "$install_dir" && mkdir -p "$install_dir"
-   tar -xzf "$archive" -C "$install_dir"
-   (cd "$install_dir" && sudo ./install.sh)
+   cd ~/Downloads
+   rm -rf track-overflow-install && mkdir track-overflow-install
+   tar -xzf track-pi.tar.gz -C track-overflow-install
+   cd track-overflow-install && sudo ./install.sh
    ```
 
    The installer checks every file against its checksums and stops with an
@@ -134,7 +133,7 @@ Do part A once for each board, and part B whenever a board gets a new archive.
    both boards and must match the Windows release.
 
    ```sh
-   grep -E 'revision|agent_hash' ~/Documents/track-overflow-install/manifest.json
+   grep -E 'revision|agent_hash' ~/Downloads/track-overflow-install/manifest.json
    ```
 
 7. When both boards are ready, return to step 4 above. Connect each Pi to the
