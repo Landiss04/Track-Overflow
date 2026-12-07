@@ -219,11 +219,12 @@ Every STEP is over 7 ms. The harness's 13.3 ms median is the Pi's 8.46 ms plus a
 
 **What is not shown.** The offline sizes are from a sandbox CPU, so only the ratios mean anything (core step x2.6 to x2.9, reply x2.8). The 4.3 ms baseline ran the earlier channel code and this run runs the new code, so the core step's increase cannot be put down to the six waysides alone. The mixed SW/HW assignment (`config/waysides.json`) was not run, and neither was the six-train demo schedule on this bundle. Nothing was profiled by wayside or by PLC statement.
 
+**The requirement.** The presentation has to run very close to 10x (`documents/presentation-plan.md` asks for 10x against a wall timer; no tolerance has been given beyond "very close"). At 6.0x it is not met.
+
 **Please decide**
 1. Must the Pi step all six waysides every tick, or only the ones assigned to HW? The first is what lets the harness compare both variants everywhere. The second would cut the core step but leave the other waysides uncompared.
 2. Can a wayside's per-block CTC report be sent only for the blocks that changed, or less often than every tick? It is 91% of the reply. The harness compares whole outputs today, so this changes the contract between the Track Controller, the harness and the CTC Office.
 3. Is there a further cut in the core step for six waysides? What is the ceiling?
-4. Does the presentation need 10x? `documents/presentation-plan.md` asks for 10x against a wall timer. At 6.0x the clock would show 6x.
 
 **What it would take to get back.** Reaching 10x needs about 3.5 ms off the harness's 13.3 ms. The reply costs about 1.6 ms of the Pi's extra and the core step about 2 ms. Only both together bring the Pi back to its earlier 4.8 ms and the system to about 9.7x. Either alone leaves it over 10 ms.
 
