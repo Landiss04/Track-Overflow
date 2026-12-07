@@ -115,6 +115,9 @@ class PiLinkServer:
         ] = {}
         self.buffer = LineBuffer()
         self.last_view = 0.0
+        # STEP_COST only: whether this step's inputs repeat the last step's.
+        self.inputs_same = False
+        self._last_inputs: Any = None
         # The next part of a VIEW sent a part per reply, or None between VIEWs.
         self._view_next: int | None = None
         # The reply just executed and its encoded line, sent as is.
@@ -179,6 +182,7 @@ class PiLinkServer:
         self.session = session
         self.core = make_core(self.module)
         self._view_next = None
+        self._last_inputs = None
         self.cache.clear()
         self._applied = None
         with self._sync:
@@ -417,12 +421,27 @@ class PiLinkServer:
                 del self.cache[old]
         self.cache[key] = (request_bytes, reply)
 
+    def _repeats(self, request: dict[str, Any]) -> bool:
+        # The Track Controller's scans depend only on these inputs, so how
+        # often they repeat says how much of the scanning is redone for the
+        # same answer. The step's time is not part of them. Logged, not used.
+        if self.module != "track-controller-hw":
+            return False
+        inputs = request.get("inputs")
+        if isinstance(inputs, dict):
+            # TrackCore.step overwrites ``time_s`` with the step's own time.
+            inputs = {key: value for key, value in inputs.items() if key != "time_s"}
+        same = inputs == self._last_inputs
+        self._last_inputs = inputs
+        return same
+
     def _execute(
         self, request: dict[str, Any]
     ) -> tuple[dict[str, Any], bytes]:
         started = time.perf_counter()
         try:
             if request["op"] == "STEP":
+                self.inputs_same = self._repeats(request)
                 result = self.core.step(request)
                 stepped = time.perf_counter()
                 reply = p.message(
@@ -760,6 +779,7 @@ class _StepTally:
         )
         self.worst = 0.0
         self.over = 0
+        self.same = 0
 
     def add(
         self, total: float, tty: float, reply: dict[str, Any],
@@ -779,6 +799,7 @@ class _StepTally:
             self.sums[key] += value
         self.worst = max(self.worst, total)
         self.over += total > 0.007
+        self.same += bool(getattr(server, "inputs_same", False))
 
     def line(self) -> str:
         n = self.count
@@ -792,7 +813,7 @@ class _StepTally:
             f" ckpt_ms={ms['ckpt']:.2f} disk_wait_ms={ms['disk']:.2f}"
             f" decode_ms={ms['decode']:.2f} tty_ms={ms['tty']:.2f}"
             f" rest_ms={rest:.2f} max_ms={self.worst * 1000:.1f}"
-            f" over_7ms={self.over}"
+            f" over_7ms={self.over} inputs_same={self.same}/{n}"
         )
 
 

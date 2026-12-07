@@ -204,3 +204,47 @@ def test_the_core_step_metric_does_not_count_compacting_the_reply(monkeypatch):
     assert metrics["compact_s"] >= 0.03
     assert metrics["core_step_s"] < 0.02, "compacting is not the core step"
 
+
+def track_server():
+    server = PiLinkServer("track-controller-hw")
+    server.handle(
+        p.message(
+            p.HELLO, 1, module="track-controller-hw", session="s", protocol=p.VERSION,
+            agent_version="test", agent_hash="test-hash",
+        )
+    )
+    server.core = six_waysides()
+    return server
+
+
+def test_the_agent_notes_when_a_step_repeats_the_last_steps_inputs():
+    server = track_server()
+    same = []
+    # inputs(tick) moves its occupancy and closure every few ticks.
+    for tick in (1, 2, 3, 3, 3, 4, 4):
+        request = step_message(tick + 10 * len(same), tick, 0.1, 18000 + len(same), inputs(tick))
+        server.handle(request)
+        same.append(server.inputs_same)
+    # The first step has nothing before it; a step whose inputs equal the one
+    # before is a repeat, whatever time the step carries.
+    assert same[0] is False
+    assert same[3] is True and same[4] is True and same[6] is True
+
+
+def test_the_step_cost_line_counts_the_repeats():
+    import types
+    from common.hw_link.agent import _StepTally
+
+    tally = _StepTally()
+    for same in (True, True, False, True):
+        server = types.SimpleNamespace(
+            journal_s=0, checkpoint_s=0, disk_wait_s=0, decode_s=0, inputs_same=same
+        )
+        tally.add(0.007, 0.0, {"metrics": {}}, server)
+    assert "inputs_same=3/4" in tally.line()
+
+
+def test_a_train_agent_does_not_count_repeats():
+    server = PiLinkServer("train-controller-hw")
+    assert server.inputs_same is False
+
