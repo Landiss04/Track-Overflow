@@ -11,7 +11,7 @@ from typing import Any
 from PySide6.QtCore import QEventLoop, QObject, QTimer, Signal
 from utils.harness_protocol import LineBuffer, ProtocolError
 from . import protocol as p
-from .codec import expand_reports
+from .codec import expand_reports, expand_view
 from .transport import ByteTransport
 from .manifest import AGENT_VERSION, expected_hash
 
@@ -168,16 +168,19 @@ class HardwareRelay(QObject):
                 if isinstance(line, ProtocolError):
                     raise line
                 incoming = p.decode(p.unframe(line))
-                if incoming.get("op") == "OUTPUTS":
-                    # The Pi sends each wayside's blocks as columns.
-                    try:
+                # The Pi sends each wayside's blocks as columns and a Track
+                # snapshot compressed; open both before anything reads them.
+                try:
+                    if incoming.get("op") == "OUTPUTS":
                         incoming["outputs"] = expand_reports(
                             incoming.get("outputs")
                         )
-                    except (ValueError, KeyError, TypeError) as error:
-                        raise ProtocolError(
-                            f"bad compact outputs: {error}"
-                        ) from error
+                    if "view" in incoming:
+                        incoming["view"] = expand_view(incoming["view"])
+                except (ValueError, KeyError, TypeError) as error:
+                    raise ProtocolError(
+                        f"bad compact reply: {error}"
+                    ) from error
             except ProtocolError as error:
                 self.diagnosticEvent.emit(f"PI_SKIPPED_LINE {error}")
                 # Lines lose bytes mid-way, so a cut VIEW still starts as one;

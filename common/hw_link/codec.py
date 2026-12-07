@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import dataclasses
 import functools
 import itertools
+import json
 import operator
+import zlib
 from typing import Any
 
 
@@ -192,3 +196,55 @@ def _unruns(runs: Any, count: int) -> list[Any]:
         raise ValueError("runs do not add up to the block count")
     return values
 
+
+# -- Track VIEW ----------------------------------------------------------
+#
+# A VIEW part is a wayside's whole definition and report, 26 KB of text that
+# is almost all repeats and is sent five times a second a wayside. On the
+# link only, its snapshot goes as zlib-compressed JSON (13 times smaller for
+# a few hundredths of a ms), which the relay opens before anything reads it.
+
+_VIEW_LIMIT = 16_000_000  # bytes a compressed snapshot may open to
+
+
+def compress_view(view: Any) -> Any:
+    """Return ``view`` with its snapshot as compressed text."""
+    if not isinstance(view, dict) or "snapshot" not in view:
+        return view
+    text = json.dumps(
+        view["snapshot"],
+        allow_nan=False,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    packed = base64.b64encode(zlib.compress(text.encode("utf-8"), 1))
+    return {
+        ("snapshot_z" if key == "snapshot" else key): (
+            packed.decode("ascii") if key == "snapshot" else value
+        )
+        for key, value in view.items()
+    }
+
+
+def expand_view(view: Any) -> Any:
+    """Undo ``compress_view``.
+
+    Raises:
+        ValueError: If the text is damaged or opens to more than it should.
+    """
+    if not isinstance(view, dict) or "snapshot_z" not in view:
+        return view
+    try:
+        opener = zlib.decompressobj()
+        raw = opener.decompress(base64.b64decode(view["snapshot_z"], validate=True), _VIEW_LIMIT)
+        if opener.unconsumed_tail or not opener.eof:
+            raise ValueError("compressed snapshot is cut off or too large")
+        snapshot = json.loads(raw)
+    except (zlib.error, TypeError, UnicodeDecodeError, json.JSONDecodeError, binascii.Error) as error:
+        raise ValueError(f"damaged compressed snapshot: {error}") from error
+    return {
+        ("snapshot" if key == "snapshot_z" else key): (
+            snapshot if key == "snapshot_z" else value
+        )
+        for key, value in view.items()
+    }

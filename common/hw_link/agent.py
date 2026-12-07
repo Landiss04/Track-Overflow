@@ -34,7 +34,7 @@ from typing import Any, Callable, Iterator
 from utils.harness_protocol import LineBuffer, ProtocolError
 from utils.process_speed import keep_full_speed
 from . import protocol as p
-from .codec import compact_reports
+from .codec import compact_reports, compress_view
 from .cores import make_core
 from .manifest import AGENT_VERSION, expected_hash
 
@@ -442,7 +442,7 @@ class PiLinkServer:
                     request["id"],
                     request["tick"],
                     result=result,
-                    view=self.core.view(),
+                    view=compress_view(self.core.view()),
                 )
         except (
             Exception
@@ -563,7 +563,9 @@ class PiLinkServer:
             self.last_view = now
             if parts < 2:
                 yield p.message(
-                    p.VIEW, tick=request["tick"], view=self.core.view()
+                    p.VIEW,
+                    tick=request["tick"],
+                    view=compress_view(self.core.view()),
                 )
             else:
                 self._view_next = 0
@@ -576,7 +578,7 @@ class PiLinkServer:
                 yield p.message(
                     p.VIEW,
                     tick=request["tick"],
-                    view=self.core.view_part(index),
+                    view=compress_view(self.core.view_part(index)),
                 )
 
     def feed(self, data: bytes) -> list[bytes]:
