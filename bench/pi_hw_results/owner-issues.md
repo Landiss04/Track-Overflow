@@ -10,6 +10,7 @@
 | 4. Shared harness and launcher code (optional) | whoever owns the harness; not assigned | `3929c46`, `bf21405` |
 | 5. Track Controller window: PLC details dialog rebuilt while closed | `brabosil3` (as Issue 1; the truth index names Harry Tye as the Track Controller owner) | `1c66aea` |
 | 6. Track Controller: `snapshot_part`, so the display VIEW can go a wayside at a time (only if kept) | `brabosil3` (as Issue 1) | `7ee74a1` |
+| 7. Six waysides on the Track Pi: 3.7 ms more per STEP, 6.0x at 10x | `brabosil3` (as Issue 1) | `49b82d1` (the 4 Dec commits) |
 
 The truth index names **Harry Tye** as the owner of the Track Controller module and leaves the CTC Office unassigned; the assignees above were chosen by the user. If Harry Tye should also be told about Issue 1, add him as a reviewer or mention him in the issue.
 
@@ -178,4 +179,53 @@ It returns the same snapshot as `snapshot()` (same line, time, ticks, ready and 
 2. If it is not wanted, say so: it has no measured gain, and the answer to this issue can simply be "revert".
 
 Undo: `git revert 7ee74a1` removes the Track Controller method and the Pi-link side together. Later edits to the same lines in `host.py` and `agent.py` may need a manual merge; I have not tried it. Reinstall both Pi bundles afterwards.
+
+---
+
+## Issue 7
+
+**Title:** Review: both Track Controllers on all six waysides cost the Track Pi 3.7 ms more per STEP (6.0x at 10x)
+
+**Assignee:** `brabosil3` (as Issue 1). The truth index names Harry Tye as the Track Controller owner; add him as a reviewer if he should decide.
+
+**Body:**
+
+Branch `hw_pi_test`, commit `49b82d1`, which holds the seven 4 Dec commits from `Track-Ctrl-SW` ("SW/HW MUX" and the ones before it). This is a measurement, not a change. The design, with each variant running every wayside every tick, is the Track Controller owner's call.
+
+**What was measured.** Both Pis real, stress schedule (`utils/schedule_stress.json`), 10x, 330 s, the default assignment, laptop plugged in, Pis rebooted before the run. Pi bundle revision `49b82d1`, agent hash `540117c6`.
+
+| | 3 Red waysides (`b8aed83`) | 6 waysides (`49b82d1`) |
+| --- | --- | --- |
+| Speed | 9.68x | **6.04x** |
+| Track Controller reply, median / mean / p95 | 8.74 / 9.13 / 10.9 ms | **13.3 / 13.6 / 15.3 ms** |
+| Ticks over the 10 ms slot | 14% | **100%** |
+| Slowest module on | 96% of ticks | 98% of ticks |
+
+The other six modules' reply times did not change. The Track Controller reply is flat at 13 to 14 ms across the whole run, so this is a steady cost and not jitter.
+
+**Where it goes on the Pi** (the agent's `STEP_COST` log, mean per STEP reply):
+
+| | 3 Red waysides | 6 waysides | Change |
+| --- | --- | --- | --- |
+| Total | 4.8 ms | **8.46 ms** | +3.7 |
+| Core step | 4.3 ms | 6.35 ms | +2.05 |
+| USB write | 0.03 ms | 1.0 ms | +0.97 |
+| Reply build and encode | 0.38 ms | 0.94 ms | +0.56 |
+| Request decode | 0.08 ms | 0.14 ms | +0.06 |
+
+Every STEP is over 7 ms. The harness's 13.3 ms median is the Pi's 8.46 ms plus about 4.8 ms of harness and USB overhead, which was about 4.3 ms before.
+
+**The reply.** Stepped offline with the same six waysides and the starter programs, 93% of the `OUTPUTS` reply is `ctc_reports[].blocks`: one entry per block of every wayside, every tick, about 35 KB for six waysides against about 12 KB for three Red ones. That growth explains the USB write and the reply build, about 1.5 ms of the 3.7 ms. The `VIEW` also grew, to six parts of about 20 KB (2.1 ms each on the Pi, 12.6 ms per VIEW every 0.2 s, against about 4 ms before). The host's cost for the larger VIEW has not been timed.
+
+**What is not shown.** The offline sizes are from a sandbox CPU, so only the ratios mean anything (core step x2.6 to x2.9, reply x2.8). The 4.3 ms baseline ran the earlier channel code and this run runs the new code, so the core step's increase cannot be put down to the six waysides alone. The mixed SW/HW assignment (`config/waysides.json`) was not run, and neither was the six-train demo schedule on this bundle. Nothing was profiled by wayside or by PLC statement.
+
+**Please decide**
+1. Must the Pi step all six waysides every tick, or only the ones assigned to HW? The first is what lets the harness compare both variants everywhere. The second would cut the core step but leave the other waysides uncompared.
+2. Can a wayside's per-block CTC report be sent only for the blocks that changed, or less often than every tick? It is 91% of the reply. The harness compares whole outputs today, so this changes the contract between the Track Controller, the harness and the CTC Office.
+3. Is there a further cut in the core step for six waysides? What is the ceiling?
+4. Does the presentation need 10x? `documents/presentation-plan.md` asks for 10x against a wall timer. At 6.0x the clock would show 6x.
+
+**What it would take to get back.** Reaching 10x needs about 3.5 ms off the harness's 13.3 ms. The reply costs about 1.6 ms of the Pi's extra and the core step about 2 ms. Only both together bring the Pi back to its earlier 4.8 ms and the system to about 9.7x. Either alone leaves it over 10 ms.
+
+To reproduce, on Windows with both Pis installed from `49b82d1`: `python bench\per_module.py --system --window --schedule utils\schedule_stress.json --seconds 330`, then read `grep STEP_COST /var/lib/track-overflow/agent.log` on the Track Pi.
 
