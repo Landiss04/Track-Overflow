@@ -21,6 +21,7 @@ from common.harness.wayside_mask import (
     SyncCheck,
     assignment_text,
     combine,
+    driven_by,
     load_assignment,
 )
 from utils.starter_programs import starter_program
@@ -294,6 +295,22 @@ class Mask(unittest.TestCase):
             [True, False, True, False, True, False])
 
 
+class Driven(unittest.TestCase):
+    """Which waysides one variant drives, in report order."""
+
+    def test_the_default_split_and_the_example_file(self) -> None:
+        self.assertEqual(
+            driven_by(DEFAULT_ASSIGNMENT, HW), ["Red-1", "Red-2", "Red-3"])
+        self.assertEqual(
+            driven_by(DEFAULT_ASSIGNMENT, SW), ["Green-1", "Green-2", "Green-3"])
+        self.assertEqual(
+            driven_by(_mixed(), HW), ["Green-2", "Red-1", "Red-3"])
+
+    def test_a_variant_that_drives_nothing(self) -> None:
+        all_sw = {name: SW for name in WAYSIDES}
+        self.assertEqual(driven_by(all_sw, HW), [])
+
+
 class Check(unittest.TestCase):
     """The two variants' full outputs, compared before the mask."""
 
@@ -402,6 +419,30 @@ class Check(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertIn("Red-3 (RTC-03), HW drives it: database: SW loaded, "
                       "HW not loaded", events[0][2])
+
+    def test_a_wayside_the_hardware_does_not_drive_may_be_left_off_it(self) -> None:
+        # The hardware controller loads only the waysides it drives, so the
+        # others are not "not loaded" there: there is nothing to compare.
+        outputs = Both().step()
+        ours = {name for name, who in _mixed().items() if who == SW}
+        outputs[HW]["ctc_reports"] = [
+            report for report in outputs[HW]["ctc_reports"]
+            if report["wayside_id"] not in ours
+        ]
+        self.assertEqual(len(outputs[HW]["ctc_reports"]), 3)
+        self.assertEqual(
+            SyncCheck(_mixed()).compare(outputs[SW], outputs[HW]), [])
+
+    def test_a_wayside_the_hardware_drives_is_still_compared(self) -> None:
+        outputs = Both().step()
+        ours = {name for name, who in _mixed().items() if who == SW}
+        outputs[HW]["ctc_reports"] = [
+            report for report in outputs[HW]["ctc_reports"]
+            if report["wayside_id"] not in ours and report["wayside_id"] != "Red-3"
+        ]
+        events = SyncCheck(_mixed()).compare(outputs[SW], outputs[HW])
+        self.assertEqual(len(events), 1)
+        self.assertIn("Red-3", events[0][2])
 
     def test_a_long_list_is_cut_short(self) -> None:
         both = Both()

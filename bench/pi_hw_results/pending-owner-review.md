@@ -7,6 +7,7 @@
 | 1 | Track Controller window: `TrackCtrlHw/ui/TrackController.qml` | `1c66aea` | Harry Tye | Yes. Draft is Issue 5 in `owner-issues.md`. The redraw fell from 7.5 ms to 1.3 ms; the speed gain alone is not resolved by one run |
 | 2 | Track Controller module: `TrackCtrlHw/track_ctrl_hw/controller.py` (`snapshot_part`) | `7ee74a1` | Harry Tye | Ignored (decided 7 Dec): left in, no revert, no further issue. Posted as #68 and closed with the owner's "NO"; see section 2 |
 | 3 | Shared harness window: `common/harness/window.py`, `common/harness/measure.py` | `10fc13a`, `52d88b2` | unassigned | Measurement tool only; `app.py` is no longer touched. Strip before the merge, or add to Issue 4 |
+| 4 | The hardware Track Controller loads only the waysides it drives: `common/harness/wayside_mask.py` (`driven_by`, `SyncCheck.compare`), `common/harness/app.py`, `common/harness/measure.py` | this branch, see `git log` | Harry Tye (the owner's own request in #69) | Yes if it measures well; see section 4 |
 
 ## 1. The closed PLC details dialog is rebuilt on every refresh
 
@@ -31,3 +32,10 @@ Adds `HwTrackController.snapshot_part(index)`, used by the Pi agent to send the 
 ## Measurement code still on the branch
 
 Pi-link side, yours to keep or strip before the merge: `VIEW_COST` and `STEP_COST` in `common/hw_link/agent.py` (they change the agent hash, so the Pis need a reinstall to drop them), `HOST_VIEW_COST` in `common/hw_link/relay.py`, `common/hw_link/remote_track.py` and `common/hw_link/host.py`. `VIEW_INTERVAL_S` is back at 0.2 s.
+
+## 4. The hardware Track Controller loads only the waysides it drives
+
+Asked for by the owner in #69 ("Only step the waysides HW is assigned to"). The harness gives the HW host process `--waysides` with the names it drives, from the assignment (`driven_by` in `wayside_mask.py`), in `app.py` and `measure.py`. The host (`common/hw_link/host.py`, Pi-link) loads only those starters. `SyncCheck.compare` skips a wayside the HW neither drives nor reports, so no "not loaded" mismatch is raised for it; one the HW drives and has not loaded is still reported.
+
+**What it costs:** the SW and HW comparison covers only the waysides HW drives (the SW controller's own waysides are no longer cross-checked), and the Track HW window lists only those waysides. **Why:** six waysides on the Pi cost 7.7 ms a STEP against about 4.8 ms for three, and the run was 6.4x against 9.7x. Estimate before it was built: about 9.9x, range 8.8x to 10x. Undo: `git revert` the commit.
+

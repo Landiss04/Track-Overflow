@@ -69,7 +69,11 @@ from common.harness.pi_config import (
     resolve_pi_modes,
 )
 from common.harness.supervisor import HarnessStartError
-from common.harness.wayside_mask import DEFAULT_ASSIGNMENT, load_assignment
+from common.harness.wayside_mask import (
+    DEFAULT_ASSIGNMENT,
+    driven_by,
+    load_assignment,
+)
 from utils.event_log import EventLog
 
 APPLICATION_NAME = "TrackOverflow"
@@ -187,6 +191,13 @@ def _specs(
     if _presses_run(options):
         ctc_options += ["--run-delay-s", str(AUTO_RUN_DELAY_S)]
     wayside_options = ["--load-starters"] if options.load_starters else []
+    # The hardware controller loads only the waysides it drives.
+    hw_options = list(wayside_options)
+    if options.load_starters:
+        hw_options += [
+            "--waysides",
+            ",".join(driven_by(options.assignment, TRACK_CONTROLLER_HW)),
+        ]
     for order in options.dispatch:
         ctc_options += ["--dispatch", order]
     if options.schedule is not None:
@@ -195,7 +206,7 @@ def _specs(
     module_options = {
         CTC_OFFICE: ctc_options,
         TRACK_CONTROLLER_SW: wayside_options,
-        TRACK_CONTROLLER_HW: list(wayside_options),
+        TRACK_CONTROLLER_HW: hw_options,
         TRAIN_CONTROLLER_HW: [],
         TRAIN_CONTROLLER_SW: [],
     }

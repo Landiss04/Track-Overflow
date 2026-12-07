@@ -24,6 +24,34 @@ from .relay import HardwareRelay
 from .transport import ByteTransport, ProcessTransport, SerialTransport
 
 
+_WAYSIDES = [
+    (line, number) for line in ("Green", "Red") for number in (1, 2, 3)
+]
+
+
+def _starters(only: str | None) -> list[tuple[str, int]]:
+    """Return the (line, number) of the starter waysides to load.
+
+    Args:
+        only: Comma separated wayside names such as ``Red-1,Red-3``, or None
+            for all six.
+
+    Raises:
+        ValueError: If a name is not one of the six waysides.
+    """
+    if only is None:
+        return list(_WAYSIDES)
+    wanted = [name for name in only.split(",") if name]
+    known = {f"{line}-{number}" for line, number in _WAYSIDES}
+    unknown = [name for name in wanted if name not in known]
+    if unknown:
+        raise ValueError(f"--waysides: not a wayside: {', '.join(unknown)}")
+    return [
+        (line, number) for line, number in _WAYSIDES
+        if f"{line}-{number}" in wanted
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one host relay; simulated agents require an explicit test option."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -38,6 +66,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--load-starters", action="store_true")
     parser.add_argument(
+        "--waysides",
+        help="with --load-starters, only these waysides, comma separated "
+        "(Green-1 to Red-3); the hardware controller loads only the ones "
+        "it drives. Without it, all six.",
+    )
+    parser.add_argument(
         "--pi-log", type=Path, help="durable host recovery trace"
     )
     parser.add_argument("--engineer-gains", type=float, nargs=2)
@@ -46,6 +80,10 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("drop-after", "reboot-at-tick"):
         parser.add_argument("--pi-" + flag, type=int)
     options = parser.parse_args(argv)
+    try:
+        starters = _starters(options.waysides)
+    except ValueError as error:
+        parser.error(str(error))
     if not options.test_pi and any(
         getattr(options, "pi_" + key.replace("-", "_"))
         for key in ("delay-ms", "jitter-ms", "drop-after", "reboot-at-tick")
@@ -185,17 +223,16 @@ def main(argv: list[str] | None = None) -> int:
         if options.module == "track-controller-hw" and options.load_starters:
             from track_ctrl_hw.territory import load_territory_file
 
-            for line in ("Green", "Red"):
-                for number in (1, 2, 3):
-                    territory = load_territory_file(
-                        ROOT / "TrackCtrlHw/data/waysides"
-                        / f"{line.lower()}_wayside_{number}"
-                        "_integration_test.json"
-                    )
-                    remote.load_territory(territory)
-                    remote.load_program(
-                        territory.wayside_id, *starter_program(line, number)
-                    )
+            for line, number in starters:
+                territory = load_territory_file(
+                    ROOT / "TrackCtrlHw/data/waysides"
+                    / f"{line.lower()}_wayside_{number}"
+                    "_integration_test.json"
+                )
+                remote.load_territory(territory)
+                remote.load_program(
+                    territory.wayside_id, *starter_program(line, number)
+                )
         if options.module == "train-controller-hw" and options.engineer_gains:
             relay.call_action(
                 "test_engineer_gains",

@@ -20,7 +20,7 @@ The assignment is a JSON object naming every wayside of both lines once,
 from __future__ import annotations
 
 __all__ = [
-    "DEFAULT_ASSIGNMENT", "SyncCheck", "VARIANTS", "WAYSIDES",
+    "DEFAULT_ASSIGNMENT", "SyncCheck", "VARIANTS", "WAYSIDES", "driven_by",
     "assignment_text", "combine", "load_assignment", "validate_assignment",
 ]
 
@@ -59,6 +59,13 @@ DEFAULT_ASSIGNMENT: Mapping[str, str] = {
     name: TRACK_CONTROLLER_SW if line == "Green" else TRACK_CONTROLLER_HW
     for name, (line, _) in WAYSIDES.items()
 }
+
+
+
+def driven_by(assignment: Mapping[str, str], module: str) -> list[str]:
+    """Return the waysides ``module`` drives, in report order."""
+    return [name for name in WAYSIDES if assignment[name] == module]
+
 
 _COMMANDS = {
     "track_circuits": "speed and authority",
@@ -302,16 +309,23 @@ class SyncCheck:
         self._compared = True
         ours = _by_wayside(TRACK_CONTROLLER_SW, sw)
         theirs = _by_wayside(TRACK_CONTROLLER_HW, hw)
-        if ours == theirs and not self._seen:
+        # The hardware controller loads only the waysides it drives, so one
+        # it neither drives nor reports is not "not loaded": it is not run.
+        run = {
+            name: (line, ids) for name, (line, ids) in WAYSIDES.items()
+            if name in theirs
+            or self._assignment[name] == TRACK_CONTROLLER_HW
+        }
+        if {n: ours.get(n) for n in run} == theirs and not self._seen:
             return []
         # While only one of them has started a line up, the other holds it
         # fail-safe: that is the mismatch, and every block's follows from it.
         starting = {
-            line for name, (line, _) in WAYSIDES.items()
+            line for name, (line, _) in run.items()
             if _ready(ours, name) != _ready(theirs, name)
         }
         events: list[Event] = []
-        for name, (line, ids) in WAYSIDES.items():
+        for name, (line, ids) in run.items():
             differ = _differences(
                 ours.get(name), theirs.get(name), line in starting
             )

@@ -59,7 +59,11 @@ from common.harness.modules import (
     system_specs,
 )
 from common.harness.pi_config import PI_MODES, resolve_pi_modes
-from common.harness.wayside_mask import DEFAULT_ASSIGNMENT, load_assignment
+from common.harness.wayside_mask import (
+    DEFAULT_ASSIGNMENT,
+    driven_by,
+    load_assignment,
+)
 from utils.event_log import EventLog
 from utils.process_speed import keep_full_speed
 from utils.system_clock import ALLOWED_SPEEDS, DEFAULT_TICK_S
@@ -209,7 +213,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if options.speed != 1:
             module_options[CTC_OFFICE] += ["--speedup-at-tick", "0"]
         module_options[TRACK_CONTROLLER_SW] = ["--load-starters"]
-        module_options[TRACK_CONTROLLER_HW] = ["--load-starters"]
+        # The hardware controller loads only the waysides it drives.
+        module_options[TRACK_CONTROLLER_HW] = [
+            "--load-starters",
+            "--waysides",
+            ",".join(driven_by(options.assignment, TRACK_CONTROLLER_HW)),
+        ]
         # The engineer's gains go to both Train Controllers, as the launcher
         # does, so a Red train released to the hardware controller runs
         # instead of waiting for them (D024).
