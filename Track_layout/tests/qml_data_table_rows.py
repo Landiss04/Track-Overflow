@@ -21,7 +21,11 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
-from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
+from PySide6.QtCore import (  # noqa: E402
+    QCoreApplication,
+    QUrl,
+    qInstallMessageHandler,
+)
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtQml import QQmlComponent, QQmlEngine  # noqa: E402
 from PySide6.QtQuick import QQuickItem  # noqa: E402
@@ -108,3 +112,28 @@ def test_a_longer_table_than_ever_shows_every_row(
     assert len(shown) == 6
     set_rows(table, 2)
     assert sum(b.isVisible() for b in row_buttons(table)) == 2
+
+
+def test_rows_set_to_null_after_growing_hide_every_row(
+    table: QQuickItem,
+) -> None:
+    """Check rows set to null, with row widgets kept, raise no error.
+
+    Before the capacity change a null ``rows`` meant no delegates; now
+    the kept ones still evaluate ``rows[index]``.
+    """
+    warnings: list[str] = []
+
+    def collect(_mode, _context, message: str) -> None:
+        warnings.append(message)
+
+    set_rows(table, 4)
+    previous = qInstallMessageHandler(collect)
+    try:
+        table.setProperty("rows", None)
+        for _ in range(10):
+            QCoreApplication.processEvents()
+    finally:
+        qInstallMessageHandler(previous)
+    assert sum(b.isVisible() for b in row_buttons(table)) == 0
+    assert not [w for w in warnings if "TypeError" in w], warnings

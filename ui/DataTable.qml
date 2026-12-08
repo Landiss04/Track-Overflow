@@ -83,7 +83,8 @@ ColumnLayout {
             id: rowControl
             required property int index
             // Empty for a row past the end: it is hidden, not dropped.
-            readonly property var modelData: root.rows[index] ?? ({})
+            // Rows set to null after the table grew must not throw.
+            readonly property var modelData: (root.rows ?? [])[index] ?? ({})
             visible: rowControl.index < (root.rows ? root.rows.length : 0)
             Layout.fillWidth: true
             implicitHeight: cells.implicitHeight
