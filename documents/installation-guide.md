@@ -89,6 +89,15 @@ Do part A once for each board, and part B whenever a board gets a new archive.
 
    `cmdline.txt` must stay one line. The last command shows it.
 
+6. Give the board a name that tells it apart from the other one, so the
+   prompt and the logs show which Pi you are on. Run this on the Track
+   Controller Pi. On the Train Controller Pi, use `train-pi`. The new name
+   shows the next time you sign in.
+
+   ```sh
+   sudo hostnamectl set-hostname track-pi
+   ```
+
 ### B. Install an archive (each time)
 
 1. On the Windows PC, get the archive's checksum. In PowerShell, in the folder
