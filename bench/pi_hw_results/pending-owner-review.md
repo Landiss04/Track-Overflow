@@ -47,3 +47,13 @@ Asked for by the owner in #69 ("Only step the waysides HW is assigned to"). The 
 **Measured** (a Linux container, random points, 2,000 calls): 0.184 ms per call before, 0.023 ms after; at 2 kHz that is about 37% of one core before and 5% after. Not measured: on Windows, or the effect on the system run's speed with a moving mouse. The cause of the speed drop is a hypothesis from reading code (CTC Office stalls of 52 to 66 ms in the mouse run).
 
 **Status:** committed on `hw_pi_test` (a test branch). **To do: post a review issue to the CTC Office owner (`Landiss04`, as in `owner-issues.md`) later; the user decides when.** Not posted. Undo: `git revert` the commit.
+
+## 6. Track Model: the block table is rebuilt only when its rows change
+
+`TrackModelState` (`Track_layout/track_model/state.py`) emitted `changed` on every window refresh (every 100 ms while steps arrive), which re-bound all 150 block rows of the table (13 cells each) on the GUI thread, the one that answers the harness's steps. It now builds the rows on each refresh, keeps the last list, and emits a new `blockRowsChanged` only when the list differs; `blockRows` notifies on that. Nothing else changed: `changed` still fires as before for everything else, and the filter, line and selection changes still signal the table. The QML is unchanged.
+
+**Tests** (`Track_layout/tests/test_block_rows_signal.py`, written first, all three failed on the old code with no `blockRowsChanged`): an unchanged refresh stays quiet, a train entering a block signals once, the filter and the line signal. The Track Model suite: 319 passed.
+
+**Measured** (Linux container, software rendering, a refresh with no train moving, 40 refreshes): 8.6 ms before, 1.2 ms after. The table was about 7.5 of the 8.6 ms (with the table emptied by a filter: 1.1 ms). Not measured: Windows; how often the rows really change in the stress run (a refresh that changes a row still costs about the old 8 ms); any effect on the system run's speed.
+
+**Status:** committed on `hw_pi_test` (a test branch), not posted. To do later: a review issue to the Track Model owner. Undo: `git revert` the commit.

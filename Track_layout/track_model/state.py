@@ -49,6 +49,7 @@ class TrackModelState(QObject):
     """Bindable view of one Track Model for the Track Model UI."""
 
     changed = Signal()
+    blockRowsChanged = Signal()
     runningChanged = Signal()
     viewChanged = Signal()
     linesChanged = Signal()
@@ -74,14 +75,29 @@ class TrackModelState(QObject):
         self._pause_timer.setSingleShot(True)
         self._pause_timer.setInterval(PAUSED_AFTER_MS)
         self._pause_timer.timeout.connect(lambda: self._set_running(False))
+        self._block_rows: list[dict[str, Any]] = []
+        self._block_rows = self._build_block_rows()
 
     # -- host hooks --------------------------------------------------------
+
+    def _notify(self) -> None:
+        """Tell the window something changed.
+
+        The block table is the heaviest thing in it: re-binding its rows
+        costs most of a refresh, on the thread that answers the
+        harness's steps. So it is told only when its rows differ.
+        """
+        self.changed.emit()
+        rows = self._build_block_rows()
+        if rows != self._block_rows:
+            self._block_rows = rows
+            self.blockRowsChanged.emit()
 
     @Slot()
     def refresh(self) -> None:
         """Re-read the module after a step or an action."""
         self._snap = self._model.snapshot()
-        self.changed.emit()
+        self._notify()
 
     @Slot()
     def mark_step(self) -> None:
@@ -159,7 +175,7 @@ class TrackModelState(QObject):
         self.linesChanged.emit()
         self.viewChanged.emit()
         self._on_ui_action()
-        self.changed.emit()
+        self._notify()
 
     @Slot()
     def clearLoadMessage(self) -> None:
@@ -177,20 +193,23 @@ class TrackModelState(QObject):
         if line in self._lines and line != self._line:
             self._line = line
             self.viewChanged.emit()
-            self.changed.emit()
+            self._notify()
 
     @Slot(str)
     def setFilter(self, text: str) -> None:
         """Show only blocks whose ID or station contains ``text``."""
         if text != self._filter:
             self._filter = text
-            self.changed.emit()
+            self._notify()
 
     # -- tables ------------------------------------------------------------
 
-    @Property(list, notify=changed)
+    @Property(list, notify=blockRowsChanged)
     def blockRows(self) -> list[dict[str, Any]]:
         """Blocks on the current line, after the filter."""
+        return self._block_rows
+
+    def _build_block_rows(self) -> list[dict[str, Any]]:
         out = self._snap.outputs.controller
         circuit = self._snap.track_circuit
         needle = self._filter.strip().upper()
@@ -310,7 +329,7 @@ class TrackModelState(QObject):
         if block_id != self._selected:
             self._selected = block_id
             self.viewChanged.emit()
-            self.changed.emit()
+            self._notify()
 
     @Property(str, notify=changed)
     def selectedSignal(self) -> str:
