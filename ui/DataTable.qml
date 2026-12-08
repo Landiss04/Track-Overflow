@@ -1,9 +1,12 @@
 // Small operator tables, style guide 6.6. The host supplies scrolling.
 // ponytail: Repeater suits small tables; use TableView for virtualized datasets.
 // Rows are kept by index: a new rows array updates each row's cells in
-// place, and rows are made or dropped only when the count changes. A
-// Repeater over the array itself rebuilt every row on any change, which
-// took up to a second for the Track Model's 150 blocks.
+// place. A Repeater over the array itself rebuilt every row on any change,
+// which took up to a second for the Track Model's 150 blocks. A Repeater
+// over a count rebuilds every row whenever the count changes too, so the
+// count only ever grows: rows past the current length are hidden, not
+// dropped, and a table that goes 150, 76, 150 rows (the Track Model
+// changing line) builds its rows once.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -20,6 +23,15 @@ ColumnLayout {
     // the view while the rows scroll beneath it.
     property Flickable stickyFlickable: null
     signal rowActivated(int index, var row)
+    // The most rows the table has had; the Repeater's count.
+    property int capacity: 0
+    function growCapacity() {
+        const count = root.rows ? root.rows.length : 0;
+        if (count > root.capacity)
+            root.capacity = count;
+    }
+    onRowsChanged: growCapacity()
+    Component.onCompleted: growCapacity()
     spacing: 0
     opacity: enabled ? 1.0 : 0.42
 
@@ -66,13 +78,13 @@ ColumnLayout {
         }
     }
     Repeater {
-        model: root.rows ? root.rows.length : 0
+        model: root.capacity
         delegate: Button {
             id: rowControl
             required property int index
-            // Empty for a moment while a shorter array replaces a
-            // longer one, until the count catches up.
+            // Empty for a row past the end: it is hidden, not dropped.
             readonly property var modelData: root.rows[index] ?? ({})
+            visible: rowControl.index < (root.rows ? root.rows.length : 0)
             Layout.fillWidth: true
             implicitHeight: cells.implicitHeight
             padding: 0
