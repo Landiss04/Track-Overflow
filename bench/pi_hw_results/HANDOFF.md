@@ -13,7 +13,16 @@ Stress schedule `utils/schedule_stress.json`, 10x, 330 s, both Pis real, laptop 
 | + compact reports, compressed VIEW | 6.40x | 12.54 ms | 7.67 ms |
 | **+ HW loads only the waysides it drives** | **10.00x** | **7.07 ms** | **3.17 ms** |
 
-The last run: 32,998 of 33,001 ticks, 0 slips, 4.5% of ticks over 10 ms, Track HW p95 8.67 ms. One run so far.
+The first 10x run: 32,998 of 33,001 ticks, 0 slips, 4.5% of ticks over 10 ms, Track HW p95 8.67 ms.
+
+Repeat and mixed runs (8 Dec, same stress schedule, both Pis real, user's Windows machine; Pi reboot before the runs not confirmed):
+
+| Run | Speed | Ticks | Slips | Over 10 ms | Track HW median / p95 / p99 |
+| --- | --- | --- | --- | --- | --- |
+| Repeat, default assignment | 10.00x | 33,001 / 33,001 | 0 | 4.5% | 7.01 / 8.49 / 13.74 ms |
+| Mixed (`--wayside-config config\waysides.json`) | 10.00x | 33,001 / 33,001 | 0 | 6.3% | 7.67 / 9.59 / 23.86 ms |
+
+The 10x repeats, and the mixed assignment holds it too, with less margin. Pi time per STEP on the mixed run: 3.77 to 3.84 ms (`core_ms` 3.12 to 3.17), against 3.17 ms in the first 10x run; `max_ms` 4.2 to 5.9, `over_7ms` 0 in every window. So the Pi does not cause the p99 rise to 23.9 ms; it is not traced (USB link or host). Not checked on the mixed run: the Track HW window listing only Red-1 to Red-3, mismatch events, the six-train demo schedule. CSVs: `..\hw-pi-runs-dec\tick-hw-own.csv`, `tick-hw-mixed.csv`.
 
 ## What is built, and where
 
@@ -42,7 +51,7 @@ Both Pis run bundle revision `564f6fe`, agent hash `a195995533d763f98aee5cd4098b
 
 ## Open
 
-- The user runs the stress run once more, then the mixed assignment on the Pis (`--wayside-config config\waysides.json`: HW drives Green-2, Red-1, Red-3).
+- Done 8 Dec: the repeat run and the mixed assignment on the Pis, both 10.00x (see Where it stands). Still open: why the mixed run's Track HW p99 is 24 ms.
 - Draft the #69 comment with the 10.00x result (what changed, the table, the cost, the harness files for Harry to review) and post it when the user says.
 - Not checked: the mixed assignment on the Pis, the six-train demo schedule (`common/harness/scenarios/presentation-demo.json`), the Track HW window (should list only Red-1 to Red-3), and the harness's mismatch events on the real Pis.
 - Failing tests unrelated to this work: 7 in `common/harness/tests` (`test_green_follower` also fails on `Track-Ctrl-SW`; the window-state focus probe; 5 in `test_red_owner_diagnostics`), and 2 `test_bringup` bundle-parse tests in the container.
