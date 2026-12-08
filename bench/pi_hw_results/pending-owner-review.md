@@ -67,3 +67,11 @@ Asked for by the owner in #69 ("Only step the waysides HW is assigned to"). The 
 **Measured** (`bench/tools/uicost_trackmodel.py`, Linux container, software rendering, median per switch over 30): a Track Model line switch 512 ms before, 26 ms after (about 20x); the same with the window never shown. Windows timings, and the effect on the system run's speed, are not measured. The cause of the Track Model's 338 ms and 402 ms stalls in the mouse runs is a hypothesis; they were seen while you switched tabs and lines.
 
 **Status:** committed on `hw_pi_test` (a test branch), not posted. To do later: a review issue to the owners of the shared UI components. Undo: `git revert` the commit.
+
+## 8. Track Controller window titles say which controller it is
+
+`TrackCtrlHw/ui/Main.qml:12` was titled "CTC / Train System — Track Controller" and `TrackCtrlSW/ui/Main.qml:18` "Track Controller — " plus the selected controller (for example "Track Controller — GTC-01"). With both Track Controllers on both lines, the taskbar could not tell them apart. They are now "HW Track Controller" and "SW Track Controller". **The software title no longer shows the selected controller (GTC-01 and so on).** The change was asked for by the user on 8 Dec and made on this branch; it is also in the owners' issues #70 (HW, `brabosil3`) and #73 (SW, `h-tye`), which asked the owners to make it and can be closed or updated to point at the commit.
+
+**Tests** (`TrackCtrlHw/tests/test_window_title.py`, `TrackCtrlSW/tests/test_window_title.py`; written first, both failed on the old titles): each reads its `ui/Main.qml` and checks the first `title:` line. They test the source text, not the opened window. Suites: Track Controller HW 129 passed; Track Controller SW 269 passed.
+
+**Status:** committed on `hw_pi_test` (a test branch). Undo: `git revert` the commit.
