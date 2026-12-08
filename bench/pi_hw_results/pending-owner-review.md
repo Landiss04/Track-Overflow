@@ -39,3 +39,11 @@ Asked for by the owner in #69 ("Only step the waysides HW is assigned to"). The 
 
 **What it costs:** the SW and HW comparison covers only the waysides HW drives (the SW controller's own waysides are no longer cross-checked), and the Track HW window lists only those waysides. **Why:** six waysides on the Pi cost 7.7 ms a STEP against about 4.8 ms for three, and the run was 6.4x against 9.7x. Estimate before it was built: about 9.9x, range 8.8x to 10x. Undo: `git revert` the commit.
 
+
+## 5. CTC Office: map hover test skips blocks the pointer is not near
+
+`TrackMapModel.blockAt` (`CTC-Office/ctc_ui/track_map.py`) runs on every mouse event over the track map (`TrackMap.qml`, `updateHover`), on the GUI thread, and measured the distance to all 226 drawn blocks each time. It now keeps each block's bounding box (built once in `__init__`) and skips a block whose box, widened by the tolerance, does not contain the point. The answer is the same: `test_block_at_matches_a_full_scan` compares it with a full scan over a grid at two tolerances, and `test_block_at_measures_only_nearby_pieces` (fails on the old code: 226 distance calls, limit 56) checks the work done.
+
+**Measured** (a Linux container, random points, 2,000 calls): 0.184 ms per call before, 0.023 ms after; at 2 kHz that is about 37% of one core before and 5% after. Not measured: on Windows, or the effect on the system run's speed with a moving mouse. The cause of the speed drop is a hypothesis from reading code (CTC Office stalls of 52 to 66 ms in the mouse run).
+
+**Status:** committed on `hw_pi_test` (a test branch). **To do: post a review issue to the CTC Office owner (`Landiss04`, as in `owner-issues.md`) later; the user decides when.** Not posted. Undo: `git revert` the commit.

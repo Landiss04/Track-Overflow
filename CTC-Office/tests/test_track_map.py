@@ -130,6 +130,38 @@ class BlockLabelTest(unittest.TestCase):
         # A line the map hides is never hit.
         self.assertEqual(self.model.blockAt(x, y, 5.0, 1), {})
 
+    def test_block_at_matches_a_full_scan(self) -> None:
+        # The speed-up must not change what is found: compare with the
+        # nearest piece over every piece, on a grid across the map.
+        from ctc_ui.track_map import distance_to_piece
+        for tolerance in (3.0, 10.0):
+            for x in range(0, int(MAP_WIDTH), 37):
+                for y in range(0, int(MAP_HEIGHT), 41):
+                    best = None
+                    for (line, block_id), piece in self.model._pieces.items():
+                        distance = distance_to_piece((x, y), piece)
+                        if distance <= tolerance and (
+                                best is None or distance < best[0]):
+                            best = (distance, line, block_id)
+                    expected = ({} if best is None
+                                else {"line": best[1], "blockId": best[2]})
+                    self.assertEqual(
+                        self.model.blockAt(float(x), float(y),
+                                           tolerance, 0), expected,
+                        (x, y, tolerance))
+
+    def test_block_at_measures_only_nearby_pieces(self) -> None:
+        # One pointer event must not walk every drawn block's segments
+        # (it runs on the GUI thread for each mouse move).
+        from unittest import mock
+        x, y = self.blocks[("Green", "24")]["mid"]
+        with mock.patch("ctc_ui.track_map.distance_to_piece",
+                        wraps=__import__("ctc_ui.track_map",
+                                         fromlist=["x"]).distance_to_piece
+                        ) as spy:
+            self.model.blockAt(x, y, 10.0, 0)
+        self.assertLess(spy.call_count, len(self.model._pieces) // 4)
+
     def test_block_lookups(self) -> None:
         # QML asks for single blocks and small sets, never loops over
         # all of them (that re-reads the whole list per element).

@@ -272,6 +272,12 @@ class TrackMapModel(QObject):
             (b["line"], b["blockId"]): list(zip(b["points"][::2],
                                                 b["points"][1::2]))
             for b in self._map["blocks"]}
+        # Each piece's bounding box, so blockAt skips the pieces the
+        # pointer is nowhere near: it runs for every mouse move.
+        self._boxes = {
+            key: (min(x for x, _ in piece), min(y for _, y in piece),
+                  max(x for x, _ in piece), max(y for _, y in piece))
+            for key, piece in self._pieces.items()}
 
     @Slot(list, result=list)
     def placeTrains(self, trains: list[dict[str, Any]]  # noqa: N802
@@ -314,6 +320,10 @@ class TrackMapModel(QObject):
         best: tuple[float, str, str] | None = None
         for (line, block_id), piece in self._pieces.items():
             if line not in shown:
+                continue
+            left, top, right, bottom = self._boxes[(line, block_id)]
+            if (x < left - tolerance or x > right + tolerance
+                    or y < top - tolerance or y > bottom + tolerance):
                 continue
             distance = distance_to_piece((x, y), piece)
             if distance <= tolerance and (best is None
