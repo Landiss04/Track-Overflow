@@ -256,6 +256,26 @@ class CountTest(unittest.TestCase):
                      limit.at), (*expected, "switch", switch))
 
 
+    def test_other_stops_never_leave_it_on_a_locking_block(self) -> None:
+        # SCRUM-140: the switch is checked before any other reason in
+        # each step, so an occupied, closed, reserved or no longer
+        # granted block just past the switch still ends the count off
+        # its locking blocks (Green 76 and 77), at 75.
+        for obstructions, reserved, keep in (
+                ({"77": "occupied"}, {}, None),
+                ({"77": "closed"}, {}, None),
+                ({"78": "occupied"}, {}, None),
+                ({}, {"77": "T9"}, None),
+                ({}, {}, ("73", "74", "75", "76"))):
+            with self.subTest(obstructions=obstructions, reserved=reserved,
+                              keep=keep):
+                limit = authority(_GREEN, "73", "80", obstructions,
+                                  {"76": "reverse"}, reserved, keep)
+                self.assertEqual(limit.end_block_id, "75")
+                self.assertNotIn(limit.end_block_id,
+                                 _GREEN.locking_blocks("76"))
+
+
 class GapTest(unittest.TestCase):
     """No authority ends next to another train's block or authority:
     the waysides would hold both trains (Landis 2026-10-28)."""
