@@ -34,8 +34,8 @@ filled in.
 |---|---|---|---|
 | Installation (Track Ctrl + Train Ctrl + Track Circuits, 20 hr/device) | 257 devices × 20 hr = 5,140 hr | $75/hr | $385,500 |
 | Cable Installation | 65,948 ft | $18/ft | $1,187,064 |
-| Software Engineering | 980 hr — professor's course estimate: 10 hr/week/person × 7 people × 14 weeks | $125/hr | $122,500 |
-| **Labor subtotal** | | | **$1,695,064** |
+| Software Engineering | 955 hr — team Time Spent logged in JIRA, Iterations 1–3 and WP3 | $125/hr | $119,375 |
+| **Labor subtotal** | | | **$1,691,939** |
 
 ## Overhead
 
@@ -48,19 +48,19 @@ Materials unburdened, so 200% overhead is applied to Materials only.
 ## Total COGS
 
 $$\text{COGS} = 3 \times \text{Materials} + \text{Labor}$$
-$$\text{COGS} = 3 \times \$1,309,480 + \$1,695,064 = \$5,623,504$$
+$$\text{COGS} = 3 \times \$1,309,480 + \$1,691,939 = \$5,620,379$$
 
 ## Price at 30% COGS target
 
-$$\text{Price} = \text{COGS} / 0.30 = \$5,623,504 / 0.30 = \$18,745,013$$
+$$\text{Price} = \text{COGS} / 0.30 = \$5,620,379 / 0.30 = \$18,734,597$$
 
-Offer price: **≈ $18,745,013**.
+Offer price: **≈ $18,734,597**.
 
 ## Summary
 
-Total COGS of **$5,623,504** breaks down as ~23% materials (parts), ~30% labor, and
+Total COGS of **$5,620,379** breaks down as ~23% materials (parts), ~30% labor, and
 ~47% overhead (200% applied to materials only, since the labor rates are already
-fully burdened). At a 30% COGS target, the offer price is **≈ $18,745,013**. Cable
+fully burdened). At a 30% COGS target, the offer price is **≈ $18,734,597**. Cable
 and its installation are the single largest cost driver — together ~33% of COGS —
 because the deployed Green+Red layout is ~65,948 ft of track.
 
@@ -69,10 +69,8 @@ because the deployed Green+Red layout is ~65,948 ft of track.
 - **Fleet size (N = 20) is a team decision, not a specified requirement.** The SRS
   only guarantees "2+ trains per line" will run; if the customer's actual fleet
   differs, Materials and Installation Labor both scale by $6,500 per train.
-- **Software Engineering hours (980) are the professor's planning estimate**
-  (10 hr/week/person × 7 people × 14 weeks), not tracked actuals. Real engineering
-  hours for a from-scratch build of this scope are routinely under-estimated by
-  course-level planning formulas, and the labor rate here assumes the team's
+- **Software Engineering hours (955) are the team's logged course hours** (JIRA
+  Time Spent; the JIRA estimate was 960 hr). The labor rate assumes the team's
   course effort maps 1:1 onto a real engineering team's billable hours.
 - **Cable footage is modeled as equal to track length**, not actual conduit/trench
   routing distance (which is typically longer than the rail itself due to
