@@ -8,10 +8,6 @@ internal links were adjusted so the sections nest under one document.
 
 **Status notes** (flagged, not silently fixed):
 
-- The Train Controller section's screenshots
-  (`user-help-figures/train-controller/*.png`) are not yet committed to the
-  repo — the links below point to where they're expected
-  (`Train-Ctrl_HW/docs/user-help-figures/`), but will 404 until added.
 - The Track Controller (software) section references
   `TrackCtrlSW/programs/green/` starter files and `TrackCtrlSW/samples/`;
   these were not found in the repo at consolidation time and are left as
@@ -1017,8 +1013,7 @@ This opens the test bench (§9). Spawn a train there to open its console.
 
 #### The screen
 
-> Figure: console before sign-in, waiting for gains —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/01-signed-out.png`
+![Console before sign-in, waiting for gains](user-help-figures/train-controller/01-signed-out.png)
 > *(not yet committed to the repo at time of writing)*
 
 The **top bar** always shows:
@@ -1037,8 +1032,7 @@ A new train will not move until the engineer sets its gains. Until then the
 console shows "*train* is waiting for its gains" and a **GAINS MISSING**
 badge. The driver cannot sign in to that train.
 
-> Figure: control gains dialog —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/02-gains.png`
+![Control gains dialog](user-help-figures/train-controller/02-gains.png)
 
 1. Pick the train in **Current selected train**.
 2. Under **Operator**, press **Engineer**. The **Control gains** dialog opens.
@@ -1059,8 +1053,7 @@ change whether it stops.
 
 ### 4. Driver: drive in Manual
 
-> Figure: driving in Manual —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/03-driving.png`
+![Driving in Manual](user-help-figures/train-controller/03-driving.png)
 
 1. Under **Operator**, press **Driver**.
 2. Under **Operating mode**, press **Manual**.
@@ -1112,8 +1105,7 @@ Office. The dial reads "Set by the CTC. Switch to Manual to take control."
 
 ### 6. Emergency brake
 
-> Figure: emergency brake engaged —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/04-ebrake.png`
+![Emergency brake engaged](user-help-figures/train-controller/04-ebrake.png)
 
 1. Press **Emergency brake**. The **E-BRAKE** badge appears and the button
    turns into **Release emergency brake**.
@@ -1137,8 +1129,7 @@ The controller finds faults on its own. Each one shows a red badge in the
 top bar and applies the emergency brake. There is no reset button: the
 badge clears when the controller sees the fault is fixed.
 
-> Figure: brake fault —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/06-failure.png`
+![Brake fault](user-help-figures/train-controller/06-failure.png)
 
 | Badge | What happened | What you do |
 |---|---|---|
@@ -1152,8 +1143,7 @@ failure. Driving resumes once it clears."
 
 ### 8. Stations
 
-> Figure: station dwell —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/11-station-dwell.png`
+![Station dwell](user-help-figures/train-controller/11-station-dwell.png)
 
 When the train stops at a station, with authority 0:
 
@@ -1172,8 +1162,7 @@ the new commands arrive.
 The bench stands in for the rest of the system when the Train Controller
 runs alone. It feeds the same inputs the Train Model and Track Model would.
 
-> Figure: test bench —
-> `Train-Ctrl_HW/docs/user-help-figures/train-controller/07-test.png`
+![Test bench](user-help-figures/train-controller/07-test.png)
 
 1. Enter a **Number**, pick a **Line**, and press **Spawn train**.
    A Red Line train opens the HW console; a Green Line train opens the SW one.
