@@ -22,10 +22,6 @@ FocusScope {
     property string label: ""
     // The roster, as ConsoleBackend.trains gives it: {id, line, label}.
     property var trains: []
-    // The one line this window drives, as "Green Line"; empty for every
-    // line. Set, the roster is that line's alone, so the line chips give
-    // way to a caption naming it.
-    property string line: ""
     property string currentId: ""
     // The search text, also settable by the self-check.
     property alias query: input.text
@@ -34,7 +30,9 @@ FocusScope {
     // Open while focus is in the search box or the list; closes on a
     // pick, on Escape, or when focus moves anywhere else.
     property bool open: false
-    readonly property var lines: ["All", "GREEN LINE", "RED LINE"]
+    // The chips' lines, by the first word of a train's line: the bench
+    // names them "GREEN LINE", the harness "Green".
+    readonly property var lines: ["", "GREEN", "RED"]
     property int lineIndex: 0
     property int highlighted: 0
     // How many rows show before the list scrolls.
@@ -43,9 +41,9 @@ FocusScope {
     readonly property var matches: {
         const words = input.text.trim().toLowerCase().split(/\s+/)
             .filter(function (w) { return w !== ""; });
-        const line = lineIndex > 0 ? lines[lineIndex] : "";
+        const line = lines[lineIndex];
         return trains.filter(function (t) {
-            if (line !== "" && t.line !== line)
+            if (line !== "" && t.line.toUpperCase().split(" ")[0] !== line)
                 return false;
             const hay = (t.id + " " + t.line).toLowerCase();
             return words.every(function (w) { return hay.indexOf(w) >= 0; });
@@ -208,15 +206,8 @@ FocusScope {
             anchors.margins: theme.space_2
             spacing: theme.space_1
 
-            FieldLabel {
-                Layout.fillWidth: true
-                visible: root.line !== ""
-                text: qsTr("%1 trains only").arg(root.line).toUpperCase()
-            }
-
             SegmentedToggle {
                 Layout.fillWidth: true
-                visible: root.line === ""
                 options: [qsTr("All"), qsTr("Green"), qsTr("Red")]
                 currentIndex: root.lineIndex
                 onActivated: function (index) {
@@ -229,11 +220,8 @@ FocusScope {
 
             HelperText {
                 Layout.fillWidth: true
-                text: root.line === ""
-                    ? qsTr("%1 of %2 trains").arg(root.matches.length)
-                        .arg(root.trains.length)
-                    : qsTr("%1 of %2 %3 trains").arg(root.matches.length)
-                        .arg(root.trains.length).arg(root.line)
+                text: qsTr("%1 of %2 trains").arg(root.matches.length)
+                    .arg(root.trains.length)
             }
 
             ListView {

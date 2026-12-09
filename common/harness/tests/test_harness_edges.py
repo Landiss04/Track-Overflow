@@ -31,7 +31,7 @@ from common.harness.modules import (  # noqa: E402
     TRAIN_CONTROLLER_SW,
     TRAIN_MODEL,
 )
-from common.harness.roster import Roster  # noqa: E402
+from common.harness.roster import HW, SW, Roster  # noqa: E402
 from common.harness.track_devices import (  # noqa: E402
     LAYOUT_FILES,
     SwitchPlace,
@@ -201,6 +201,36 @@ class RosterTest(unittest.TestCase):
         self.assertEqual(self.apply(retired=["G1"]),
                          [("harness", "TRAIN_REMOVED", "G1")])
         self.assertEqual([entry.train_id for entry in self.roster], ["R1"])
+
+    def controllers(self) -> dict[str, str]:
+        """Each train in service and the variant that drives it."""
+        return {e.train_id: e.controller for e in self.roster}
+
+    def test_the_first_train_is_hw_and_the_rest_sw(self) -> None:
+        self.apply(released=[("G1", "Green")])
+        self.apply(released=[("R1", "Red")])
+        self.apply(released=[("G2", "Green")])
+        self.assertEqual(self.controllers(),
+                         {"G1": HW, "R1": SW, "G2": SW})
+
+    def test_two_releases_in_one_tick_give_hw_then_sw(self) -> None:
+        self.apply(released=[("R1", "Red"), ("G1", "Green")])
+        self.assertEqual(self.controllers(), {"R1": HW, "G1": SW})
+
+    def test_the_next_release_after_the_hw_train_retires_is_hw(
+        self,
+    ) -> None:
+        self.apply(released=[("G1", "Green"), ("G2", "Green")])
+        self.apply(retired=["G2"])
+        # An SW train retiring frees nothing.
+        self.apply(released=[("R1", "Red")])
+        self.assertEqual(self.controllers(), {"G1": HW, "R1": SW})
+        self.apply(retired=["G1"])
+        # The very next release is HW, on either line.
+        self.apply(released=[("R2", "Red")])
+        self.apply(released=[("G3", "Green")])
+        self.assertEqual(self.controllers(),
+                         {"R1": SW, "R2": HW, "G3": SW})
 
     def test_bad_events_are_refused_and_logged(self) -> None:
         self.apply(released=[("G1", "Green")])
@@ -1031,33 +1061,45 @@ class SystemEdgesTest(unittest.TestCase):
                          "64")
 
     def test_train_model_gets_each_trains_commands(self) -> None:
+        # G1, released first, is the HW train; only its own Train
+        # Controller's commands count.
+        trains = self.inputs(TRAIN_MODEL, {
+            TRACK_MODEL: track_model_outputs(feeds={"G1": feed()}),
+            TRAIN_CONTROLLER_HW: {"trains": {"G1": commands()}},
+        })["trains"]
+        self.assertEqual(trains["G1"]["controller"]["power_cmd_w"], 1200.0)
         trains = self.inputs(TRAIN_MODEL, {
             TRACK_MODEL: track_model_outputs(feeds={"G1": feed()}),
             TRAIN_CONTROLLER_SW: {"trains": {"G1": commands()}},
         })["trains"]
-        self.assertEqual(trains["G1"]["controller"]["power_cmd_w"], 1200.0)
+        self.assertEqual(trains["G1"]["controller"], dict(INERT_COMMANDS))
 
     def test_controller_takes_a_train_once_reported(self) -> None:
         self.assertEqual(
             self.inputs(TRAIN_CONTROLLER_SW, {})["trains"], {}
         )
-        trains = self.inputs(TRAIN_CONTROLLER_SW, {
+        outputs = {
             TRAIN_MODEL: {"trains": {
                 "G1": {"controller": report(), "track": {}},
                 "R1": {"controller": report(), "track": {}},
             }},
             TRACK_MODEL: track_model_outputs(seen={"G1": "SUPER_GREEN"}),
-        })["trains"]
-        # Only the Green Line's train: the Red Line's goes to the HW.
+        }
+        # G1, released first, is the one HW train, on the Green Line;
+        # R1 is SW, on the Red.
+        trains = self.inputs(TRAIN_CONTROLLER_HW, outputs)["trains"]
         self.assertEqual(set(trains), {"G1"})
         self.assertEqual(trains["G1"]["line"], "Green")
         self.assertEqual(
             trains["G1"]["inputs"]["signal_light_ahead"], "SUPER_GREEN"
         )
         self.assertEqual(trains["G1"]["inputs"]["actual_speed"], 4.5)
+        trains = self.inputs(TRAIN_CONTROLLER_SW, outputs)["trains"]
+        self.assertEqual(set(trains), {"R1"})
+        self.assertEqual(trains["R1"]["line"], "Red")
 
     def test_no_light_is_sent_on_a_tick_none_is_seen(self) -> None:
-        trains = self.inputs(TRAIN_CONTROLLER_SW, {
+        trains = self.inputs(TRAIN_CONTROLLER_HW, {
             TRAIN_MODEL: {"trains": {"G1": {"controller": report()}}},
             TRACK_MODEL: track_model_outputs(seen={"G1": None}),
         })["trains"]

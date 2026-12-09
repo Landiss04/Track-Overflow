@@ -10,14 +10,18 @@ events exactly once:
 - ``retired_trains``: a list of ``{"train_id": ...}``, one per train
   retired on that tick.
 
-A released train joins the Train Model and its line's Train Controller
-from the next tick; a retired train leaves them. Train IDs are the CTC
+A released train joins the Train Model and its Train Controller from
+the next tick; a retired train leaves them. One train at a time runs on
+the HW Train Controller, which drives a single train on its Raspberry
+Pi: a train released while no train in service is HW is HW, whatever
+its line, and every other train is SW. Retiring the HW train frees it
+for the next release. Train IDs are the CTC
 Office's, used unchanged (``conventions/identifiers.md``).
 """
 
 from __future__ import annotations
 
-__all__ = ["LINES", "Roster", "TrainEntry"]
+__all__ = ["HW", "LINES", "Roster", "SW", "TrainEntry"]
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -25,6 +29,10 @@ from typing import Any
 
 #: The lines in scope; the Blue Line is not (D023).
 LINES = ("Green", "Red")
+
+#: The Train Controller variants a train can run on.
+HW = "hw"
+SW = "sw"
 
 #: The longest train ID (``conventions/identifiers.md``).
 MAX_TRAIN_ID_LENGTH = 32
@@ -41,11 +49,14 @@ class TrainEntry:
         train_id: The CTC Office's ID for the train.
         line: ``"Green"`` or ``"Red"``.
         joined_s: Simulation time of the tick it entered service.
+        controller: ``HW`` or ``SW``, the Train Controller variant
+            that drives it, fixed at its release.
     """
 
     train_id: str
     line: str
     joined_s: float
+    controller: str
 
 
 class Roster:
@@ -100,7 +111,9 @@ class Roster:
                 )
                 continue
             # Both are checked strings by now.
-            entry = TrainEntry(str(train_id), str(line), sim_time_s)
+            hw_free = all(e.controller != HW for e in self._trains.values())
+            entry = TrainEntry(str(train_id), str(line), sim_time_s,
+                               HW if hw_free else SW)
             self._trains[entry.train_id] = entry
             events.append(
                 ("harness", "TRAIN_ADDED", f"{train_id} on {line}")

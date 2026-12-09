@@ -120,7 +120,9 @@ class SystemTest(unittest.TestCase):
             system_specs({
                 CTC_OFFICE: CTC_OPTIONS,
                 TRACK_CONTROLLER_HW: ["--test-pi", "process"],
-                TRAIN_CONTROLLER_HW: ["--test-pi", "process"],
+                # G1, released first, is the one HW train (roster).
+                TRAIN_CONTROLLER_HW: ["--test-pi", "process",
+                                      "--engineer-gains", "400000", "8000"],
                 TRACK_CONTROLLER_SW: ["--load-starters"],
                 TRAIN_CONTROLLER_SW: ["--engineer-gains", "400000", "8000"],
             }),
@@ -144,7 +146,7 @@ class SystemTest(unittest.TestCase):
                 outputs.get(TRACK_MODEL, {}).get("train_feeds", {}).get(
                     "G1"),
                 model,
-                outputs.get(TRAIN_CONTROLLER_SW, {}).get("trains", {}).get(
+                outputs.get(TRAIN_CONTROLLER_HW, {}).get("trains", {}).get(
                     "G1"),
                 outputs.get(CTC_OFFICE),
             )

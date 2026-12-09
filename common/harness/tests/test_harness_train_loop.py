@@ -60,7 +60,7 @@ from common.harness.modules import (  # noqa: E402
     CTC_OFFICE,
     TRACK_CONTROLLER_SW,
     TRACK_MODEL,
-    TRAIN_CONTROLLER_SW,
+    TRAIN_CONTROLLER_HW,
     TRAIN_MODEL,
 )
 from common.harness.roster import Event  # noqa: E402
@@ -156,9 +156,12 @@ class _Loop:
         self.model = TrainModelProcess(
             self.model_fleet, "unused", parent=self.model_fleet
         )
+        # G1, the only train, is released first, so it is the one HW
+        # train (roster). The HW variant's Pi steps this same fleet;
+        # here it runs in process.
         self.controller_fleet = TrainControllerFleet(echo_ticks=ECHO_TICKS)
         self.controller = TrainControllerProcess(
-            self.controller_fleet, TRAIN_CONTROLLER_SW, "unused",
+            self.controller_fleet, TRAIN_CONTROLLER_HW, "unused",
             engineer_gains=(KP, KI),
         )
         self.outputs: dict[str, Any] = {}
@@ -177,7 +180,7 @@ class _Loop:
             (TRACK_CONTROLLER_SW, self.wayside),
             (TRACK_MODEL, self.track_model),
             (TRAIN_MODEL, self.model),
-            (TRAIN_CONTROLLER_SW, self.controller),
+            (TRAIN_CONTROLLER_HW, self.controller),
         ):
             inputs = self.edges.inputs_for(
                 name, self.tick, sim_time_s, self.outputs
@@ -233,7 +236,7 @@ class _Loop:
     @property
     def commands(self) -> dict[str, Any]:
         """G1's Train Controller commands, as last sent."""
-        return self.outputs[TRAIN_CONTROLLER_SW]["trains"]["G1"]
+        return self.outputs[TRAIN_CONTROLLER_HW]["trains"]["G1"]
 
     @property
     def speed_mps(self) -> float:
@@ -297,7 +300,7 @@ class StationStopTest(unittest.TestCase):
 
         def watch() -> None:
             for module in (CTC_OFFICE, TRACK_MODEL, TRAIN_MODEL,
-                           TRAIN_CONTROLLER_SW):
+                           TRAIN_CONTROLLER_HW):
                 if module == CTC_OFFICE:
                     named = bool(loop.ctc.snapshot().orders)
                 else:
@@ -362,7 +365,7 @@ class StationStopTest(unittest.TestCase):
             CTC_OFFICE: ordered,
             TRACK_MODEL: ordered + 2,
             TRAIN_MODEL: ordered + 3,
-            TRAIN_CONTROLLER_SW: ordered + 4,
+            TRAIN_CONTROLLER_HW: ordered + 4,
         })
 
     def test_the_ctc_office_follows_the_train_block_by_block(self) -> None:
@@ -581,7 +584,7 @@ class ReturnToYardTest(unittest.TestCase):
             ]
             if removed():
                 return True
-            if not (loop.has(TRAIN_MODEL) and loop.has(TRAIN_CONTROLLER_SW)):
+            if not (loop.has(TRAIN_MODEL) and loop.has(TRAIN_CONTROLLER_HW)):
                 return False
             here = loop.block
             cls.last_report = loop.report
@@ -693,7 +696,7 @@ class ReadinessTest(unittest.TestCase):
         # A person loads the programs; the run starts.
         loop.wayside_state.loadStarterPrograms()
         self.assertTrue(loop.run_until(
-            lambda: loop.has(TRAIN_CONTROLLER_SW), limit_s=2.0
+            lambda: loop.has(TRAIN_CONTROLLER_HW), limit_s=2.0
         ))
         self.assertEqual(
             loop.first("WAYSIDES_READY"), (TRACK_CONTROLLER_SW, "Green")

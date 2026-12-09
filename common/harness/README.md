@@ -171,8 +171,10 @@ exactly once.
 - **Roster.** A train in the CTC Office's `new_trains` joins the modules a tick apart,
   each once the module it needs input from has it: the Track Model first, which places
   it on its line's yard exit block (Green 63, Red 9; D022); its Train Model once the
-  Track Model feeds it; its line's Train Controller (Green: SW, Red: HW, D021) once the
-  Train Model reports it. A train in `retired_trains` leaves all three, and the Track
+  Track Model feeds it; its Train Controller once the Train Model reports it. One train
+  at a time runs on the HW Train Controller, on either line: the first train released
+  while none is HW, and every other train on the SW one (`roster`). Retiring the HW
+  train frees it for the next release. A train in `retired_trains` leaves all three, and the Track
   Model clears its block. The harness logs `TRAIN_ADDED` and `TRAIN_REMOVED`, and refuses
   a malformed ID or a line other than Green or Red.
 - **Block names.** The Track Model names a block its own way (`GREEN K-63`); every other

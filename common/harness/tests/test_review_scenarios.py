@@ -125,13 +125,16 @@ def run_review(tmp_path, count=1, scheduled=False):
             occupied = set()
             for train_id, report in reports.items():
                 block, feed = report["track"]["block_id"], report["controller"]
-                controller = (
-                    TRAIN_CONTROLLER_SW if train_id.startswith("G")
-                    else TRAIN_CONTROLLER_HW
+                # One HW train at a time, on either line (roster): the
+                # train's commands are in whichever Train Controller
+                # drives it.
+                commands = next(
+                    (out["trains"][train_id] for out in (
+                        harness.outputs.get(TRAIN_CONTROLLER_SW, {}),
+                        harness.outputs.get(TRAIN_CONTROLLER_HW, {}),
+                    ) if train_id in out.get("trains", {})),
+                    None,
                 )
-                commands = harness.outputs.get(controller, {}).get(
-                    "trains", {}
-                ).get(train_id)
                 # Process replies expose commands, not internal failure
                 # latches. Pickup and other failures latch this brake.
                 if commands and commands["emergency_brake"]:

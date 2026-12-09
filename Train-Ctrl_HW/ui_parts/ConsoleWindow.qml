@@ -19,8 +19,7 @@ ScaledWindow {
 
     readonly property var s: controller.snapshot
 
-    // "SW Train Controller — Green Line" or "HW Train Controller — Red
-    // Line" under a harness; standalone, the variant alone (M13).
+    // "SW Train Controller" or "HW Train Controller" (M13).
     title: window.s.window_title
 
     ColumnLayout {
@@ -35,7 +34,6 @@ ScaledWindow {
         ConsoleHeader {
             Layout.fillWidth: true
             moduleName: window.s.module_name
-            line: window.s.line_name
             instance: window.s.has_train ? window.s.train_id : ""
             mode: window.s.has_train ? window.s.mode_label : ""
             clock: window.s.clock
@@ -69,15 +67,14 @@ ScaledWindow {
 
             // Nothing runs until a train exists: the test bench spawns
             // it standalone, the CTC Office dispatches it under a
-            // harness, onto this window's line.
+            // harness.
             Item {
                 EmptyState {
                     anchors.centerIn: parent
-                    heading: window.s.line_name === ""
-                        ? qsTr("No train selected")
-                        : qsTr("Waiting for a %1 train")
-                            .arg(window.s.line_name)
-                    body: window.s.line_name === ""
+                    heading: window.s.under_harness
+                        ? qsTr("Waiting for a train")
+                        : qsTr("No train selected")
+                    body: !window.s.under_harness
                         ? qsTr("Spawn one on the test bench, then pick it "
                                + "from Current selected train above.")
                         : qsTr("Dispatch one from the CTC Office, then "

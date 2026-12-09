@@ -20,7 +20,6 @@ Rectangle {
     property string moduleName: ""
     property string instance: ""
     property string mode: ""
-    property string line: ""
     property string clock: ""
     property bool faulted: false
     //: The last beacon said the station is underground.
@@ -141,12 +140,6 @@ Rectangle {
         }
 
         Item { Layout.fillWidth: true }
-
-        MonoText {
-            text: root.line
-            color: theme.text_muted
-            visible: root.line !== ""
-        }
 
         RowLayout {
             id: clockTools

@@ -28,8 +28,9 @@ SW, and Phase 4 the CTC Office:
   joins the Track Model first, which places it there from a stand-in
   report (``track_edges.placement_report``) until its Train Model
   reports it. It joins its Train Model once the Track Model feeds it,
-  and its Train Controller, chosen by line (D021), once the Train
-  Model reports it: each needs that input on every tick. Until its
+  and its Train Controller, the one the roster assigned it at release
+  (one HW train at a time, ``roster``), once the Train Model reports
+  it: each needs that input on every tick. Until its
   first commands arrive, the Train Model holds the train
   (``train_edges.INERT_COMMANDS``).
 - Each Track Controller takes the CTC Office's suggestions, closures
@@ -61,7 +62,7 @@ their own (``ctc.wire``, ``track_model.wire``, ``track_ctrl.wire``).
 
 from __future__ import annotations
 
-__all__ = ["CONTROLLER_FOR_LINE", "SystemEdges"]
+__all__ = ["CONTROLLER_FOR_VARIANT", "SystemEdges"]
 
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any
@@ -78,7 +79,7 @@ from common.harness.modules import (
     TRAIN_MODEL,
     WIRED_MODULES,
 )
-from common.harness.roster import Event, Roster
+from common.harness.roster import HW, SW, Event, Roster
 from common.harness.stub_edges import stub_inputs
 from common.harness.track_devices import TrackDevices
 from common.harness.track_edges import (
@@ -108,10 +109,10 @@ from common.harness.wayside_mask import (
     combine,
 )
 
-#: The Train Controller each line's trains run on (D021).
-CONTROLLER_FOR_LINE: Mapping[str, str] = {
-    "Green": TRAIN_CONTROLLER_SW,
-    "Red": TRAIN_CONTROLLER_HW,
+#: The module behind each Train Controller variant a train runs on.
+CONTROLLER_FOR_VARIANT: Mapping[str, str] = {
+    SW: TRAIN_CONTROLLER_SW,
+    HW: TRAIN_CONTROLLER_HW,
 }
 
 #: Both Track Controllers run every line; ``wayside_mask`` picks whose
@@ -258,7 +259,7 @@ class SystemEdges:
             return result
         if consumer == TRAIN_MODEL:
             return self._train_model_inputs(outputs)
-        if consumer in CONTROLLER_FOR_LINE.values():
+        if consumer in CONTROLLER_FOR_VARIANT.values():
             return self._train_controller_inputs(consumer, outputs)
         raise KeyError(f"no edges into {consumer} yet")
 
@@ -420,20 +421,21 @@ class SystemEdges:
     def _train_model_inputs(
         self, outputs: Mapping[str, Mapping[str, Any]]
     ) -> dict[str, Any]:
-        # Every train the Track Model feeds: its feed, and its Train
-        # Controller's last commands, or the inert ones before the
-        # first.
+        # Every train the Track Model feeds: its feed, and its own
+        # Train Controller's last commands, or the inert ones before
+        # the first.
         feeds = _feeds(outputs.get(TRACK_MODEL))
-        commands: dict[str, Any] = {}
-        for controller in CONTROLLER_FOR_LINE.values():
-            commands.update(_trains(outputs.get(controller)))
+        commands = {
+            variant: _trains(outputs.get(controller))
+            for variant, controller in CONTROLLER_FOR_VARIANT.items()
+        }
         trains = {}
         for entry in self._roster:
             train_id = entry.train_id
             feed = feeds.get(train_id)
             if feed is None or train_id in self._off_track:
                 continue
-            train_commands = commands.get(train_id)
+            train_commands = commands[entry.controller].get(train_id)
             trains[train_id] = {
                 "line": entry.line,
                 "controller": (
@@ -447,8 +449,8 @@ class SystemEdges:
     def _train_controller_inputs(
         self, consumer: str, outputs: Mapping[str, Mapping[str, Any]]
     ) -> dict[str, Any]:
-        # The trains on this controller's line that the Train Model has
-        # reported: its outputs, and the light the train last saw.
+        # The trains assigned to this controller that the Train Model
+        # has reported: its outputs, and the light the train last saw.
         reports = _trains(outputs.get(TRAIN_MODEL))
         seen = (outputs.get(TRACK_MODEL) or {}).get("signal_seen") or {}
         trains = {}
@@ -456,7 +458,7 @@ class SystemEdges:
             train_id = entry.train_id
             report = reports.get(train_id)
             if (
-                CONTROLLER_FOR_LINE[entry.line] != consumer
+                CONTROLLER_FOR_VARIANT[entry.controller] != consumer
                 or report is None
                 or train_id in self._off_track
             ):

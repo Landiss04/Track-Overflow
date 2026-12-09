@@ -897,28 +897,27 @@ def run_check(
     # Standalone the console is the HW one, every line (M13).
     expect(window.title() == "HW Train Controller",
            f"the standalone console is titled {window.title()!r}")
-    # Under a harness each variant's console is named for it and its
-    # line, and lists and picks only that line's trains (M13). The
-    # harness names a line "Green", the bench "GREEN LINE".
-    for variant, mine, other, title in (
-            ("SW", "G1", "R1", "SW Train Controller — Green Line"),
-            ("HW", "R1", "G1", "HW Train Controller — Red Line")):
+    # Under a harness each variant's console is named for the variant
+    # alone, and lists and picks every train the harness gave it, on
+    # either line (M13: one HW train at a time, on any line).
+    for variant in ("SW", "HW"):
         fleet = mod.TrainControllerFleet()
         fleet.add("G1", "Green")
         fleet.add("R1", "Red")
-        harnessed = type(backend)(fleet=fleet, variant=variant,
-                                  line=mod.VARIANT_LINES[variant])
+        harnessed = type(backend)(fleet=fleet, variant=variant)
         listed = [t["id"] for t in harnessed.trains]
-        expect(listed == [mine],
-               f"the {variant} console lists {listed}, not [{mine}]")
-        expect(harnessed.selected == mine,
-               f"the {variant} console started on {harnessed.selected}")
-        harnessed.select_train(other)
-        expect(harnessed.selected == mine,
-               f"the {variant} console picked {other}, off its line")
+        expect(listed == ["G1", "R1"],
+               f"the {variant} console lists {listed}, not both lines")
+        harnessed.select_train("R1")
+        expect(harnessed.selected == "R1",
+               f"the {variant} console did not pick R1")
+        title = f"{variant} Train Controller"
         expect(harnessed.snapshot["window_title"] == title,
                f"the {variant} console is titled "
                f"{harnessed.snapshot['window_title']!r}, not {title!r}")
+        expect(harnessed.snapshot.get("under_harness", False),
+               f"the {variant} console does not know it is under a "
+               "harness, so it asks for a bench spawn")
         harnessed.deleteLater()
 
     # The roster only signals when a train is added or removed, so the
@@ -1706,7 +1705,11 @@ def run_check(
 
     # The station dwell pill on both headers (REQUIREMENTS.md M6):
     # full when the dwell starts, half after half of it, gone after.
+    # The control timer is held meanwhile, so only these ticks count:
+    # left running, it stepped the dwell while the windows settled
+    # and the half-way reading missed by a tick or more.
     # The last block, then a stop.
+    backend._control.stop()
     sim = backend.sim
     sim.authority_blocks = 1
     tick()
@@ -1743,6 +1746,7 @@ def run_check(
     expect(not on_screen(window, "Station dwell"),
            "the station dwell pill stayed after the dwell")
     sim.at_station = False
+    backend._control.start()
 
     # A vitality breach on the console: the header pill on both
     # windows, the drawer's vote, and the e-brake held until the
@@ -1776,9 +1780,9 @@ def run_check(
         drawer.setProperty("expanded", False)
 
     # The bench on its own (main.py --test) stands in for the harness:
-    # a train spawned on the Red Line opens the HW console, on the Green
-    # Line the SW one, each on its own backend; the bench edits any
-    # train and steps both on one clock (OPEN_ISSUES.md #45).
+    # one train at a time is HW, on either line, and every other train
+    # SW, each variant on its own backend; the bench edits any train
+    # and steps both on one clock (OPEN_ISSUES.md #45, M13).
     opened: list[str] = []
     bench_only = BenchBackend(lambda b: opened.append(b.variant))
     bench_only._control.stop()
@@ -1787,12 +1791,12 @@ def run_check(
     bench_only.spawn_train(2, "GREEN LINE", "A")
     expect(opened == ["HW", "SW"] and "R-1" in hw.fleet
            and "G-2" in sw.fleet and "G-2" not in hw.fleet,
-           f"spawning opened {opened}, not the HW console for the Red "
-           "Line and the SW one for the Green")
-    expect(hw.snapshot["window_title"] == "HW Train Controller — Red Line"
-           and sw.snapshot["window_title"]
-           == "SW Train Controller — Green Line",
-           "the consoles the bench opened are not titled for their line")
+           f"spawning opened {opened}, not the HW console for the first "
+           "train and the SW one for the next")
+    expect(hw.snapshot["window_title"] == "HW Train Controller"
+           and sw.snapshot["window_title"] == "SW Train Controller",
+           "the consoles the bench opened are not titled for their "
+           "variant")
     expect(bench_only.editing == "R-1"
            and [t["id"] for t in bench_only.trains] == ["R-1", "G-2"],
            "the bench did not list both lines' trains, or left the "
@@ -1811,6 +1815,18 @@ def run_check(
     bench_only.remove_train("G-2")
     expect(bench_only.editing == "R-1" and "G-2" not in sw.fleet,
            "removing the edited train did not move the bench on")
+    # While the HW train runs every spawn is SW, on either line; once
+    # it is gone the very next spawn is HW, on any line, and the one
+    # after SW again.
+    bench_only.spawn_train(3, "RED LINE", "A")
+    expect("R-3" in sw.fleet,
+           "a train spawned while the HW train runs is not SW")
+    bench_only.remove_train("R-1")
+    bench_only.spawn_train(4, "GREEN LINE", "A")
+    bench_only.spawn_train(5, "GREEN LINE", "A")
+    expect("G-4" in hw.fleet and "G-5" in sw.fleet,
+           "after the HW train left, the next spawn was not HW, or the "
+           "one after not SW")
     bench_only._ui.stop()
 
     for text, seen in sorted(cut.items()):

@@ -1,10 +1,11 @@
 """The Train Controller process the central harness starts.
 
 ``track_overflow.py --module train-controller-sw --harness <server>``
-runs this for the Green Line's trains (D021). It holds every train's
-controller in one ``TrainControllerFleet``, shows the console for
-those trains, and steps the fleet once per ``STEP`` from the harness
-(D005). The console does not step the trains itself
+runs this for every train the harness's roster puts on the SW
+variant: all but the one HW train, on either line (M13). It holds
+every train's controller in one ``TrainControllerFleet``, shows the
+console for those trains, and steps the fleet once per ``STEP`` from
+the harness (D005). The console does not step the trains itself
 (``HARNESS_INTEGRATION.md``). Closing the console hides it; only the
 harness ends the process.
 

@@ -2,8 +2,8 @@
 
 main.py decides which windows; this builds the Qt application, the
 backend QML reads as `controller`, and the windows themselves. The
-bench on its own (run_bench) opens each line's console as trains are
-spawned on it. Given a central harness's fleet, the harness spawns
+bench on its own (run_bench) opens the HW or the SW console as trains
+are spawned on it. Given a central harness's fleet, the harness spawns
 and steps the trains and the console shows them. The self-check runs
 one console and the bench on one backend (run).
 """
@@ -29,7 +29,6 @@ from .fleet import TrainControllerFleet
 from .backend import ConsoleBackend
 from .bench import BenchBackend
 from .console_theme import build_console_theme, check_shared_library
-from .constants import VARIANT_LINES
 
 # train_ctrl/app.py -> Train-Ctrl_HW/ui_parts
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui_parts"
@@ -51,13 +50,15 @@ def _start_app() -> tuple[QGuiApplication, dict[str, Any]]:
 
 
 def run_bench(auto_gain: bool = False) -> int:
-    """Open the bench alone; spawning a train opens its line's console.
+    """Open the bench alone; spawning a train opens its console.
 
-    Red Line trains open the HW Train Controller, Green Line trains the
-    SW one, each on its own backend and titled as under the harness
-    (REQUIREMENTS.md M13, OPEN_ISSUES.md #45). Closing a console hides
-    it; the next spawn on its line shows it again. With ``auto_gain``
-    every train spawned starts in Automatic with the default gains.
+    As under the harness, one train at a time is HW: a train spawned
+    while no HW train is running opens the HW Train Controller, on
+    either line, and every other train the SW one, each on its own
+    backend (REQUIREMENTS.md M13, OPEN_ISSUES.md #45). Closing a
+    console hides it; the next spawn on it shows it again. With
+    ``auto_gain`` every train spawned starts in Automatic with the
+    default gains.
     """
     app, theme = _start_app()
     if not check_shared_library():
@@ -65,9 +66,17 @@ def run_bench(auto_gain: bool = False) -> int:
     engine = QQmlApplicationEngine()
     root = engine.rootContext()
     root.setContextProperty("theme", theme)
-    # Per backend: its context, its window and the window's scaling,
-    # kept so none is collected while the window is open.
-    consoles: dict[int, tuple[QQmlContext, QWindow, Any]] = {}
+    # Per backend: its context, its window's object name and the
+    # window's scaling, kept so none is collected while the window is
+    # open. The window is looked up by name each time: the handle
+    # create() returns goes stale once its component is collected, and
+    # the next spawn on that console raised on it, so the bench never
+    # listed that train.
+    consoles: dict[int, tuple[QQmlContext, str, Any]] = {}
+
+    def console_window(name: str) -> QWindow:
+        return next(w for w in app.topLevelWindows()
+                    if w.objectName() == name)
 
     def open_console(backend: ConsoleBackend) -> None:
         if id(backend) not in consoles:
@@ -79,9 +88,11 @@ def run_bench(auto_gain: bool = False) -> int:
             if not isinstance(window, QWindow):
                 print(component.errorString(), file=sys.stderr)
                 return
+            name = f"console-{backend.variant}"
+            window.setObjectName(name)
             consoles[id(backend)] = (
-                context, window, install_window_scaling(window))
-        window = consoles[id(backend)][1]
+                context, name, install_window_scaling(window))
+        window = console_window(consoles[id(backend)][1])
         window.show()
         window.raise_()
 
@@ -97,8 +108,8 @@ def run_bench(auto_gain: bool = False) -> int:
     # The windows go first, then the engine, while the backends they
     # read as `controller` still exist: freed the other way round, every
     # binding reads a null controller on its way out.
-    for _context, window, _lock in consoles.values():
-        shiboken6.delete(window)
+    for _context, name, _lock in consoles.values():
+        shiboken6.delete(console_window(name))
     shiboken6.delete(engine)
     consoles.clear()
     return exit_code
@@ -112,11 +123,11 @@ def run(console: bool, bench: bool, check: bool = False,
 
     ``fleet`` is a central harness's TrainControllerFleet; without
     one the console owns its own. ``variant`` is "SW" or "HW": the
-    console is titled for it and, under a harness, lists only its
-    line's trains (SW Green, HW Red). With ``check`` it runs offscreen
-    instead, drives a session through both windows, and returns
-    non-zero on any problem. With ``auto_gain`` every train the
-    console spawns starts in Automatic with the default gains.
+    console is titled for it and lists every train in its fleet.
+    With ``check`` it runs offscreen instead, drives a session through
+    both windows, and returns non-zero on any problem. With
+    ``auto_gain`` every train the console spawns starts in Automatic
+    with the default gains.
     """
     if check:
         # Must be set before QGuiApplication is constructed.
@@ -138,9 +149,7 @@ def run(console: bool, bench: bool, check: bool = False,
     # Keep a Python reference so it is not garbage collected while
     # QML holds only a C++ pointer to it.
     backend = ConsoleBackend(
-        fleet=fleet, variant=variant,
-        line=VARIANT_LINES[variant] if fleet is not None else "",
-        auto_gain=auto_gain)
+        fleet=fleet, variant=variant, auto_gain=auto_gain)
 
     if not check_shared_library():
         return 1

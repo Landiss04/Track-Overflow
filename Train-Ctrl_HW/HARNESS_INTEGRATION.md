@@ -30,7 +30,7 @@ This guide describes the fleet API both variants are built on. The process that 
 - `train_ctrl/module_process.py` holds every train's controller in one fleet and steps it once per `STEP`. A train named in a tick's inputs for the first time joins the fleet, and one no longer named leaves it. Inputs: `{"trains": {"G1": {"line": "Green", "inputs": {"commanded_speed": 12.0, ...}}}}`; the reply holds each train's `TrainModelCommands`, field by field.
 - `common/hw_link/` is the HW variant: the host process with the console and the serial relay, and the agent on the Pi that steps the core.
 
-Each variant's console is titled for it and its line, and lists only that line's trains: `module_process.py` runs `run(variant="SW")`, "SW Train Controller — Green Line"; the HW host runs `run()`, "HW Train Controller — Red Line" (M13).
+Each variant's console is titled for the variant and lists every train the harness gives it, from both lines: `module_process.py` runs `run(variant="SW")`, "SW Train Controller"; the HW host runs `run()`, "HW Train Controller". The harness's roster picks the variant: one HW train at a time, on either line (M13).
 
 ## Getting the code
 

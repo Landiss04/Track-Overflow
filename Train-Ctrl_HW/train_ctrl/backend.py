@@ -57,15 +57,6 @@ def normalize_block_letter(text: str) -> str:
     return letters[0].upper() if letters else "A"
 
 
-def same_line(a: str, b: str) -> bool:
-    """Whether two names are the same line.
-
-    The bench names a line "GREEN LINE", the harness "Green", so only
-    the first word is compared, in any case.
-    """
-    return a.upper().split()[:1] == b.upper().split()[:1]
-
-
 class ConsoleBackend(QObject):
     """What QML sees: one snapshot out, one slot per operator action.
 
@@ -90,18 +81,17 @@ class ConsoleBackend(QObject):
 
     def __init__(self, parent: QObject | None = None, *,
                  fleet: TrainControllerFleet | None = None,
-                 variant: str = "HW", line: str = "",
+                 variant: str = "HW",
                  bench_driven: bool = False,
                  auto_gain: bool = False) -> None:
         super().__init__(parent)
         # main.py --auto-gain: every train this console spawns starts
         # in Automatic with the default gains set.
         self.auto_gain = auto_gain
-        # Which Train Controller this window is, and, under a harness,
-        # the one line whose trains it lists and lets the operator
-        # pick (REQUIREMENTS.md M13). Standalone, every line.
+        # Which Train Controller this window is (REQUIREMENTS.md M13).
+        # It lists every train in its fleet, on either line: which
+        # trains are HW is the harness's or the bench's to decide.
         self.variant = variant
-        self.line = line
         # Standalone, the console owns its fleet and steps every train
         # with the toy plant. Given the central harness's fleet, the
         # harness adds, removes and steps the trains; the console only
@@ -109,8 +99,7 @@ class ConsoleBackend(QObject):
         self._owns_fleet = fleet is None
         self.fleet = fleet if fleet is not None else TrainControllerFleet()
         self._roster: tuple[str, ...] = tuple(self.fleet.ids())
-        shown = [i for i in self._roster if self._on_line(i)]
-        self.selected = shown[0] if shown else ""
+        self.selected = self._roster[0] if self._roster else ""
         self.notes: dict[str, str] = {}
         self.sim_rate = 1
         self.paused = False
@@ -214,8 +203,7 @@ class ConsoleBackend(QObject):
             return
         self._roster = ids
         if self.selected not in self.fleet:
-            shown = [i for i in ids if self._on_line(i)]
-            self.selected = shown[0] if shown else ""
+            self.selected = ids[0] if ids else ""
         self.roster_changed.emit()
 
     def _step_all(self) -> None:
@@ -317,13 +305,7 @@ class ConsoleBackend(QObject):
         return [{"id": core.state.train_id,
                  "line": core.state.line,
                  "label": f"{core.state.train_id} · {core.state.line}"}
-                for core in self.fleet
-                if self._on_line(core.state.train_id)]
-
-    def _on_line(self, train_id: str) -> bool:
-        # Whether this window may show the train: any, standalone.
-        return not self.line or same_line(
-            self.fleet.get(train_id).state.line, self.line)
+                for core in self.fleet]
 
     @Property("QVariantMap", notify=snapshot_changed)
     def snapshot(self) -> dict[str, Any]:
@@ -331,13 +313,13 @@ class ConsoleBackend(QObject):
         s = self.core.state
         sim = self.sim
         module_name = f"{self.variant} Train Controller"
-        line_name = self.line.title()
         return {
-            # The variant and its line, named together (M13).
+            # The variant (M13); its trains may be on either line.
             "module_name": module_name,
-            "line_name": line_name,
-            "window_title": (f"{module_name} — {line_name}" if line_name
-                             else module_name),
+            "window_title": module_name,
+            # Under a harness the CTC Office dispatches the trains;
+            # standalone the test bench spawns them.
+            "under_harness": not self._owns_fleet,
             "train_id": s.train_id,
             "has_train": self.has_train,
             "train_index": (
@@ -605,7 +587,7 @@ class ConsoleBackend(QObject):
         A train whose gains are not set yet signs the driver out: its
         console stays hidden until the engineer commissions it.
         """
-        if train_id in self.fleet and self._on_line(train_id):
+        if train_id in self.fleet:
             self.selected = train_id
             if self.operator == "driver" and not self.core.armed:
                 self.operator = ""

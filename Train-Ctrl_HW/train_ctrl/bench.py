@@ -1,9 +1,11 @@
 """The test bench, standing in for the central harness (OPEN_ISSUES.md #45).
 
 Opened on its own (main.py --test). It holds one console backend per
-variant, each with its own fleet, as the harness has them: HW for the
-Red Line's trains, SW for the Green Line's (REQUIREMENTS.md M13).
-Spawning a train opens its line's console, or brings it back, and the
+variant, each with its own fleet, as the harness has them: one train
+at a time is HW, on either line, and every other train SW
+(REQUIREMENTS.md M13). A train spawned while no HW train is running is
+HW; removing the HW train frees it for the next spawn. Spawning a
+train opens its console, or brings it back, and the
 bench steps both on one bench clock, as the harness does with its own
 (M11). The bench edits any train; each console stays on the train its
 operator picked.
@@ -16,10 +18,8 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
-from .backend import (ConsoleBackend, _clock_text, parse_time_of_day,
-                      same_line)
-from .constants import (CLOCK_START_S, SIM_RATES, TICK_S, UI_HZ,
-                        VARIANT_LINES)
+from .backend import ConsoleBackend, _clock_text, parse_time_of_day
+from .constants import CLOCK_START_S, SIM_RATES, TICK_S, UI_HZ
 
 
 class BenchBackend(QObject):
@@ -44,9 +44,9 @@ class BenchBackend(QObject):
         super().__init__(parent)
         self._open_console = open_console
         self.backends = {
-            variant: ConsoleBackend(self, variant=variant, line=line,
+            variant: ConsoleBackend(self, variant=variant,
                                     bench_driven=True, auto_gain=auto_gain)
-            for variant, line in VARIANT_LINES.items()}
+            for variant in ("HW", "SW")}
         self.editing = ""
         # Every running train, in the order spawned, across both lines.
         self._order: list[str] = []
@@ -117,13 +117,14 @@ class BenchBackend(QObject):
     # ----------------------------------------------------- write side
     @Slot(int, str, str)
     def spawn_train(self, number: int, line: str, target: str) -> None:
-        """Spawn a train on its line's console, and open that console.
+        """Spawn a train on its console, and open that console.
 
+        HW if no HW train is running, on either line; SW otherwise.
         The bench stays on the train it edits; only the first train
         spawned is picked for it.
         """
-        backend = next(b for b in self.backends.values()
-                       if same_line(b.line, line))
+        hw = self.backends["HW"]
+        backend = hw if len(hw.fleet) == 0 else self.backends["SW"]
         train_id = backend.add_train(number, line, target)
         self.spawn_note = backend.spawn_note
         if train_id:
