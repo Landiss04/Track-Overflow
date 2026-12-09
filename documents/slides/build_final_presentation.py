@@ -3,8 +3,10 @@
 Run from the repository root:
     python documents/slides/build_final_presentation.py
 
-Cost figures come from documents/project-costing.md; hours and bugs from the
-JIRA exports in documents/jira/.
+Cost figures come from documents/project-costing.md; hours from the JIRA
+export in documents/jira/; bugs from Kevin's integration reviews
+(documents/central-harness-windows-gui-2026-10-28.md and
+documents/module-owner-review.md), traced to their fixing commits.
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ HOURS: dict[str, tuple[list[int], list[int]]] = {
 SW_HOURS = sum(sum(actual) for _, actual in HOURS.values())
 SW_RATE = 125
 # JIRA bug reports, exported 2026-12-09: key -> (created, resolved).
-BUG_REPORTS: dict[str, tuple[date, date | None]] = {
+JIRA_BUGS: dict[str, tuple[date, date | None]] = {
     "SCRUM-81": (date(2026, 10, 3), date(2026, 10, 6)),
     "SCRUM-82": (date(2026, 10, 3), None),
     "SCRUM-87": (date(2026, 10, 5), date(2026, 10, 9)),
@@ -48,35 +50,100 @@ BUG_REPORTS: dict[str, tuple[date, date | None]] = {
     **{f"SCRUM-{n}": (date(2026, 11, 10), None) for n in range(129, 151)},
     "SCRUM-151": (date(2026, 12, 4), date(2026, 12, 4)),
 }
-# Last four weeks of development: Saturday to Friday, the last ending demo day.
-WEEK_ENDS = [date(2026, 11, 20), date(2026, 11, 27), date(2026, 12, 4),
-             date(2026, 12, 10)]
-WINDOW_START = date(2026, 11, 13)
-# (key, module, Jira priority, summary, what happened)
+
+
+def d(month: int, day: int) -> date:
+    return date(2026, month, day)
+
+
+# Bugs from Kevin's integration reviews: the Windows GUI walkthrough (F-numbers,
+# filed Oct 29) and the module owner review (filed Oct 24, answers to Nov 2).
+# (ID, module, reported, fixed or None). Fix dates are the fixing commit's.
+INTEGRATION_BUGS: list[tuple[str, str, date, date | None]] = [
+    ("F1/F38", "Track Ctrl SW", d(10, 29), d(10, 30)),
+    ("F2", "Train Ctrl", d(10, 29), d(10, 30)),
+    ("F20", "CTC", d(10, 29), d(10, 30)),
+    ("F21", "CTC", d(10, 29), d(10, 30)),
+    ("F22", "CTC", d(10, 29), d(10, 30)),
+    ("F31", "CTC", d(10, 29), d(10, 30)),
+    ("F32", "CTC", d(10, 29), d(10, 30)),
+    ("F32b", "CTC", d(10, 29), d(10, 30)),
+    ("Block picker", "CTC", d(10, 29), d(10, 30)),
+    ("Switch 9 label", "CTC", d(10, 29), d(10, 30)),
+    ("F23", "Train Ctrl", d(10, 29), d(10, 31)),
+    ("F37", "Train Ctrl", d(10, 29), d(10, 31)),
+    ("F25", "Train Ctrl", d(10, 29), d(11, 1)),
+    ("F35", "Harness", d(10, 29), d(11, 10)),
+    ("F4", "Harness", d(10, 29), d(11, 11)),
+    ("F7", "Harness", d(10, 29), d(11, 11)),
+    ("F11", "Track Ctrl SW", d(10, 29), d(11, 11)),
+    ("F3", "CTC", d(10, 29), d(12, 4)),  # probable: shared fix, hw_pi_test
+    ("F5", "Harness", d(10, 29), None),
+    ("F6", "Harness", d(10, 29), None),
+    ("F8", "Track Ctrl SW", d(10, 29), None),
+    ("F9", "Track Ctrl SW", d(10, 29), None),
+    ("F10", "Track Ctrl SW", d(10, 29), None),
+    ("F12", "Track Ctrl SW", d(10, 29), None),
+    ("F13/F14", "Track Ctrl SW", d(10, 29), None),
+    ("F15", "Track Ctrl HW", d(10, 29), None),
+    ("F16/F17", "Track Ctrl HW", d(10, 29), None),
+    ("F18", "Track Ctrl HW", d(10, 29), None),
+    ("F19", "Track Ctrl HW", d(10, 29), None),
+    ("F29", "Track Model", d(10, 29), None),
+    ("F30", "CTC", d(10, 29), None),
+    ("F33", "CTC", d(10, 29), None),
+    ("F34", "CTC", d(10, 29), None),
+    ("F36", "Harness", d(10, 29), None),
+    ("LAYOUT-1", "CTC", d(10, 24), d(10, 25)),
+    ("CTC-1", "CTC", d(10, 24), d(10, 28)),
+    ("SW-1", "Track Ctrl SW", d(10, 24), d(10, 27)),
+    ("TM-1", "Track Model", d(10, 24), d(10, 27)),
+    ("TM-2", "Track Model", d(10, 24), d(10, 27)),
+    ("TM-3", "Track Model", d(10, 24), d(10, 27)),
+    ("CTC-3", "CTC", d(10, 24), d(10, 28)),
+    ("CTC-2", "CTC", d(10, 24), None),
+    ("INPUT-1", "Track Ctrl", d(10, 24), None),
+    ("Pickup trips on a valid stop", "Train Ctrl", d(10, 26), d(10, 28)),
+    ("Passenger brake release", "Train Model", d(10, 27), d(10, 28)),
+    ("Beacon of the next block", "Train Model", d(10, 28), d(10, 28)),
+    ("Crossings when not ready", "Track Ctrl SW", d(10, 27), d(10, 28)),
+    ("SW vital speed clamp", "Track Ctrl SW", d(10, 28), d(10, 28)),
+    ("Engine failure on grades", "Train Ctrl", d(10, 27), d(11, 3)),  # likely
+    ("test_hw_language", "Track Ctrl SW", d(10, 27), None),
+    ("TC-1", "Train Ctrl SW", d(10, 30), None),
+    ("Output view resets", "Harness", d(11, 1), d(11, 1)),
+    ("Non-string op crash", "Harness", d(11, 1), d(11, 1)),
+    ("Maintenance switches cleared", "CTC", d(11, 2), d(11, 2)),
+]
+# Sunday to Saturday; Thanksgiving week (Nov 22-28) left out.
+WEEK_STARTS = [d(10, 18), d(10, 25), d(11, 1), d(11, 8), d(11, 15),
+               d(11, 29)]
+# (ID, module, status, summary, what happened)
 BUG_SAMPLE = [
-    ("SCRUM-129", "Harness", "Highest",
-     "Route requests never reach a Track Controller",
-     "The harness dropped the CTC's route requests. Red 15 sat against "
-     "the CTC's request for 14,644 s."),
-    ("SCRUM-137", "Track Controller HW", "Highest",
-     "Red 15 can never be set for 16 to 1",
-     "The PLC rule only saw a train already on block 1. R1 waited on 16 "
-     "for 14,447 s with R2\u2013R10 behind it."),
-    ("SCRUM-139", "CTC Office", "Highest",
-     "A train that overruns onto a points block is lost",
-     "R3 rolled onto block 17 and the CTC dropped it, so Red stopped for "
-     "the rest of the run."),
-    ("SCRUM-147", "Train Controller", "High",
-     "Doors open at any stand on a station block",
-     "19 unscheduled door openings in one run. The controller cannot see "
-     "the schedule, so the fix needs the CTC."),
-    ("SCRUM-150", "Track Model", "Low",
-     "A full train boards in one tick",
-     "222 passengers boarded G1 at PIONEER in a single simulation step."),
-    ("SCRUM-151", "Train Model", "Medium",
-     "Windows extend below the work area at 720 \u00d7 450",
-     "Frames were 481 px tall on a 402 px work area. Fixed Dec 4 by "
-     "letting the window shrink to fit."),
+    ("SW-1", "Track Controller SW", "Fixed Oct 27",
+     "The generated authority rule stopped trains for good",
+     "It held the block a train was about to enter, so Green trains "
+     "stopped at block 64. One added term fixed it."),
+    ("F37", "Train Controller", "Fixed Oct 31",
+     "A signal pickup failure could never be cleared",
+     "It latched until a test bench cleared it, and the harness has no "
+     "bench. It now clears when the signal returns."),
+    ("F35", "Harness", "Fixed Nov 10",
+     "10\u00d7 ran at about 5\u00d7",
+     "Ticks took 31.7 ms against a 10 ms budget. Cheaper PLC scans, "
+     "redraws and tick pacing, Nov 3\u201310."),
+    ("TM-2", "Track Model", "Fixed Oct 27",
+     "Trains saw a light only on entering a block",
+     "And it was the light for the opposite direction. Every tick now "
+     "sends the light ahead facing the train."),
+    ("INPUT-1", "Track Controller", "Open",
+     "A block missing from the report counts as clear",
+     "Unsafe if a report drops a block. A fix is on a feature branch "
+     "but was never merged."),
+    ("TC-1", "Train Controller SW", "Open",
+     "A Green train ran 10 mph over the limit",
+     "34.9 mph in a 24.9 mph block after leaving the yard. Still open "
+     "as JIRA SCRUM-141."),
 ]
 
 MATERIALS = [
@@ -407,30 +474,29 @@ def slide_hours(deck: Deck) -> None:
 
 
 def bug_weeks() -> list[tuple[str, int, int, int]]:
-    """(label, opened, closed, open at week end) for each week."""
+    """(label, reported, fixed, open at week end) for each week."""
     weeks = []
-    start = WINDOW_START
-    for end in WEEK_ENDS:
-        opened = sum(start < c <= end for c, _ in BUG_REPORTS.values())
-        closed = sum(r is not None and start < r <= end
-                     for _, r in BUG_REPORTS.values())
-        still_open = sum(c <= end and (r is None or r > end)
-                         for c, r in BUG_REPORTS.values())
-        first = start + timedelta(days=1)
-        label = f"{first:%b} {first.day} \u2013 {end:%b} {end.day}"
-        weeks.append((label, opened, closed, still_open))
-        start = end
+    for start in WEEK_STARTS:
+        end = start + timedelta(days=6)
+        reported = sum(start <= r <= end for _, _, r, _ in INTEGRATION_BUGS)
+        fixed = sum(f is not None and start <= f <= end
+                    for _, _, _, f in INTEGRATION_BUGS)
+        still_open = sum(r <= end and (f is None or f > end)
+                         for _, _, r, f in INTEGRATION_BUGS)
+        end_text = (str(end.day) if end.month == start.month
+                    else f"{end:%b} {end.day}")
+        label = f"{start:%b} {start.day}\u2013{end_text}"
+        weeks.append((label, reported, fixed, still_open))
     return weeks
 
 
 def slide_bugs(deck: Deck) -> None:
     weeks = bug_weeks()
-    slide = deck._chrome("Bug count per week, last four weeks",
-                         "10.1 Bugs")
+    slide = deck._chrome("Bugs per week through integration", "10.1 Bugs")
     data = CategoryChartData()
     data.categories = [w[0] for w in weeks]
-    data.add_series("Opened", [w[1] for w in weeks])
-    data.add_series("Closed", [w[2] for w in weeks])
+    data.add_series("Reported", [w[1] for w in weeks])
+    data.add_series("Fixed", [w[2] for w in weeks])
     data.add_series("Open at week end", [w[3] for w in weeks])
     chart_w = Inches(7.9)
     graphic = slide.shapes.add_chart(
@@ -453,47 +519,50 @@ def slide_bugs(deck: Deck) -> None:
         series.format.fill.solid()
         series.format.fill.fore_color.rgb = color
 
-    total = len(BUG_REPORTS)
-    done = sum(r is not None for _, r in BUG_REPORTS.values())
-    batch = sum(c == date(2026, 11, 10) for c, _ in BUG_REPORTS.values())
+    total = len(INTEGRATION_BUGS)
+    fixed = sum(f is not None for _, _, _, f in INTEGRATION_BUGS)
     left = MARGIN + chart_w + Inches(0.4)
     width = SLIDE_W - MARGIN - left
     stat(deck, slide, left, BODY_TOP, width, Inches(1.75), str(total),
-         f"Bug reports in JIRA, {done} closed", size=36)
+         f"Bugs from Kevin's integration reviews, {fixed} fixed", size=36)
     stat(deck, slide, left, BODY_TOP + Inches(2.0), width, Inches(1.75),
-         str(batch), "Filed Nov 10 from one full-system integration run",
-         size=36)
+         str(total - fixed), "Still open, or no fix found yet", size=36)
     deck._text(slide, MARGIN, BODY_TOP + Inches(5.4), BODY_W, Inches(0.4),
-               "Source: JIRA, every issue labelled bug or titled Bug, "
-               "exported Dec 9.", size=12, color=MUTED)
-    notes(slide, "Weeks run Saturday to Friday; the last ends on demo day, "
-          "Thursday Dec 10. The 22 integration findings were filed on "
-          "Nov 10, the Tuesday before this window, so the open count "
-          "starts at 23. Jira statuses lag the code: route requests "
-          "(SCRUM-129) are wired through the harness in Release 1.0 on "
-          "Nov 13, but the issue still says To Do.")
+               "Weeks run Sunday to Saturday; Thanksgiving week left out. "
+               "Fix dates are the fixing commits'.", size=12, color=MUTED)
+    jira_closed = sum(r is not None for _, r in JIRA_BUGS.values())
+    notes(slide, "Sources: Kevin's Windows GUI walkthrough (filed Oct 29) "
+          "and the module owner review (filed Oct 24, answered through "
+          "Nov 2). Most bugs were found and fixed in the last week of "
+          "October, during integration. Two fixes are judged rather than "
+          "confirmed: the CTC window size (Dec 4, shared fix) and the "
+          "engine-failure false alarm on grades (Nov 3). JIRA holds a "
+          f"separate {len(JIRA_BUGS)} bug reports ({jira_closed} closed), "
+          "most from the Nov 9 integration run; TC-1 and test_hw_language "
+          "appear in both.")
 
 
 def slide_bug_sample(deck: Deck) -> None:
-    slide = deck._chrome("A sample of the bugs we filed", "10.1 Bugs")
+    slide = deck._chrome("A sample of what integration found", "10.1 Bugs")
     gap = Inches(0.3)
     cols = 3
     width = (BODY_W - gap * (cols - 1)) / cols
     height = Inches(2.4)
     pad = Inches(0.2)
-    for i, (key, module, priority, summary, body) in enumerate(BUG_SAMPLE):
+    for i, (key, module, status, summary, body) in enumerate(BUG_SAMPLE):
         left = MARGIN + (i % cols) * (width + gap)
         top = BODY_TOP + (i // cols) * (height + gap)
         card(deck, slide, left, top, width, height)
         deck._text(slide, left + pad, top + Inches(0.12), width - 2 * pad,
-                   Inches(0.35), f"{key} \u00b7 {module} \u00b7 {priority}",
+                   Inches(0.35), f"{key} \u00b7 {module} \u00b7 {status}",
                    size=12, color=MUTED)
         deck._text(slide, left + pad, top + Inches(0.45), width - 2 * pad,
                    Inches(0.75), summary, size=17, color=NAVY, bold=True)
         deck._text(slide, left + pad, top + Inches(1.25), width - 2 * pad,
                    height - Inches(1.35), body, size=14)
-    notes(slide, "One bug per module, across priorities. Priority is the "
-          "Jira priority.")
+    notes(slide, "Four fixed and two still open, across modules. SW-1 and "
+          "TM-2 are from the module owner review; F37 and F35 from the "
+          "Windows GUI walkthrough.")
 
 
 def slide_lesson(deck: Deck) -> None:
