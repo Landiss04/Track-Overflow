@@ -85,10 +85,9 @@ INTEGRATION_BUGS: list[tuple[str, str, date, date | None]] = [
     ("F10", "Track Ctrl SW", d(10, 29), None),
     ("F12", "Track Ctrl SW", d(10, 29), None),
     ("F13/F14", "Track Ctrl SW", d(10, 29), None),
-    ("F15", "Track Ctrl HW", d(10, 29), None),
-    ("F16/F17", "Track Ctrl HW", d(10, 29), None),
+    ("F15", "Track Ctrl HW", d(10, 29), d(12, 8)),  # after the last week
+    ("F17", "Track Ctrl HW", d(10, 29), None),
     ("F18", "Track Ctrl HW", d(10, 29), None),
-    ("F19", "Track Ctrl HW", d(10, 29), None),
     ("F29", "Track Model", d(10, 29), None),
     ("F30", "CTC", d(10, 29), None),
     ("F33", "CTC", d(10, 29), None),

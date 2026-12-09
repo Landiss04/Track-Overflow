@@ -11,7 +11,7 @@ These come from Kevin's two integration reviews:
 - the module owner review, [module-owner-review.md](module-owner-review.md)
   (filed Oct 24, answered through Nov 2).
 
-Of the 54 items that count as bugs, 34 have a fixing commit. The 20 below do
+Of the 53 items that count as bugs, 35 have a fixing commit. The 18 below do
 not, as far as a search of the commit history and the current `development`
 code could tell. Many may have been fixed without a commit that names them.
 
@@ -38,10 +38,12 @@ If you don't know, say so; that's fine too.
 
 | ID | What's wrong | What was checked |
 | --- | --- | --- |
-| F15 | The window is titled "CTC / Train System — Track Controller". | Still in `TrackCtrlHw/ui/Main.qml` on `development`. |
-| F16/F17 | The heading runs into the NOT READY badge; the Wayside picker shows "Re…". | No fix found. F16 didn't happen at 1920 px wide. |
-| F18 | In the territory diagram, "XING-11 · DOWN" is drawn over signal 9's label. | No fix found. |
-| F19 | Dashed switch legs run down into the legend (Red-2, Red-3). | No fix found. |
+| F17 | The Wayside picker shows "Re…". | Rendered on `development`'s code, Red waysides, at 1440 × 900 and at the 736 × 460 minimum: the picker reads "Re…" at both. |
+| F18 | In the territory diagram, "XING-11 · DOWN" is drawn over signal 9's label. | Still happens: Red-1's diagram reads "SIG-XING-11 · DOWN", the crossing label printed over "SIG-9 · R", at both sizes. |
+
+Already settled: F15 (window title) was fixed Dec 8 by Ivan in `66c9f57` on
+`hw_pi_test`. F16 (heading into the NOT READY badge) and F19 (switch legs into
+the legend) didn't reproduce at either size and are no longer counted.
 
 ## Braden Bosilovich and Harry Tye: both Track Controllers
 
