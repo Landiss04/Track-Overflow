@@ -182,6 +182,40 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(_released(_step(ctc, dt=70.0)), [])
         self.assertEqual(_released(_step(ctc, dt=10.0)), [("G2", "Green")])
 
+    def test_four_runs_held_past_their_time_stay_a_headway_apart(
+            self) -> None:
+        # SCRUM-144 (Run B): G4 to G7 left 23 to 34 s apart after a
+        # hold, against a 180 s headway. Here G1 to G4 are all kept in
+        # the yard past their times; once it clears, each leaves the
+        # schedule's headway after the one before, never sooner.
+        runs = tuple(t for t in SCHEDULE.trains
+                     if t.line == "Green" and t.train_id in ("1", "2", "3",
+                                                             "4"))
+        headways = {f"G{t.train_id}": t.departure_s for t in runs}
+        ctc = ready_office()
+        ctc.load_schedule(Schedule("G1 to G4", runs))
+        ctc.set_automatic_mode(True)
+        ctc.stage_inputs(reports(occupied=[("Green", "63")]))
+        self.assertEqual(_released(_step(ctc, "63")), [])
+        self.assertEqual(_released(_step(ctc, "63", dt=700.0)), [])
+        now, released_at, out_on_63 = 701.0, {}, False
+        while len(released_at) < 4 and now < 2000.0:
+            # A released train shows on 63 for a step, then is gone.
+            out = _step(ctc, *(("63",) if out_on_63 else ()))
+            now += 1.0
+            out_on_63 = False
+            for train_id, _ in _released(out):
+                released_at[train_id] = now
+                out_on_63 = True
+        self.assertEqual(sorted(released_at), ["G1", "G2", "G3", "G4"])
+        order = sorted(released_at, key=released_at.get)
+        self.assertEqual(order, ["G1", "G2", "G3", "G4"])
+        for before, after in zip(order, order[1:]):
+            with self.subTest(before=before, after=after):
+                self.assertGreaterEqual(
+                    released_at[after] - released_at[before],
+                    headways[after] - headways[before])
+
     def test_manual_trains_keep_no_headway(self) -> None:
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
