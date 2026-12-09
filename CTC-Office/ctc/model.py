@@ -959,9 +959,12 @@ class StubCtcOffice:
             allowed = limit is not None and limit.blocks >= 1
             if allowed or (onward is None and len(route) > 1):
                 onward = route[1]
+            choices: tuple[str, ...] = ()
             if onward is None:
                 onward = self._straight_on(train)
-            if limit is None and onward is None:
+                if onward is None:
+                    choices = tuple(self._ahead_of(train))
+            if limit is None and onward is None and not choices:
                 continue
             plans[train_id] = Plan(
                 route[1] if allowed else None,
@@ -969,20 +972,28 @@ class StubCtcOffice:
                 (self._suggested_speed_mps(
                     train.line, train.head, route[1:limit.blocks + 1])
                  if limit is not None else 0.0),
-                onward)
+                onward, choices)
         return plans
+
+    def _ahead_of(self, train: Tracked) -> list[str]:
+        """The blocks next to a train's head block that the track can
+        lead it into: not the block it came from, nor one that joins at
+        the same end (a switch's other connection)."""
+        graph = self._graphs[train.line]
+        return [n for n in graph.neighbors(train.head)
+                if n != train.came_from
+                and not graph.turns_back(train.came_from, train.head, n)]
 
     def _straight_on(self, train: Tracked) -> str | None:
         """The block a train runs into past the end of its route: the
-        one next to its head block that the track leads it into. Not
-        the block it came from, nor one that joins at the same end (a
-        switch's other connection). Where that still leaves a choice,
-        the train faces a switch's points, and the switch's reported
-        position decides. None when nothing settles it."""
+        one next to its head block that the track leads it into
+        (``_ahead_of``). Where that still leaves a choice, the train
+        faces a switch's points, and the switch's reported position
+        decides. None when nothing settles it; the tracker then follows
+        the train into whichever of ``_ahead_of`` alone comes up
+        occupied (SCRUM-139)."""
         graph = self._graphs[train.line]
-        beyond = [n for n in graph.neighbors(train.head)
-                  if n != train.came_from
-                  and not graph.turns_back(train.came_from, train.head, n)]
+        beyond = self._ahead_of(train)
         if len(beyond) > 1:
             applied = (self._inputs if self._inputs is not None
                        else CtcInputs())

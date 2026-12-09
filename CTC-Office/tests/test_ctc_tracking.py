@@ -273,6 +273,42 @@ class OverrunAtASwitchTest(unittest.TestCase):
                 self.assertEqual(_where(ctc), {"T1": (onward,)})
                 self.assertEqual(ctc.snapshot().lost_trains, ())
 
+    @staticmethod
+    def _red_unreported(ctc: StubCtcOffice, *blocks: str,
+                        steps: int = 1) -> None:
+        for _ in range(steps):
+            ctc.step(1.0, reports(occupied=[("Red", b) for b in blocks]))
+
+    def test_facing_the_points_with_no_position_reported(self) -> None:
+        # SCRUM-139: switch 15 not reported at all. The train is
+        # followed into whichever of 15 and 1 alone comes up occupied.
+        for onward in ("15", "1"):
+            with self.subTest(onward=onward):
+                ctc = ready_office()
+                ctc.place_train("T1", "Red", "17")
+                ctc.dispatch("T1", "Red", "16")
+                self._red_unreported(ctc, "17", steps=20)
+                self._red_unreported(ctc, "17", "16")
+                self._red_unreported(ctc, "16", steps=2)
+                self._red_unreported(ctc, "16", onward)
+                self._red_unreported(ctc, onward)
+                self.assertEqual(_where(ctc), {"T1": (onward,)})
+                self.assertEqual(ctc.snapshot().lost_trains, ())
+
+    def test_not_followed_when_both_ways_come_up(self) -> None:
+        # Both choices occupied and no position reported: nothing says
+        # which is the train, so it is not guessed.
+        ctc = ready_office()
+        ctc.place_train("T1", "Red", "17")
+        ctc.dispatch("T1", "Red", "16")
+        self._red_unreported(ctc, "17", steps=20)
+        self._red_unreported(ctc, "17", "16")
+        self._red_unreported(ctc, "16", steps=2)
+        self._red_unreported(ctc, "16", "15", "1")
+        self._red_unreported(ctc, "15", "1")
+        self.assertEqual(_where(ctc), {})
+        self.assertEqual(ctc.snapshot().lost_trains, ("T1",))
+
 
 class LostTest(unittest.TestCase):
     """A train whose blocks all clear, outside the yard, is dropped
