@@ -3,11 +3,13 @@
 Run from the repository root:
     python documents/slides/build_final_presentation.py
 
-Cost figures come from documents/project-costing.md; hours from JIRA.
-Fill BUG_WEEKS from JIRA and rerun; anything left as None shows as a dash.
+Cost figures come from documents/project-costing.md; hours and bugs from the
+JIRA exports in documents/jira/.
 """
 
 from __future__ import annotations
+
+from datetime import date, timedelta
 
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
@@ -36,12 +38,45 @@ HOURS: dict[str, tuple[list[int], list[int]]] = {
 }
 SW_HOURS = sum(sum(actual) for _, actual in HOURS.values())
 SW_RATE = 125
-# (week, opened, closed, open at week end). Weeks end Friday; last ends demo day.
-BUG_WEEKS: list[tuple[str, int | None, int | None, int | None]] = [
-    ("Nov 14 \u2013 Nov 20", None, None, None),
-    ("Nov 21 \u2013 Nov 27", None, None, None),
-    ("Nov 28 \u2013 Dec 4", None, None, None),
-    ("Dec 5 \u2013 Dec 10", None, None, None),
+# JIRA bug reports, exported 2026-12-09: key -> (created, resolved).
+BUG_REPORTS: dict[str, tuple[date, date | None]] = {
+    "SCRUM-81": (date(2026, 10, 3), date(2026, 10, 6)),
+    "SCRUM-82": (date(2026, 10, 3), None),
+    "SCRUM-87": (date(2026, 10, 5), date(2026, 10, 9)),
+    "SCRUM-88": (date(2026, 10, 5), date(2026, 10, 9)),
+    "SCRUM-93": (date(2026, 10, 6), date(2026, 10, 9)),
+    **{f"SCRUM-{n}": (date(2026, 11, 10), None) for n in range(129, 151)},
+    "SCRUM-151": (date(2026, 12, 4), date(2026, 12, 4)),
+}
+# Last four weeks of development: Saturday to Friday, the last ending demo day.
+WEEK_ENDS = [date(2026, 11, 20), date(2026, 11, 27), date(2026, 12, 4),
+             date(2026, 12, 10)]
+WINDOW_START = date(2026, 11, 13)
+# (key, module, Jira priority, summary, what happened)
+BUG_SAMPLE = [
+    ("SCRUM-129", "Harness", "Highest",
+     "Route requests never reach a Track Controller",
+     "The harness dropped the CTC's route requests. Red 15 sat against "
+     "the CTC's request for 14,644 s."),
+    ("SCRUM-137", "Track Controller HW", "Highest",
+     "Red 15 can never be set for 16 to 1",
+     "The PLC rule only saw a train already on block 1. R1 waited on 16 "
+     "for 14,447 s with R2\u2013R10 behind it."),
+    ("SCRUM-139", "CTC Office", "Highest",
+     "A train that overruns onto a points block is lost",
+     "R3 rolled onto block 17 and the CTC dropped it, so Red stopped for "
+     "the rest of the run."),
+    ("SCRUM-147", "Train Controller", "High",
+     "Doors open at any stand on a station block",
+     "19 unscheduled door openings in one run. The controller cannot see "
+     "the schedule, so the fix needs the CTC."),
+    ("SCRUM-150", "Track Model", "Low",
+     "A full train boards in one tick",
+     "222 passengers boarded G1 at PIONEER in a single simulation step."),
+    ("SCRUM-151", "Train Model", "Medium",
+     "Windows extend below the work area at 720 \u00d7 450",
+     "Frames were 481 px tall on a 402 px work area. Fixed Dec 4 by "
+     "letting the window shrink to fit."),
 ]
 
 MATERIALS = [
@@ -65,10 +100,6 @@ PRICE_COGS_RATIO = 0.30
 
 def money(value: float) -> str:
     return f"${value:,.0f}"
-
-
-def dash(value) -> str:
-    return "\u2014" if value is None else f"{value:,}"
 
 
 def card(deck: Deck, slide, left, top, width, height, fill=PAPER):
@@ -375,53 +406,94 @@ def slide_hours(deck: Deck) -> None:
           "(-10).")
 
 
+def bug_weeks() -> list[tuple[str, int, int, int]]:
+    """(label, opened, closed, open at week end) for each week."""
+    weeks = []
+    start = WINDOW_START
+    for end in WEEK_ENDS:
+        opened = sum(start < c <= end for c, _ in BUG_REPORTS.values())
+        closed = sum(r is not None and start < r <= end
+                     for _, r in BUG_REPORTS.values())
+        still_open = sum(c <= end and (r is None or r > end)
+                         for c, r in BUG_REPORTS.values())
+        first = start + timedelta(days=1)
+        label = f"{first:%b} {first.day} \u2013 {end:%b} {end.day}"
+        weeks.append((label, opened, closed, still_open))
+        start = end
+    return weeks
+
+
 def slide_bugs(deck: Deck) -> None:
-    complete = all(v is not None for w in BUG_WEEKS for v in w[1:])
+    weeks = bug_weeks()
     slide = deck._chrome("Bug count per week, last four weeks",
                          "10.1 Bugs")
-    if complete:
-        data = CategoryChartData()
-        data.categories = [w[0] for w in BUG_WEEKS]
-        data.add_series("Opened", [w[1] for w in BUG_WEEKS])
-        data.add_series("Closed", [w[2] for w in BUG_WEEKS])
-        data.add_series("Open at week end", [w[3] for w in BUG_WEEKS])
-        graphic = slide.shapes.add_chart(
-            XL_CHART_TYPE.COLUMN_CLUSTERED, MARGIN, BODY_TOP, BODY_W,
-            Inches(5.5), data)
-        chart = graphic.chart
-        style_chart(chart)
-        chart.has_legend = True
-        chart.legend.position = XL_LEGEND_POSITION.TOP
-        chart.legend.include_in_layout = False
-        chart.value_axis.has_major_gridlines = False
-        chart.value_axis.visible = False
-        plot = chart.plots[0]
-        plot.has_data_labels = True
-        plot.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
-        for series, color in zip(plot.series, (PLANNED, NAVY, SKY)):
-            series.format.fill.solid()
-            series.format.fill.fore_color.rgb = color
-    else:
-        shape = slide.shapes.add_table(
-            len(BUG_WEEKS) + 1, 4, MARGIN, BODY_TOP, BODY_W,
-            Inches(0.5) * (len(BUG_WEEKS) + 1))
-        table = shape.table
-        for col, inches in enumerate((4.4, 2.6, 2.6, 2.83)):
-            table.columns[col].width = Inches(inches)
-        header = ["Week (ends Friday)", "Opened", "Closed",
-                  "Open at week end"]
-        for col, text in enumerate(header):
-            deck._cell(table.cell(0, col), text, 18, WHITE, True, NAVY)
-        for r, week in enumerate(BUG_WEEKS, start=1):
-            fill = PAPER if r % 2 else WHITE
-            for col, value in enumerate(week):
-                text = value if col == 0 else dash(value)
-                deck._cell(table.cell(r, col), text, 18, INK, False, fill)
-        polish_table(slide, numeric_cols=(1, 2, 3))
-    deck._text(slide, MARGIN, Inches(4.0), BODY_W, Inches(0.5),
-               "Source: JIRA Defect Reports, all modules.", size=14,
-               color=MUTED)
-    notes(slide, "The last week ends on demo day, Thursday Dec 10.")
+    data = CategoryChartData()
+    data.categories = [w[0] for w in weeks]
+    data.add_series("Opened", [w[1] for w in weeks])
+    data.add_series("Closed", [w[2] for w in weeks])
+    data.add_series("Open at week end", [w[3] for w in weeks])
+    chart_w = Inches(7.9)
+    graphic = slide.shapes.add_chart(
+        XL_CHART_TYPE.COLUMN_CLUSTERED, MARGIN, BODY_TOP, chart_w,
+        Inches(5.3), data)
+    chart = graphic.chart
+    style_chart(chart)
+    chart.has_legend = True
+    chart.legend.position = XL_LEGEND_POSITION.TOP
+    chart.legend.include_in_layout = False
+    chart.value_axis.has_major_gridlines = False
+    chart.value_axis.visible = False
+    chart.category_axis.tick_labels.font.size = Pt(14)
+    plot = chart.plots[0]
+    plot.gap_width = 60
+    plot.has_data_labels = True
+    plot.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
+    plot.data_labels.font.size = Pt(14)
+    for series, color in zip(plot.series, (PLANNED, NAVY, SKY)):
+        series.format.fill.solid()
+        series.format.fill.fore_color.rgb = color
+
+    total = len(BUG_REPORTS)
+    done = sum(r is not None for _, r in BUG_REPORTS.values())
+    batch = sum(c == date(2026, 11, 10) for c, _ in BUG_REPORTS.values())
+    left = MARGIN + chart_w + Inches(0.4)
+    width = SLIDE_W - MARGIN - left
+    stat(deck, slide, left, BODY_TOP, width, Inches(1.75), str(total),
+         f"Bug reports in JIRA, {done} closed", size=36)
+    stat(deck, slide, left, BODY_TOP + Inches(2.0), width, Inches(1.75),
+         str(batch), "Filed Nov 10 from one full-system integration run",
+         size=36)
+    deck._text(slide, MARGIN, BODY_TOP + Inches(5.4), BODY_W, Inches(0.4),
+               "Source: JIRA, every issue labelled bug or titled Bug, "
+               "exported Dec 9.", size=12, color=MUTED)
+    notes(slide, "Weeks run Saturday to Friday; the last ends on demo day, "
+          "Thursday Dec 10. The 22 integration findings were filed on "
+          "Nov 10, the Tuesday before this window, so the open count "
+          "starts at 23. Jira statuses lag the code: route requests "
+          "(SCRUM-129) are wired through the harness in Release 1.0 on "
+          "Nov 13, but the issue still says To Do.")
+
+
+def slide_bug_sample(deck: Deck) -> None:
+    slide = deck._chrome("A sample of the bugs we filed", "10.1 Bugs")
+    gap = Inches(0.3)
+    cols = 3
+    width = (BODY_W - gap * (cols - 1)) / cols
+    height = Inches(2.4)
+    pad = Inches(0.2)
+    for i, (key, module, priority, summary, body) in enumerate(BUG_SAMPLE):
+        left = MARGIN + (i % cols) * (width + gap)
+        top = BODY_TOP + (i // cols) * (height + gap)
+        card(deck, slide, left, top, width, height)
+        deck._text(slide, left + pad, top + Inches(0.12), width - 2 * pad,
+                   Inches(0.35), f"{key} \u00b7 {module} \u00b7 {priority}",
+                   size=12, color=MUTED)
+        deck._text(slide, left + pad, top + Inches(0.45), width - 2 * pad,
+                   Inches(0.75), summary, size=17, color=NAVY, bold=True)
+        deck._text(slide, left + pad, top + Inches(1.25), width - 2 * pad,
+                   height - Inches(1.35), body, size=14)
+    notes(slide, "One bug per module, across priorities. Priority is the "
+          "Jira priority.")
 
 
 def slide_lesson(deck: Deck) -> None:
@@ -508,6 +580,7 @@ def build() -> None:
     slide_risks(deck)
     slide_hours(deck)
     slide_bugs(deck)
+    slide_bug_sample(deck)
     slide_lesson(deck)
     slide_differently(deck)
     deck.save(OUT / "final_cost_retrospective.pptx")
