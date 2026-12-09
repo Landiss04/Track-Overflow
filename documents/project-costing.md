@@ -79,7 +79,8 @@ because the deployed Green+Red layout is ~65,948 ft of track.
 - **Overhead base is an assumption.** The source slide doesn't state what the 200%
   applies to; this estimate assumes it applies only to Materials because the three
   labor rates are explicitly marked "fully burdened." If overhead is meant to apply
-  to total direct cost instead, COGS would be far higher (~$16.9M).
+  to total direct cost instead, COGS would be 3 × ($1,309,480 + $1,691,939) ≈
+  **$9.0M** (offer price ≈ $30.0M).
 - **No contingency/spares included** — the parts counts are exactly what is needed
   to run the system, with no spare Track/Train Controllers for field replacement.
 - **Switches (13 total) have no priced material line** — the cost table provided
