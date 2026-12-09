@@ -11,7 +11,7 @@ These come from Kevin's two integration reviews:
 - the module owner review, [module-owner-review.md](module-owner-review.md)
   (filed Oct 24, answered through Nov 2).
 
-Of the 53 items that count as bugs, 35 have a fixing commit. The 18 below do
+Of the 53 items that count as bugs, 37 have a fixing commit. The 16 below do
 not, as far as a search of the commit history and the current `development`
 code could tell. Many may have been fixed without a commit that names them.
 
@@ -58,7 +58,6 @@ the legend) didn't reproduce at either size and are no longer counted.
 | F30 | A train at its destination still reads *En route*, even under "At its destination, block 88". | "En route" is still set in `CTC-Office/ctc_ui/ctc_host.py` on `development`. |
 | F33 | A notice pushes the whole layout down about 56 px mid-interaction, so clicks land on the wrong control. | No fix found. |
 | F34 | A switch command held by the vital layer (Red 15, train on 16) shows commanded reverse, reported normal, with no reason. The hold itself is correct. | No fix found. The CTC explains why an authority stops, but not why a switch is held. |
-| CTC-2 | Three Green trains stall. (Landis and Harry) | The one-block gap rule (Oct 27–28) helped, but the three-train tests then failed on the Train Controller's engine-failure false alarm. Not re-checked since. |
 
 ## Kevin Schillinger: harness
 
@@ -74,15 +73,11 @@ the legend) didn't reproduce at either size and are no longer counted.
 | --- | --- | --- |
 | F29 | The Station and Beacon columns cut "EDGEBR…". | No fix found. Probably the VM's small screen. |
 
-## Jonathan Tsang: Train Controller SW
+## Answered Dec 9
 
-| ID | What's wrong | What was checked |
+| ID | Owner | Answer |
 | --- | --- | --- |
-| TC-1 | About 50 s after dispatch, a Green train did 34.9 mph in a 24.9 mph block (block 67, after the 43.5 mph yard blocks). | Still open as JIRA SCRUM-141 (CTC finding C3). |
-
-## Please confirm: counted as fixed, but not certain
-
-| ID | Owner | What's wrong | Why it's counted as fixed |
-| --- | --- | --- | --- |
-| F3 | Landis, Kevin | The CTC window's bottom edge is under the taskbar at its default size. | Kevin's Dec 4 fix to the shared window sizing (`2a161d3`, `ui/aspect_lock.py`) should cover it, but it was tested only on the Train Model, and it's on `hw_pi_test`, not `development`. |
-| Engine failure on grades | Ivan, Jonathan | A train holding speed on a grade over about 1% latched an engine failure. | Engine-failure detection was reworked Nov 3 (`b1cffb1`) and Nov 11 (`35ce5d8`); not checked against this case. |
+| F3 | Landis, Kevin | Fixed: confirmed for the CTC by Kevin and Ivan. The fix (`2a161d3`) is still on `hw_pi_test`, not `development`. |
+| Engine failure on grades | Ivan, Jonathan | Fixed: confirmed by Kevin (`b1cffb1`, `35ce5d8`). |
+| TC-1 | Jonathan | Fixed by the same engine-failure rework (Ivan). JIRA SCRUM-141 is still to be closed. |
+| CTC-2 | Landis, Harry | Fixed: the scheduled runs with two and three Green trains, alone and beside as many Red trains, all pass (re-run Dec 9). |

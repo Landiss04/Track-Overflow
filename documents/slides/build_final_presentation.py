@@ -77,7 +77,7 @@ INTEGRATION_BUGS: list[tuple[str, str, date, date | None]] = [
     ("F4", "Harness", d(10, 29), d(11, 11)),
     ("F7", "Harness", d(10, 29), d(11, 11)),
     ("F11", "Track Ctrl SW", d(10, 29), d(11, 11)),
-    ("F3", "CTC", d(10, 29), d(12, 4)),  # probable: shared fix, hw_pi_test
+    ("F3", "CTC", d(10, 29), d(12, 4)),
     ("F5", "Harness", d(10, 29), None),
     ("F6", "Harness", d(10, 29), None),
     ("F8", "Track Ctrl SW", d(10, 29), None),
@@ -100,16 +100,16 @@ INTEGRATION_BUGS: list[tuple[str, str, date, date | None]] = [
     ("TM-2", "Track Model", d(10, 24), d(10, 27)),
     ("TM-3", "Track Model", d(10, 24), d(10, 27)),
     ("CTC-3", "CTC", d(10, 24), d(10, 28)),
-    ("CTC-2", "CTC", d(10, 24), None),
+    ("CTC-2", "CTC", d(10, 24), d(11, 11)),
     ("INPUT-1", "Track Ctrl", d(10, 24), None),
     ("Pickup trips on a valid stop", "Train Ctrl", d(10, 26), d(10, 28)),
     ("Passenger brake release", "Train Model", d(10, 27), d(10, 28)),
     ("Beacon of the next block", "Train Model", d(10, 28), d(10, 28)),
     ("Crossings when not ready", "Track Ctrl SW", d(10, 27), d(10, 28)),
     ("SW vital speed clamp", "Track Ctrl SW", d(10, 28), d(10, 28)),
-    ("Engine failure on grades", "Train Ctrl", d(10, 27), d(11, 3)),  # likely
+    ("Engine failure on grades", "Train Ctrl", d(10, 27), d(11, 3)),
     ("test_hw_language", "Track Ctrl SW", d(10, 27), None),
-    ("TC-1", "Train Ctrl SW", d(10, 30), None),
+    ("TC-1", "Train Ctrl SW", d(10, 30), d(11, 11)),
     ("Output view resets", "Harness", d(11, 1), d(11, 1)),
     ("Non-string op crash", "Harness", d(11, 1), d(11, 1)),
     ("Maintenance switches cleared", "CTC", d(11, 2), d(11, 2)),
@@ -139,10 +139,10 @@ BUG_SAMPLE = [
      "A block missing from the report counts as clear",
      "Unsafe if a report drops a block. A fix is on a feature branch "
      "but was never merged."),
-    ("TC-1", "Train Controller SW", "Open",
+    ("TC-1", "Train Controller SW", "Fixed Nov 11",
      "A Green train ran 10 mph over the limit",
-     "34.9 mph in a 24.9 mph block after leaving the yard. Still open "
-     "as JIRA SCRUM-141."),
+     "34.9 mph in a 24.9 mph block after leaving the yard. Fixed by the "
+     "engine-failure rework."),
 ]
 
 MATERIALS = [
@@ -533,9 +533,10 @@ def slide_bugs(deck: Deck) -> None:
     notes(slide, "Sources: Kevin's Windows GUI walkthrough (filed Oct 29) "
           "and the module owner review (filed Oct 24, answered through "
           "Nov 2). Most bugs were found and fixed in the last week of "
-          "October, during integration. Two fixes are judged rather than "
-          "confirmed: the CTC window size (Dec 4, shared fix) and the "
-          "engine-failure false alarm on grades (Nov 3). JIRA holds a "
+          "October, during integration. On Dec 9 Kevin and Ivan confirmed "
+          "the CTC window size and engine-failure fixes, and that the "
+          "engine-failure rework also fixed TC-1; three Green trains "
+          "(CTC-2) now run in the scheduled tests. JIRA holds a "
           f"separate {len(JIRA_BUGS)} bug reports ({jira_closed} closed), "
           "most from the Nov 9 integration run; TC-1 and test_hw_language "
           "appear in both.")
@@ -559,7 +560,7 @@ def slide_bug_sample(deck: Deck) -> None:
                    Inches(0.75), summary, size=17, color=NAVY, bold=True)
         deck._text(slide, left + pad, top + Inches(1.25), width - 2 * pad,
                    height - Inches(1.35), body, size=14)
-    notes(slide, "Four fixed and two still open, across modules. SW-1 and "
+    notes(slide, "Five fixed and one still open, across modules. SW-1 and "
           "TM-2 are from the module owner review; F37 and F35 from the "
           "Windows GUI walkthrough.")
 

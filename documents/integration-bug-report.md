@@ -43,26 +43,26 @@ the Red waysides at 1440 × 900 and at the 736 × 460 minimum.
 - **Reported** is the date the review recorded the bug.
 - **Fixed** is the date of the fixing commit. Fixes made on the integration
   branch reached `development` with Release 1.0 on Nov 13.
-- A fix marked **(not confirmed)** is judged from the code change, not
-  re-tested against the original report.
+- A fix judged only from the code change was sent to its owner to confirm.
+  The answers of Dec 9 are recorded with each bug.
 - A bug with **no fix found** may still have been fixed by a commit that
   doesn't name it. Module owners are confirming these.
 
 ## 4. Summary
 
-**53 bugs: 35 fixed, 18 open.** A further 9 review items are not counted: 7
+**53 bugs: 37 fixed, 16 open.** A further 9 review items are not counted: 7
 were not bugs and 2 could not be reproduced (section 7).
 
 | Module | Reported | Fixed | Open |
 | --- | ---: | ---: | ---: |
-| CTC Office | 17 | 13 | 4 |
+| CTC Office | 17 | 14 | 3 |
 | Track Controller SW | 11 | 5 | 6 |
 | Harness | 8 | 5 | 3 |
-| Train Controller | 7 | 6 | 1 |
+| Train Controller | 7 | 7 | 0 |
 | Track Controller HW | 4 | 1 | 3 |
 | Track Model | 4 | 3 | 1 |
 | Train Model | 2 | 2 | 0 |
-| **Total** | **53** | **35** | **18** |
+| **Total** | **53** | **37** | **16** |
 
 By week (Sunday to Saturday; the Thanksgiving week of Nov 22–28 is left out).
 F15's fix on Dec 8 falls after the last week shown.
@@ -72,15 +72,15 @@ F15's fix on Dec 8 falls after the last week shown.
 | Oct 18–24 | 9 | 0 | 9 |
 | Oct 25–31 | 41 | 24 | 26 |
 | Nov 1–7 | 3 | 5 | 24 |
-| Nov 8–14 | 0 | 4 | 20 |
-| Nov 15–21 | 0 | 0 | 20 |
-| Nov 29–Dec 5 | 0 | 1 | 19 |
+| Nov 8–14 | 0 | 6 | 18 |
+| Nov 15–21 | 0 | 0 | 18 |
+| Nov 29–Dec 5 | 0 | 1 | 17 |
 
 Most bugs were found and fixed in the last week of October, when the modules
 first ran together. The fixes after that were mostly to timing at 10× and to
 the harness window.
 
-## 5. Fixed bugs (35)
+## 5. Fixed bugs (37)
 
 | ID | Module | Bug | Owner | Reported | Fixed | Fix | Details |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -112,22 +112,22 @@ the harness window.
 | — | Harness | The output view resets its scroll and selection on every update | Kevin Schillinger | 2026-11-01 | 2026-11-01 | `f816f89` (Kevin) | Fixed: a new snapshot from the same module keeps the reader's place. |
 | — | Harness | A non-string protocol op raises an unhandled TypeError | Kevin Schillinger | 2026-11-01 | 2026-11-01 | `f816f89` (Kevin) | Socket readers didn't handle the TypeError. Fixed: the message is refused with a ProtocolError. |
 | — | CTC Office | Leaving maintenance mode clears the switch commands | Landis Strohecker | 2026-11-02 | 2026-11-02 | `bf6412a` (Landis) | A maintenance switch must hold until the CTC releases it (Kevin, Nov 2). |
-| — | Train Controller | An engine failure latches while holding speed on a grade over 1% | Ivan Zheng | 2026-10-27 | 2026-11-03 | `b1cffb1` (Kevin), `35ce5d8` (Jonathan) | A train holding 5 m/s up Green 93's 2% grade latched an engine failure. Detection was reworked Nov 3 and Nov 11 **(not confirmed)**. |
+| — | Train Controller | An engine failure latches while holding speed on a grade over 1% | Ivan Zheng | 2026-10-27 | 2026-11-03 | `b1cffb1` (Kevin), `35ce5d8` (Jonathan) | A train holding 5 m/s up Green 93's 2% grade latched an engine failure. Detection was reworked Nov 3 and Nov 11. Confirmed fixed by Kevin, Dec 9. |
 | F35 | Harness | 10× runs at about 5× | Kevin Schillinger | 2026-10-29 | 2026-11-10 | `cede5cb`, `0345b24`, `e139fa0`, `3f1cb31` (Kevin), `61e7796` (Landis) | On a 4-CPU VM, a tick's round trip averaged 31.7 ms against a 10 ms budget. Fixed over Nov 3–10: no per-tick disk sync, a faster Pi codec, cheaper PLC scans and redraws, load shedding, and better tick pacing. |
 | F4 | Harness | The Last outputs hint text runs through its border | Kevin Schillinger | 2026-10-29 | 2026-11-11 | `361de19` (Kevin) | Fixed: the empty state is centred at its own size. |
 | F7 | Harness | *Show window* doesn't raise the module window on Windows | Kevin Schillinger | 2026-10-29 | 2026-11-11 | `361de19` (Kevin) | Windows only flashed the taskbar icon. Fixed: the harness lets the module take the foreground first. |
 | F11 | Track Controller SW | The clock reads `--:--:--` while paused | Harry Tye | 2026-10-29 | 2026-11-11 | `5c9aeca` (Kevin) | Fixed: every module shows the clock as the harness does. |
-| F3 | CTC Office | The window's bottom edge is under the taskbar at its default size | Landis Strohecker | 2026-10-29 | 2026-12-04 | `2a161d3` (Kevin), on `hw_pi_test` | The fix is to the shared window sizing and was tested on the Train Model **(not confirmed for the CTC)**. Not yet on `development`. |
+| TC-1 | Train Controller SW | A Green train runs over its speed limit after dispatch | Jonathan Tsang | 2026-10-30 | 2026-11-11 | `b1cffb1` (Kevin), `35ce5d8` (Jonathan) | 34.9 mph in a 24.9 mph block about 50 s after dispatch. Fixed by the engine-failure rework (Ivan, Dec 9). JIRA SCRUM-141 is still to be closed. |
+| CTC-2 | CTC Office | Three Green trains stall | Landis Strohecker | 2026-10-24 | 2026-11-11 | `57614d2`, `d55239a` (Kevin); `b1cffb1` (Kevin), `35ce5d8` (Jonathan) | Joint with Harry. The gap rule (Oct 27–28) cleared the stall; the three-train tests then failed only on the engine-failure false alarm, since fixed. Re-checked Dec 9: the scheduled runs with two and three Green trains, alone and beside as many Red trains, all pass. |
+| F3 | CTC Office | The window's bottom edge is under the taskbar at its default size | Landis Strohecker | 2026-10-29 | 2026-12-04 | `2a161d3` (Kevin), on `hw_pi_test` | The fix is to the shared window sizing. Confirmed for the CTC by Kevin and Ivan, Dec 9. Not yet on `development`. |
 | F15 | Track Controller HW | The window is titled "CTC / Train System — Track Controller" | Braden Bosilovich | 2026-10-29 | 2026-12-08 | `66c9f57` (Ivan), on `hw_pi_test` | Fixed: titled "HW Track Controller". Not yet on `development`. |
 
-## 6. Open bugs (18)
+## 6. Open bugs (16)
 
 | ID | Module | Bug | Owner | Reported | Fixed | Fix | Details |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| CTC-2 | CTC Office | Three Green trains stall | Landis Strohecker | 2026-10-24 | | | Joint with Harry. The gap rule (Oct 27–28) helped, but the three-train tests then failed on the engine-failure false alarm. Not re-checked since. |
 | INPUT-1 | Track Controller HW | A block missing from the occupancy report counts as clear | Braden Bosilovich | 2026-10-24 | | | Unsafe if a report drops a block. A HW fix is on `feature/input1-reported-blocks` (`e377692`, Oct 31) but was never merged. The SW variant was left to Harry. |
 | test_hw_language | Track Controller SW | HW PLC programs fail on the SW controller | Harry Tye | 2026-10-27 | | | Three tests fail because `SPD_n_b`, `MAINT` and `FAIL_n` aren't SW inputs. Tracked in JIRA as SCRUM-135. |
-| TC-1 | Train Controller SW | A Green train runs over its speed limit after dispatch | Jonathan Tsang | 2026-10-30 | | | 34.9 mph in a 24.9 mph block about 50 s after dispatch, entering block 67 from the 43.5 mph blocks before it. Tracked in JIRA as SCRUM-141. |
 | F5 | Harness | The Last outputs picker has no placeholder | Kevin Schillinger | 2026-10-29 | | | Its popup is also monospace and wider than the field. |
 | F6 | Harness | Last outputs says "No outputs selected" with a module selected | Kevin Schillinger | 2026-10-29 | | | Seen with CTC Office selected before the first tick. |
 | F36 | Harness | Last outputs shows only about three lines of output | Kevin Schillinger | 2026-10-29 | | | |
