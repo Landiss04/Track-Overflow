@@ -6,6 +6,7 @@ Run from ``CTC-Office`` with ``python -m unittest discover tests``.
 from __future__ import annotations
 
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -51,18 +52,27 @@ class SimulationClockBridgeTest(unittest.TestCase):
     def test_runs_in_real_time(self) -> None:
         """Show about 1 simulated second after 1 real second at 1x."""
         self.bridge.resume()
-        _spin(1050)
+        # 1.5 s, not just over 1 s: one late 100 ms tick would leave it
+        # at 05:00:00, and anything from 10 to 19 ticks shows 05:00:01.
+        _spin(1500)
         self.assertEqual(self.bridge.timeText, "05:00:01")
 
     def test_ten_x_runs_faster(self) -> None:
         """Advance about 10 simulated seconds per real second at 10x."""
         self.bridge.setSpeed(10)
+        start = time.monotonic()
         self.bridge.resume()
         _spin(1050)
-        # Roughly ten to one is enough: timers fire late on a busy
-        # machine, so this only tells 10x from 1x.
-        self.assertGreater(self.bridge.clock.elapsed_s, 5.0)
-        self.assertLess(self.bridge.clock.elapsed_s, 13.0)
+        real_s = time.monotonic() - start
+        # Simulated time counts timer ticks, and a 10 ms timer fires
+        # late on a busy machine (Windows timers resolve to ~15.6 ms),
+        # so a fixed floor of 5 s failed now and then (SCRUM-145).
+        # Against the real time spun: 1x can never pass 1:1, so more
+        # than 2:1 tells 10x from 1x; and no clock runs ahead of 10:1
+        # (one tick of slack).
+        self.assertGreater(self.bridge.clock.elapsed_s, 2.0 * real_s)
+        self.assertLessEqual(self.bridge.clock.elapsed_s,
+                             10.0 * real_s + self.bridge.clock.tick_s)
         self.assertEqual(self.bridge.speed, 10)
 
     def test_pause_holds_time(self) -> None:
