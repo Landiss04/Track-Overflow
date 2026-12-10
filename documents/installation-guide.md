@@ -24,9 +24,12 @@ the application dependencies.
    the release's `data` folder before dispatching a train. In the Track
    Controller windows, load the matching PLC files from `data` and commit
    them where required.
-3. In CTC Office, click **Run** and dispatch a train in Manual mode. Once the
-   train appears in Train Controller, open the engineer controls and apply
-   **Kp** and **Ki**. Show the train moving once it has permission to proceed.
+3. In CTC Office, click **Run** and dispatch a train in Manual mode. The first
+   train released appears in the **HW Train Controller**; every later train, on
+   either line, in the **SW Train Controller**. Select the train and pick its
+   operating mode: **Automatic** applies the default gains (Kp 400,000, Ki 8,000),
+   or **Manual** opens the engineer's pop-up to enter **Kp** and **Ki** and press
+   **Set gains**. Show the train moving once it has permission to proceed.
 4. In CTC Office, switch to **Automatic** and use **Load schedule** to
    open `presentation-demo.json` from the release's `data` folder.
 5. Close the main Track Overflow window and confirm shutdown. Wait for the
