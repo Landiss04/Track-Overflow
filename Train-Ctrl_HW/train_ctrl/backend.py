@@ -377,24 +377,15 @@ class ConsoleBackend(QObject):
             "track_commanded_mph": (
                 sim.commanded_mps if sim else s.commanded_mps) * MPS_TO_MPH,
             "target_mph": s.target_mps * MPS_TO_MPH,
-            # Shown in SI by the team's choice for this module, a
-            # deliberate departure from units.md's ft/s^2. Not a signal
-            # the controller receives: the bench simulation's, and 0
-            # under a harness (debug drawer, REQUIREMENTS.md M12).
-            # Numbers drawer only: goes when the drawer is removed in
-            # the final iteration.
-            "accel_mps2": sim.accel_mps2 if sim else 0.0,
             "dial_hint": self._dial_hint(),
             # Automatic is the console locked: the CTC owns the
             # speed and the dial does nothing.
             "speed_source": "Driver" if s.manual else "Locked",
 
             "power_kw": s.power_w * W_TO_KW,
-            # Numbers drawer only, these three: they go when the
-            # drawer is removed in the final iteration.
+            # Numbers drawer only: goes when the drawer is removed in
+            # the final iteration.
             "max_power_kw": MAX_POWER_W * W_TO_KW,
-            "power_channels": self._power_channels(),
-            "power_vote": self._power_vote(),
             "service_brake": s.service_brake,
             "service_request": s.service_request,
             # Stopped and held there: a target of 0 at a stand.
@@ -437,9 +428,6 @@ class ConsoleBackend(QObject):
             "authority_blocks": self.core.authority_blocks,
             "track_authority_blocks": (
                 sim.authority_blocks if sim else s.authority_blocks),
-            # Numbers drawer only: goes when the drawer is removed in
-            # the final iteration.
-            "authority_target": s.authority_target,
 
             "cabin_temp_f": c_to_f(s.cabin_temp_c),
             "target_temp_f": c_to_f(s.target_temp_c),
@@ -482,24 +470,6 @@ class ConsoleBackend(QObject):
         is_open = s.fb_doors_left if side == "left" else s.fb_doors_right
         return self.can_drive and (
             self.core.may_close if is_open else self.core.may_open(side))
-
-    def _power_channels(self) -> str:
-        # The three power calculations, for the numbers drawer only.
-        vote = self.core.last_vote
-        if vote is None:
-            return "--"
-        return " / ".join(f"{result.power_w * W_TO_KW:.1f}"
-                          for result in vote.results) + " kW"
-
-    def _power_vote(self) -> str:
-        # What the vote made of them, for the numbers drawer only. A
-        # train not yet commissioned commands 0 W without calculating.
-        vote = self.core.last_vote
-        if vote is None:
-            return "Not calculated yet"
-        if vote.agreed is None:
-            return "Breach: 0 W sent"
-        return f"{vote.agreeing} of 3 agree"
 
     def _dial_hint(self) -> str:
         # While a failure is up, the hint says why the train is
