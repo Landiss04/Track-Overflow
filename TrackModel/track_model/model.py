@@ -73,6 +73,11 @@ STOPPED_SPEED_MPS = 0.0
 #: Ambient temperature at or below which every section's heater is on
 #: (TM-3, Track Model owner 2026-10-26).
 HEATER_ON_AT_C = 0.0
+#: PROVISIONAL: ambient temperature until one arrives, 20 °C (68 °F).
+#: The central harness sends none, so a run where nobody sets it in the
+#: Track Model window uses this. It is above HEATER_ON_AT_C, so the
+#: heaters start off and agree with the temperature shown (SCRUM-149).
+DEFAULT_AMBIENT_C = 20.0
 #: PROVISIONAL: how far running heaters hold a section's track above
 #: ambient, once warmed up.
 HEATER_RISE_C = 10.0
@@ -101,6 +106,10 @@ WAIT_GIVE_UP_S = 600.0
 #: Rate multiplier at the peak, and once people have given up.
 WAIT_PEAK_FACTOR = 1.5
 WAIT_GIVE_UP_FACTOR = 0.5
+#: PROVISIONAL: how fast passengers board a stopped train, per second.
+#: A full train (222) takes about 28 s, inside the 45 s dwell (D007).
+#: The first passenger steps on the tick the doors open (SCRUM-150).
+BOARDING_PER_S = 8.0
 #: PROVISIONAL: most people waiting at one station. Past this, no more
 #: tickets sell until a train takes some.
 MAX_WAITING = 300
@@ -140,6 +149,9 @@ class _Train:
     # left it, so a stale report from that block can correct the carry.
     left_carry_m: float = 0.0
     left_backward: bool = False
+    # Passengers allowed on so far at this stop and not yet boarded, as
+    # a fraction; None while it is not stopped at a station, doors open.
+    board_credit: float | None = None
 
 
 class TrackModel:
@@ -209,7 +221,7 @@ class TrackModel:
         self._last_sales = self._sell_tickets(dt)
         # A train that ran into the yard this tick gets no feed.
         feeds = {
-            train_id: self._feed(self._trains[train_id], report)
+            train_id: self._feed(self._trains[train_id], report, dt)
             for train_id, report in inputs.trains.items()
             if train_id in self._trains
         }
@@ -573,14 +585,27 @@ class TrackModel:
         drop = (WAIT_PEAK_FACTOR - WAIT_GIVE_UP_FACTOR) * span
         return WAIT_PEAK_FACTOR - drop
 
-    def _board(self, block: Block, report: TrainReport) -> int:
+    def _board(
+        self, train: _Train, block: Block, report: TrainReport, dt: float,
+    ) -> int:
         # Board only when the Train Model will accept them: stopped in a
-        # station block with a door open.
+        # station block with a door open. They step on at BOARDING_PER_S,
+        # not all in one tick (SCRUM-150): one on the first tick, then
+        # the rate, carried over ticks as a fraction.
         station = block.station_name
         if (station is None or not report.doors_open
                 or report.actual_speed_mps != STOPPED_SPEED_MPS):
+            train.board_credit = None
             return 0
-        boarded = min(self._waiting.get(station, 0), report.passenger_capacity)
+        if train.board_credit is None:
+            train.board_credit = 1.0
+        train.board_credit += BOARDING_PER_S * dt
+        allowed = int(train.board_credit)
+        boarded = min(
+            self._waiting.get(station, 0), report.passenger_capacity, allowed
+        )
+        # Room or people ran out: unused whole places are not saved up.
+        train.board_credit -= boarded if boarded == allowed else allowed
         self._waiting[station] -= boarded
         if boarded:
             self._last_boarded_s[station] = self._elapsed_s
@@ -603,7 +628,9 @@ class TrackModel:
             authority_blocks=self._authority.get(block_id, 0),
         )
 
-    def _feed(self, train: _Train, report: TrainReport) -> TrainFeed:
+    def _feed(
+        self, train: _Train, report: TrainReport, dt: float,
+    ) -> TrainFeed:
         # Everything one train receives from the track this tick.
         block = self._blocks[train.block_id]
         signal = self._track_signal(block.block_id)
@@ -618,7 +645,7 @@ class TrackModel:
             ),
             track_signal=signal,
             beacon=self._layout.beacons.get(block.block_id),
-            passengers_boarded=self._board(block, report),
+            passengers_boarded=self._board(train, block, report, dt),
         )
 
     def _signal_seen(self, train: _Train) -> SignalAspect | None:
@@ -757,7 +784,7 @@ class TrackModel:
             block_id: DEFAULT_ASPECT for block_id in layout.signal_block_ids
         }
         self._heater_cmd = {s: False for s in self._sections}
-        self._track_temp_c = {s: 0.0 for s in self._sections}
+        self._track_temp_c = {s: DEFAULT_AMBIENT_C for s in self._sections}
         self._temps_started = False
         self._failures = {
             block_id: TrackFailure.NONE for block_id in self._blocks
@@ -777,7 +804,7 @@ class TrackModel:
                 self._station_lines[b.station_name].add(b.line)
         self._open_lines = set()
         self._rng = random.Random(self.config.seed)
-        self._ambient_temp_c = 0.0
+        self._ambient_temp_c = DEFAULT_AMBIENT_C
         self._ambient_override_c = None
         self._elapsed_s = 0.0
         self._sim_time_s = None

@@ -107,10 +107,11 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    // The block table needs about 1146; narrower than
-                    // that it scrolls sideways instead of overlapping.
+                    // The block table needs about 1386, the sum of its
+                    // column widths; narrower than that it scrolls
+                    // sideways instead of squeezing or overlapping.
                     contentWidth: Math.max(availableWidth,
-                        root.view === 0 ? 1150 : 0)
+                        root.view === 0 ? 1390 : 0)
 
                     ColumnLayout {
                         width: parent.width
@@ -137,10 +138,12 @@ Item {
                                   numeric: true, width: 100 },
                                 { key: "authority", label: qsTr("Auth"),
                                   numeric: true, width: 64 },
+                                // Wide enough for the longest name,
+                                // SOUTH HILLS JUNCTION (SCRUM-227).
                                 { key: "station", label: qsTr("Station"),
-                                  width: 100 },
+                                  width: 200 },
                                 { key: "beacon", label: qsTr("Beacon"),
-                                  width: 100 },
+                                  width: 200 },
                                 { key: "heat", label: qsTr("Heat"),
                                   mono: true, width: 56 },
                                 { key: "occupied", label: qsTr("Occupied"),

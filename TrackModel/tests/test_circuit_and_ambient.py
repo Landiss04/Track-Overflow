@@ -11,6 +11,7 @@ from track_model.interface import (
     TrackControllerCommands,
     TrackFailure,
 )
+from track_model.model import DEFAULT_AMBIENT_C, HEATER_ON_AT_C
 from tests.helpers import DT_S, make_inputs, make_model
 
 BLOCK = "GREEN C-9"
@@ -75,7 +76,32 @@ def test_non_finite_ambient_is_rejected(bad: float) -> None:
     model = make_model()
     with pytest.raises(InvalidInputError):
         model.set_ambient_temp(bad)
-    assert model.snapshot().ambient_temp_c == 0.0
+    assert model.snapshot().ambient_temp_c == DEFAULT_AMBIENT_C
+
+
+def test_run_with_no_ambient_shows_default_and_heaters_agree() -> None:
+    """Check a run where no ambient ever arrives (SCRUM-149).
+
+    The central harness sends none. Ambient and track temperature read
+    the default, above the heater threshold, and the heaters stay off,
+    so what is shown agrees with the heater rule.
+    """
+    assert DEFAULT_AMBIENT_C > HEATER_ON_AT_C
+    model = make_model()
+    for _ in range(50):
+        out = model.step(DT_S, make_inputs(ambient_temp_c=None))
+    assert model.snapshot().ambient_temp_c == DEFAULT_AMBIENT_C
+    temps = out.controller.track_temp_c.values()
+    assert all(t == pytest.approx(DEFAULT_AMBIENT_C) for t in temps)
+    assert not any(out.controller.heater_states.values())
+
+
+def test_window_ambient_below_zero_turns_heaters_on_with_no_sender() -> None:
+    """Check the window's temperature drives the heaters in a headless run."""
+    model = make_model()
+    model.set_ambient_temp(-5.0)
+    out = model.step(DT_S, make_inputs(ambient_temp_c=None))
+    assert all(out.controller.heater_states.values())
 
 
 def test_no_ambient_sent_keeps_the_current_one() -> None:

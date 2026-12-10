@@ -15,7 +15,12 @@ from track_model.interface import (
     TrackFailure,
     UnknownIdError,
 )
-from track_model.model import IDLE_NO_SUPPLY_S, MAX_WAITING, TrackModel
+from track_model.model import (
+    BOARDING_PER_S,
+    IDLE_NO_SUPPLY_S,
+    MAX_WAITING,
+    TrackModel,
+)
 from tests.helpers import (
     DT_S,
     LAYOUT_PATHS,
@@ -552,11 +557,54 @@ def test_stopped_train_boards_up_to_its_capacity() -> None:
     model = make_model(tickets_per_minute=600.0)
     for _ in range(3):
         model.step(DT_S, make_inputs())
-    out = model.step(DT_S, make_inputs(
-        {"T1": report("BLUE B-10", 1.0, speed_mps=0.0, capacity=2,
-                      doors_open=True)}))
-    assert out.train_feeds["T1"].passengers_boarded == 2
-    assert model.snapshot().waiting_passengers["B"] == 2
+    boarded = 0
+    for _ in range(10):   # boarding takes a few ticks (SCRUM-150)
+        out = model.step(DT_S, make_inputs(
+            {"T1": report("BLUE B-10", 1.0, speed_mps=0.0,
+                          capacity=2 - boarded, doors_open=True)}))
+        boarded += out.train_feeds["T1"].passengers_boarded
+    assert boarded == 2
+    # Sales go on at this rate, so only the boarded count is fixed.
+    assert model.snapshot().waiting_passengers["B"] >= 1
+
+
+def test_a_full_train_boards_over_time_not_in_one_tick() -> None:
+    """Check boarding runs at BOARDING_PER_S, not all at once (SCRUM-150)."""
+    model = make_model(tickets_per_minute=0.0)
+    model._waiting["B"] = MAX_WAITING
+    stopped = {"T1": report("BLUE B-10", 1.0, speed_mps=0.0, capacity=222,
+                            doors_open=True)}
+    first = model.step(DT_S, make_inputs(stopped))
+    assert first.train_feeds["T1"].passengers_boarded == 1
+    total, ticks = first.train_feeds["T1"].passengers_boarded, 1
+    while ticks < 1000:
+        room = 222 - total
+        out = model.step(DT_S, make_inputs({"T1": report(
+            "BLUE B-10", 1.0, speed_mps=0.0, capacity=room,
+            doors_open=True)}))
+        n = out.train_feeds["T1"].passengers_boarded
+        assert n <= 1 + BOARDING_PER_S * DT_S
+        total += n
+        ticks += 1
+        if total == 222:
+            break
+    seconds = ticks * DT_S
+    assert total == 222
+    assert 222 / BOARDING_PER_S - 1 <= seconds <= 45.0   # inside the dwell
+
+
+def test_boarding_starts_over_at_each_stop() -> None:
+    """Check closing the doors ends the stop's boarding allowance."""
+    model = make_model(tickets_per_minute=0.0)
+    model._waiting["B"] = 50
+    open_ = {"T1": report("BLUE B-10", 1.0, speed_mps=0.0, capacity=100,
+                          doors_open=True)}
+    shut = {"T1": report("BLUE B-10", 1.0, speed_mps=0.0, capacity=100)}
+    model.step(DT_S, make_inputs(open_))
+    for _ in range(100):
+        model.step(DT_S, make_inputs(shut))
+    out = model.step(DT_S, make_inputs(open_))
+    assert out.train_feeds["T1"].passengers_boarded == 1
 
 
 def test_moving_train_does_not_board() -> None:

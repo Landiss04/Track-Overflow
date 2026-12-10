@@ -384,10 +384,13 @@ def test_boarding_at_green_stations(block_id: str, station: str) -> None:
     model = make_model(tickets_per_minute=600.0)
     for _ in range(5):
         model.step(DT_S, make_inputs())
-    out = model.step(DT_S, make_inputs(
-        {"T1": report(block_id, 1.0, speed_mps=0.0, capacity=3,
-                      doors_open=True)}))
-    assert out.train_feeds["T1"].passengers_boarded == 3
+    boarded = 0
+    for _ in range(10):   # boarding takes a few ticks (SCRUM-150)
+        out = model.step(DT_S, make_inputs(
+            {"T1": report(block_id, 1.0, speed_mps=0.0,
+                          capacity=3 - boarded, doors_open=True)}))
+        boarded += out.train_feeds["T1"].passengers_boarded
+    assert boarded == 3
     assert out.train_feeds["T1"].track_info.station_name == station
 
 

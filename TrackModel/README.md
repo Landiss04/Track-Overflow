@@ -125,7 +125,8 @@ through the Track Controller.
 - **Boarding needs a door open.** The Train Model reports door state;
   passengers board only when a train is stopped in a station block with
   a door open, the same rule the Train Model accepts them by, so none
-  are lost.
+  are lost. They board at `BOARDING_PER_S` (8 a second): one on the
+  tick the doors open, then the rate, not a whole train in one tick.
 - **A train that reports no block (`""`) is not on the track yet** and is
   skipped, rather than rejecting the whole tick.
 - **Direction of travel** is in the layout file as `next_blocks` on each
@@ -145,7 +146,9 @@ through the Track Controller.
 - **Heaters and track temperature are per section** (e.g. `GREEN B`).
   The Track Model switches the heaters itself (D026): every section's
   heater is on while ambient is at or below 0 °C and off above it, with
-  no hysteresis; a tick with no ambient keeps them as they were. A
+  no hysteresis; a tick with no ambient keeps them as they were. Until
+  an ambient arrives it is `DEFAULT_AMBIENT_C` (20 °C, 68 °F), so the
+  heaters start off. A
   Track Controller heater command is accepted but not applied. Each
   section's track temperature eases toward ambient, or ambient + 10 °C
   while its heaters run; ambient itself is only ever the input value.
@@ -233,7 +236,9 @@ runtime verification is claimed.
 6. Failure effects are a fail-safe reading, not agreed with the Track
    Controller yet. Every section is assumed to have heaters; the layout
    files don't say. The heater rise (`HEATER_RISE_C`, 10 °C) and warm-up
-   (`TRACK_TIME_CONSTANT_S`, 300 s) in `model.py` are placeholders.
+   (`TRACK_TIME_CONSTANT_S`, 300 s) in `model.py` are placeholders, and so
+   are the starting ambient (`DEFAULT_AMBIENT_C`, 20 °C) and the boarding
+   rate (`BOARDING_PER_S`, 8 a second).
 7. Signal placement. The source spreadsheet marks "Light" on the Blue line
    at blocks 6 and 11; the JSON conversion turned those into
    `"beacon": true`, and the Green and Red files mark no lights.

@@ -4,6 +4,26 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-10 — Jira bugs SCRUM-149, SCRUM-150 and SCRUM-227
+
+- **SCRUM-149, temperature 0.0 and heaters off with no sender.** Ambient
+  now starts at `DEFAULT_AMBIENT_C`, 20 °C (68 °F), PROVISIONAL, instead
+  of 0.0. The central harness sends no ambient, so a run where nobody sets
+  it in the window shows 68 °F with the heaters off, which agrees with the
+  heater rule (on at or below 0 °C). Setting a temperature in the window
+  still drives the heaters as before.
+- **SCRUM-150, a full train boarded in one tick.** Passengers now board at
+  `BOARDING_PER_S`, 8 a second, PROVISIONAL: one on the tick the doors
+  open, then the rate, so a full 222 takes about 28 s, inside the 45 s
+  dwell (D007). Closing the doors ends the stop's allowance. The Train
+  Model draws its disembark once per stop, so boarding over several ticks
+  needs no change there.
+- **SCRUM-227 (F29), Station and Beacon columns cut their text.** Both
+  columns are 200 px wide, enough for SOUTH HILLS JUNCTION; the block table
+  scrolls sideways below 1390 px instead of squeezing.
+
+---
+
 ## 2026-11-12 — Ticket demand follows the track
 
 `tickets_per_minute` is now the base rate. Each station's rate is scaled by
