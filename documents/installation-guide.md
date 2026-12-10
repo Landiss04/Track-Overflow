@@ -159,3 +159,14 @@ Do part A once for each board, and part B whenever a board gets a new archive.
 | Windows says "USB device not recognized" | The gadget service is not running | Run `systemctl status track-overflow-gadget.service` on the Pi |
 | The checksums differ in B3 | The copy was cut off or is the wrong file | Copy the archive again |
 | The Track Overflow window never reaches 7 / 7 READY, or reports that the modules never started ticking | A Pi has an archive from a different build than `track-overflow.exe` | Copy the matching archives to both Pis, repeat B, and check B6 |
+
+## Module guides
+
+Each module's own guide covers running it alone, from the source, and its checks.
+
+| Module | Guide |
+| --- | --- |
+| CTC Office | [CTC_Office_Installation_Guide.md](../CTC-Office/wp3/CTC_Office_Installation_Guide.md) |
+| Train Model | [train-model-installation-guide.md](train-model-installation-guide.md) |
+| Train Controller SW | [train-controller-sw-installation-guide.md](train-controller-sw-installation-guide.md) |
+| Train Controller HW | [train-controller-hw-installation-guide.md](train-controller-hw-installation-guide.md) |
