@@ -17,7 +17,8 @@ from common.harness.tests.test_harness_train_loop import (
     _wire,
     Dispatch,
 )
-from common.harness.edges import SystemEdges
+from common.harness.edges import CONTROLLER_FOR_VARIANT, SystemEdges
+from common.harness.roster import HW, SW
 from common.harness.modules import (
     CTC_OFFICE,
     MODULE_NAMES,
@@ -45,6 +46,17 @@ sys.path.insert(0, str(_ROOT / "TrackCtrlHw"))
 from track_ctrl_hw.controller import HwTrackController  # noqa: E402
 from track_ctrl_hw.territory import load_territory_file  # noqa: E402
 from track_ctrl_hw.wire import inputs_from_wire, outputs_to_wire  # noqa: E402
+
+
+def assert_routed(roster, outputs):
+    """Each train is on its assigned controller only; one HW at most."""
+    assert sum(entry.controller == HW for entry in roster) <= 1
+    for entry in roster:
+        for variant, name in CONTROLLER_FOR_VARIANT.items():
+            if variant != entry.controller:
+                assert entry.train_id not in outputs.get(name, {}).get(
+                    "trains", {}
+                ), (entry.train_id, name)
 
 
 class RedLoop(_Loop):
@@ -83,6 +95,9 @@ class RedLoop(_Loop):
             "unused",
             engineer_gains=(KP, KI),
         )
+        # The first train released runs on the HW controller and the
+        # other on SW (one HW train at a time, either line).
+        self.fleets = {HW: self.red_fleet, SW: self.controller_fleet}
         self.costs = {name: [] for name in MODULE_NAMES}
         self.output_bytes = {name: [] for name in MODULE_NAMES}
         self.first_train = {}
@@ -128,8 +143,10 @@ class RedLoop(_Loop):
             block = report["track"]["block_id"]
             if self.red_blocks[-1:] != [block]:
                 self.red_blocks.append(block)
-        if "R1" in self.red_fleet:
-            commands = self.outputs[TRAIN_CONTROLLER_HW]["trains"]["R1"]
+        variant = self.variant_of("R1")
+        if variant and "R1" in self.fleets[variant]:
+            name = CONTROLLER_FOR_VARIANT[variant]
+            commands = self.outputs[name]["trains"]["R1"]
             opened = any(commands["door_command"])
             if opened and self.red_open_tick is None:
                 self.red_open_tick = self.tick
@@ -139,15 +156,15 @@ class RedLoop(_Loop):
                 and self.red_close_tick is None
             ):
                 self.red_close_tick = self.tick
-            core = self.red_fleet.get("R1")
+            core = self.fleets[variant].get("R1")
             assert not core.state.emergency_brake, (self.tick, core.failed)
             assert not core.state.failures["signal_pickup"], self.tick
-        assert "R1" not in self.outputs.get(TRAIN_CONTROLLER_SW, {}).get(
-            "trains", {}
-        )
-        assert "G1" not in self.outputs.get(TRAIN_CONTROLLER_HW, {}).get(
-            "trains", {}
-        )
+        assert_routed(self.edges.roster, self.outputs)
+
+    def variant_of(self, train_id):
+        """The controller variant train_id was assigned, or None."""
+        return next((entry.controller for entry in self.edges.roster
+                     if entry.train_id == train_id), None)
 
     def red_stopped(self):
         report = self.outputs.get(TRAIN_MODEL, {}).get("trains", {}).get("R1")
@@ -199,11 +216,16 @@ class RedRunTest(unittest.TestCase):
         )
         ticks = [
             loop.first_train[name]
-            for name in (TRACK_MODEL, TRAIN_MODEL, TRAIN_CONTROLLER_HW)
+            for name in (
+                TRACK_MODEL,
+                TRAIN_MODEL,
+                CONTROLLER_FOR_VARIANT[loop.variant_of("R1")],
+            )
         ]
         self.assertEqual(ticks, list(range(ticks[0], ticks[0] + 3)))
         self.assertTrue(loop.at_rest_with_doors_open)
-        self.assertFalse(loop.controller_fleet.get("G1").state.emergency_brake)
+        g1 = loop.fleets[loop.variant_of("G1")].get("G1")
+        self.assertFalse(g1.state.emergency_brake)
         self.assertIn(
             (TRACK_CONTROLLER_HW, "WAYSIDES_READY", "Red"), loop.events
         )

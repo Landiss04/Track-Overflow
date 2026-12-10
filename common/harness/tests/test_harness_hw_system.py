@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from common.harness.tests.test_harness_red_loop import assert_routed
 from common.harness.tests.test_harness_system import wait_until
 from common.harness.core import Harness
 from common.harness.edges import SystemEdges
@@ -60,7 +61,8 @@ def run_hw_system(log_path, fault_module=None, fault_options=()):
     final = {}
     stopped = set()
     with EventLog(log_path) as log:
-        harness = Harness(system_specs(options), log, SystemEdges())
+        edges = SystemEdges()
+        harness = Harness(system_specs(options), log, edges)
         harness.eventLogged.connect(
             lambda source, event, detail: events.append(
                 (source, event, detail)
@@ -87,12 +89,7 @@ def run_hw_system(log_path, fault_module=None, fault_options=()):
                         and (feed["door_left_open"] or feed["door_right_open"])
                     ):
                         stopped.add(train_id)
-            assert "R1" not in outputs.get(TRAIN_CONTROLLER_SW, {}).get(
-                "trains", {}
-            )
-            assert "G1" not in outputs.get(TRAIN_CONTROLLER_HW, {}).get(
-                "trains", {}
-            )
+            assert_routed(edges.roster, outputs)
             final.update(outputs)
 
         harness.tickCompleted.connect(on_tick)
