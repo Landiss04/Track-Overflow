@@ -94,12 +94,14 @@ Set the clock to 1×. Clear each fault and verify the affected indication has re
 
 ### Controller safety cues
 
+The SW and HW Train Controllers have the same features: the authority interlock, the power vote and the emergency-brake override are in both. The HW controller runs on the Raspberry Pi. The cues are split between the two only to share the demonstration time.
+
 | Module | Restrictive response to show |
 | --- | --- |
 | Green SW Track Controller | Close **Green 64** from CTC Maintenance and show its track-circuit output at **0 speed and 0 authority**. Point to the `closed_block` rule in the read-only `vital.plc`. Reopen the block afterward. |
 | Red HW Track Controller | When R1 occupies **Red 52**, show the red signal and compare the commanded and reported switch positions. Open **PLC program details**, show the read-only vital block, and explain the occupied-points lock and the two-channel evaluation. If there is an opposing request at that moment, show it alongside the held output. |
 | Green SW Train Controller | While stopped at Glenbury with **zero authority**, request a positive driver speed in Manual and show **zero target and zero traction power**. Point to the authority interlock. |
-| Red HW Train Controller | While the Red demonstration train is moving under power, open **Show all numbers** and point to **Power channels** and **Power vote**. Explain the two-out-of-three vote. Then press the **driver emergency brake** and show traction power drop to zero and emergency brake engage. |
+| Red HW Train Controller | While the Red demonstration train is moving under power, point to `vote_2oo3` in [vital.py](../Train-Ctrl_HW/train_ctrl/vital.py). Explain the two-out-of-three vote: the power command is calculated three times and used only when two agree; otherwise 0 W is sent and the emergency brake engages. Then open **Show all numbers**, press the **driver emergency brake**, and show **Power command** drop to zero and **Emergency brake** read **Engaged**. |
 
 ## Rubric checklist · 56 criteria, 92 points
 
@@ -156,7 +158,7 @@ Set the clock to 1×. Clear each fault and verify the affected indication has re
 | 4.7 | Toggle lights on and off in the controller. |
 | 4.8 | Open and close the permitted door side at a standstill. |
 | 4.9 | Show or play the station announcement, then show the matching stop and platform-side doors. |
-| 4.10 | Show the Green SW authority interlock, the Red HW **Power vote** and its three channels, and the Red HW emergency-brake power override. |
+| 4.10 | Show the authority interlock on Green SW, and the two-out-of-three power vote in `vital.py` and the emergency-brake power override on Red HW. Both controllers have all three. |
 
 ### Train Model · 15 points
 

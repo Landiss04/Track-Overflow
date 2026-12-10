@@ -60,8 +60,7 @@ class ControllerCore:
         # (REQUIREMENTS.md M21): one calculation, made three times a
         # tick from the same inputs.
         self.channels = (compute_power,) * 3
-        # The last vote, for the numbers drawer only: it goes when the
-        # drawer is removed in the final iteration.
+        # The last vote, read only by check.py's vote checks.
         self.last_vote: VitalVote | None = None
         # Inert until an engineer commissions the gains.
         self.armed = False

@@ -589,8 +589,12 @@ def run_check(
     if drawer is not None:
         drawer.setProperty("expanded", True)
         _settle(app, 300)
-        expect(on_screen(window, "3 of 3 agree"),
-               "the numbers drawer does not show the power vote")
+        expect(on_screen(window, "Brakes")
+               and on_screen(window, "Emergency brake")
+               and not on_screen(window, "Power vote")
+               and not on_screen(window, "Equipment status"),
+               "the numbers drawer's cards are not Motion, Engine "
+               "and Brakes")
         scan("05-numbers")
         if shots:
             window.grabWindow().save(str(shots / "05-numbers.png"))
@@ -1749,7 +1753,7 @@ def run_check(
     backend._control.start()
 
     # A vitality breach on the console: the header pill on both
-    # windows, the drawer's vote, and the e-brake held until the
+    # windows, and the e-brake held until the
     # driver releases it (REQUIREMENTS.md M21).
     vital = backend.core
     vital.channels = (compute_power, off_by(50_000.0), off_by(-50_000.0))
@@ -1762,8 +1766,6 @@ def run_check(
            and on_screen(window, "Vitality breach")
            and on_screen(bench, "Vitality breach"),
            "the Vitality breach pill is not in both headers")
-    expect(on_screen(window, "Breach: 0 W sent"),
-           "the numbers drawer does not show the breach")
     scan("vitality breach")
     if shots:
         window.grabWindow().save(str(shots / "10-vitality-breach.png"))
