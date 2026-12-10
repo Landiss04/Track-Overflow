@@ -1,11 +1,12 @@
-"""A program reaches a wayside only with the checksum it was checked with.
+"""A program reaches a wayside only with the checksum it was checked
+with.
 
 Run from ``TrackCtrlSW``::
 
     .venv/Scripts/python -m unittest tests.test_checksums -v
 
-The sender gives the SHA-256 of the program it ran, approved or sent; the
-wayside recomputes it over what it is about to install and refuses a
+The sender gives the SHA-256 of the program it ran, approved or sent;
+the wayside recomputes it over what it is about to install and refuses a
 program that differs, keeping the one already running.
 """
 
@@ -49,7 +50,9 @@ def _module() -> tuple[SwTrackController, str]:
 
 
 class Checksums(unittest.TestCase):
+    """Exercise checksums."""
     def test_the_checksum_is_the_sha256_of_the_text(self) -> None:
+        """Check the checksum is the sha256 of the text."""
         self.assertEqual(source_checksum("X := 1\n"), _sha("X := 1\n"))
         self.assertEqual(checksum_problem("X := 1\n", _sha("X := 1\n")), "")
         # The first 12 digits, as every window shows, are enough.
@@ -57,6 +60,7 @@ class Checksums(unittest.TestCase):
             checksum_problem("X := 1\n", _sha("X := 1\n")[:12].upper()), "")
 
     def test_a_checksum_must_be_12_to_64_hex_digits(self) -> None:
+        """Check a checksum must be 12 to 64 hex digits."""
         for bad in ("", "abc", _sha("x")[:11], "z" * 12, _sha("x") + "0"):
             with self.subTest(checksum=bad):
                 self.assertIn("not 12 to 64 hex digits",
@@ -64,7 +68,9 @@ class Checksums(unittest.TestCase):
 
 
 class Commit(unittest.TestCase):
+    """Exercise commit."""
     def test_a_program_with_its_checksum_is_committed(self) -> None:
+        """Check a program with its checksum is committed."""
         module, source = _module()
         for checksum in (_sha(source), _sha(source)[:12]):
             info = module.load_program(WAYSIDE, source, "g1.plc", checksum)
@@ -73,6 +79,8 @@ class Commit(unittest.TestCase):
     def test_a_program_that_changed_is_refused_and_the_old_one_runs(
         self,
     ) -> None:
+        """Check a program that changed is refused and the old one runs.
+        """
         module, source = _module()
         module.load_program(WAYSIDE, source, "g1.plc", _sha(source))
         controller = module.controller(WAYSIDE)
@@ -86,19 +94,22 @@ class Commit(unittest.TestCase):
         self.assertEqual(controller.checksum, _sha(source)[:12])
 
     def test_a_malformed_checksum_is_refused(self) -> None:
+        """Check a malformed checksum is refused."""
         module, source = _module()
         with self.assertRaises(InvalidProgramError):
             module.load_program(WAYSIDE, source, "g1.plc", "not-a-checksum")
         self.assertIsNone(module.controller(WAYSIDE).program)
 
     def test_without_a_checksum_nothing_changes(self) -> None:
+        """Check without a checksum nothing changes."""
         module, source = _module()
         info = module.load_program(WAYSIDE, source, "g1.plc")
         self.assertEqual(info.checksum, _sha(source)[:12])
 
 
 class Window(unittest.TestCase):
-    """RUN then COMMIT in the window: the run's checksum goes with it."""
+    """RUN then COMMIT in the window: the run's checksum goes with it.
+    """
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -106,6 +117,7 @@ class Window(unittest.TestCase):
         cls.app = QCoreApplication.instance() or QCoreApplication([])
 
     def test_commit_carries_the_checksum_of_what_was_run(self) -> None:
+        """Check commit carries the checksum of what was run."""
         state = loaded_state(programs=False)
         controller = state.system.controller(WAYSIDE)
         source = default_program_source(controller)
@@ -126,6 +138,7 @@ class Window(unittest.TestCase):
                       state._terminal[-1])
 
     def test_a_refused_commit_is_logged_and_needs_a_new_run(self) -> None:
+        """Check a refused commit is logged and needs a new run."""
         state = loaded_state(programs=False)
         controller = state.system.controller(WAYSIDE)
         source = default_program_source(controller)

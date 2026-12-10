@@ -102,7 +102,8 @@ SPANS = (("9", 0, 18), ("33", 24, 29), ("44", 35, 43),
 
 
 def _blocks(first, last):
-    """Block IDs from ``first`` to ``last``, either way, both included."""
+    """Block IDs from ``first`` to ``last``, either way, both included.
+    """
     step = 1 if last >= first else -1
     return tuple(str(n) for n in range(first, last + step, step))
 

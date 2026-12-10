@@ -1,7 +1,8 @@
 """Runs ``qml_data_table_rows.py``, the DataTable row-keeping checks.
 
 They need a ``QGuiApplication``, and the rest of the suite has already
-started a ``QCoreApplication`` in this process, so they run in their own.
+started a ``QCoreApplication`` in this process, so they run in their
+own.
 """
 
 from __future__ import annotations

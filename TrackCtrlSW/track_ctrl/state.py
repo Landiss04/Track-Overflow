@@ -21,7 +21,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
-from track_ctrl.controller import TrackController, default_program_source
+from track_ctrl.controller import TrackController
 from track_ctrl.plc import (
     SEVERITY_ERROR,
     compile_program,
@@ -68,14 +68,14 @@ TERMINAL_DEPTH = 200
 class TrackControllerState(QObject):
     """Everything the Program and View tabs display."""
 
-    clockChanged = Signal()
-    selectionChanged = Signal()
-    bufferChanged = Signal()
-    terminalChanged = Signal()
-    controllerChanged = Signal()
-    maintenanceChanged = Signal()
-    tabChanged = Signal()
-    externalChanged = Signal()
+    clockChanged = Signal()  # noqa: N815
+    selectionChanged = Signal()  # noqa: N815
+    bufferChanged = Signal()  # noqa: N815
+    terminalChanged = Signal()  # noqa: N815
+    controllerChanged = Signal()  # noqa: N815
+    maintenanceChanged = Signal()  # noqa: N815
+    tabChanged = Signal()  # noqa: N815
+    externalChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -103,11 +103,13 @@ class TrackControllerState(QObject):
         for line in lines or ():
             self._system.load_track(line)
 
-        #: Only for the header badges: whether the sender's clock is held
+        #: Only for the header badges: whether the sender's clock is
+        #: held
         #: and how fast it runs. The clock is not this module's.
         self._clock_paused = True
         self._clock_speed = 1
-        #: Whether a test UI or harness is connected to drive the module.
+        #: Whether a test UI or harness is connected to drive the
+        #: module.
         self._driven = False
 
         #: Empty until a track is loaded.
@@ -131,7 +133,8 @@ class TrackControllerState(QObject):
         self._open_iteration = 0
         #: Set by a tick, cleared when the views are told; see _flush.
         self._dirty = False
-        #: 0 is the Program tab, 1 is the View tab. Held here rather than
+        #: 0 is the Program tab, 1 is the View tab. Held here rather
+        #: than
         #: in QML so a remote stimulus can drive it like a click does.
         self._active_tab = 0
 
@@ -216,7 +219,8 @@ class TrackControllerState(QObject):
 
     @Property(bool, notify=controllerChanged)
     def ready(self) -> bool:
-        """Whether startup is done: a line is loaded, every wayside programmed.
+        """Whether startup is done: a line is loaded, every wayside
+        programmed.
 
         Until it is, the whole module drives its fail-safe outputs and
         tells the CTC Office it is not ready.
@@ -224,17 +228,20 @@ class TrackControllerState(QObject):
         return self._system.ready
 
     @Property(str, notify=controllerChanged)
-    def notReadyReason(self) -> str:
-        """What startup still needs, for the header; empty when ready."""
+    # pylint: disable-next=invalid-name
+    def notReadyReason(self) -> str:  # noqa: N802
+        """What startup still needs, for the header; empty when ready.
+        """
         reasons = self._system.not_ready_reasons()
         if not reasons:
             return ""
         more = len(reasons) - 1
         return reasons[0] + (f" (and {more} more)" if more else "")
 
-    def loadStarterPrograms(self) -> None:  # noqa: N802
+    def load_starter_programs(self) -> None:
         """Commit the generated starter program to every wayside
-        without one, as a programmer loading each would. For tests, which
+        without one, as a programmer loading each would. For tests,
+        which
         have no programmer; the UI never calls it."""
         self._show_loaded(self._system.load_starter_programs())
 
@@ -286,23 +293,28 @@ class TrackControllerState(QObject):
 
     @Property(str, notify=clockChanged)
     def clock(self) -> str:
-        """Simulated time of day of the last tick, ``HH:MM:SS`` (D017)."""
+        """Simulated time of day of the last tick, ``HH:MM:SS`` (D017).
+        """
         time_s = self._system.time_s
         return "--:--:--" if time_s is None else clock_text(time_s)
 
     @Property(bool, notify=clockChanged)
-    def clockPaused(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def clockPaused(self) -> bool:  # noqa: N802
         """Whether the shared clock is held."""
         return self._clock_paused
 
     @Property(int, notify=clockChanged)
-    def clockSpeed(self) -> int:
+    # pylint: disable-next=invalid-name
+    def clockSpeed(self) -> int:  # noqa: N802
         """The shared clock's speed: 1 or 10."""
         return self._clock_speed
 
     @list_property(selectionChanged)
     def lines(self) -> list[dict[str, Any]]:
-        """Every line, with the totals the View tab's first column shows."""
+        """Every line, with the totals the View tab's first column
+        shows.
+        """
         summary: list[dict[str, Any]] = []
         for line in self._system.lines:
             occupied = sum(
@@ -358,46 +370,58 @@ class TrackControllerState(QObject):
         return rows
 
     @Property(str, notify=selectionChanged)
-    def selectedLine(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedLine(self) -> str:  # noqa: N802
         """Name of the line currently selected."""
         return self._line_name
 
     @Property(str, notify=selectionChanged)
-    def selectedController(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedController(self) -> str:  # noqa: N802
         """Id of the controller currently selected."""
         return self._controller_id
 
     @Property(str, notify=selectionChanged)
-    def selectedLineColor(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedLineColor(self) -> str:  # noqa: N802
         """Identity colour of the selected line."""
         if not self._line_name:
             return NEUTRAL_LINE_COLOR
         return self._system.line(self._line_name).color
 
     @Property(bool, notify=selectionChanged)
-    def hasTrack(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def hasTrack(self) -> bool:  # noqa: N802
         """Whether a track has been loaded."""
         return self._controller is not None
 
     @Property(bool, notify=controllerChanged)
-    def hasProgram(self) -> bool:
-        """Whether the selected wayside has a committed program running."""
+    # pylint: disable-next=invalid-name
+    def hasProgram(self) -> bool:  # noqa: N802
+        """Whether the selected wayside has a committed program running.
+        """
         controller = self._controller
         return controller is not None and controller.program is not None
 
     @Property(str, notify=controllerChanged)
-    def holdReason(self) -> str:
-        """Why the selected wayside holds its fail-safe outputs, or ""."""
+    # pylint: disable-next=invalid-name
+    def holdReason(self) -> str:  # noqa: N802
+        """Why the selected wayside holds its fail-safe outputs, or "".
+        """
         controller = self._controller
         return "" if controller is None else controller.holding
 
     @Property(QUrl, constant=True)
-    def layoutFolder(self) -> QUrl:
-        """Where the track layout files live, to open the file dialog in."""
+    # pylint: disable-next=invalid-name
+    def layoutFolder(self) -> QUrl:  # noqa: N802
+        """Where the track layout files live, to open the file dialog
+        in.
+        """
         return QUrl.fromLocalFile(str(default_layout_dir()))
 
     @Slot(str)
-    def selectLine(self, name: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectLine(self, name: str) -> None:  # noqa: N802
         """Select a line and its first controller."""
         if name == self._line_name:
             return
@@ -413,7 +437,8 @@ class TrackControllerState(QObject):
         self.maintenanceChanged.emit()
 
     @Slot(str)
-    def selectController(self, controller_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectController(self, controller_id: str) -> None:  # noqa: N802
         """Select a controller and open its committed program."""
         if controller_id == self._controller_id:
             return
@@ -446,8 +471,7 @@ class TrackControllerState(QObject):
             "iteration": controller.iteration,
             "maintenance": controller.maintenance,
             "mode": (
-                "Maintenance (CTC)" if controller.maintenance
-                else "Automatic"
+                "Maintenance (CTC)" if controller.maintenance else "Automatic"
             ),
             "block_count": len(controller.blocks),
             "span": controller.span,
@@ -455,7 +479,9 @@ class TrackControllerState(QObject):
             "carrying": carrying,
             "suggested_blocks": len(controller.suggestions),
             "committed_at": (
-                controller.history[0].committed_at if controller.history else ""
+                controller.history[0].committed_at
+                if controller.history
+                else ""
             ),
             "override_count": len(controller.overrides),
         }
@@ -499,13 +525,17 @@ class TrackControllerState(QObject):
         self._block_model.update(self._block_rows())
 
     @Property(QObject, constant=True)
-    def blockModel(self) -> QObject:
+    # pylint: disable-next=invalid-name
+    def blockModel(self) -> QObject:  # noqa: N802
         """The selected controller's blocks, updated in place."""
         return self._block_model
 
     @Property("QVariantMap", notify=controllerChanged)
-    def blockCounts(self) -> dict[str, Any]:
-        """How many blocks the selected controller owns, and their state."""
+    # pylint: disable-next=invalid-name
+    def blockCounts(self) -> dict[str, Any]:  # noqa: N802
+        """How many blocks the selected controller owns, and their
+        state.
+        """
         controller = self._controller
         if controller is None:
             return {"total": 0, "occupied": 0, "closed": 0}
@@ -521,19 +551,23 @@ class TrackControllerState(QObject):
 
     @list_property(controllerChanged)
     def outputs(self) -> list[dict[str, Any]]:
-        """Commanded outputs, as the View tab and watch pane list them."""
+        """Commanded outputs, as the View tab and watch pane list them.
+        """
         controller = self._controller
         return [] if controller is None else output_rows(controller)
 
     @list_property(controllerChanged)
-    def suggestionRows(self) -> list[dict[str, Any]]:
-        """The CTC Office's suggestion for each block, as display rows."""
+    # pylint: disable-next=invalid-name
+    def suggestionRows(self) -> list[dict[str, Any]]:  # noqa: N802
+        """The CTC Office's suggestion for each block, as display rows.
+        """
         controller = self._controller
         return [] if controller is None else suggestion_rows(controller)
 
     @list_property(controllerChanged)
     def overrides(self) -> list[dict[str, Any]]:
-        """Vital restrictions currently applied to the program's output."""
+        """Vital restrictions currently applied to the program's output.
+        """
         return [
             {
                 "rule": override.rule,
@@ -554,12 +588,14 @@ class TrackControllerState(QObject):
         return self._buffer
 
     @Property(str, notify=bufferChanged)
-    def bufferFile(self) -> str:
+    # pylint: disable-next=invalid-name
+    def bufferFile(self) -> str:  # noqa: N802
         """Name of the file open in the editor."""
         return self._buffer_file
 
     @Property(bool, notify=bufferChanged)
-    def bufferDirty(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def bufferDirty(self) -> bool:  # noqa: N802
         """Whether the live buffer differs from the committed program.
 
         A history entry on screen is never "dirty": it is a record, not
@@ -573,7 +609,8 @@ class TrackControllerState(QObject):
         return controller.program.source != self._buffer
 
     @Property(bool, notify=bufferChanged)
-    def canCommit(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def canCommit(self) -> bool:  # noqa: N802
         """Whether COMMIT is allowed right now.
 
         Only after a clean RUN of exactly this text: committing
@@ -587,7 +624,8 @@ class TrackControllerState(QObject):
 
     @list_property(bufferChanged)
     def files(self) -> list[dict[str, Any]]:
-        """Explorer entries: the live file plus the committed history."""
+        """Explorer entries: the live file plus the committed history.
+        """
         controller = self._controller
         if controller is None:
             return [{
@@ -631,7 +669,8 @@ class TrackControllerState(QObject):
         return entries
 
     @Property(bool, notify=bufferChanged)
-    def bufferReadOnly(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def bufferReadOnly(self) -> bool:  # noqa: N802
         """Whether the open buffer is a committed iteration.
 
         History is a record of what ran, so it is shown rather than
@@ -655,7 +694,8 @@ class TrackControllerState(QObject):
         return list(self._terminal)
 
     @Slot(str)
-    def setBuffer(self, text: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setBuffer(self, text: str) -> None:  # noqa: N802
         """Replace the editor buffer from the text area."""
         if text == self._buffer:
             return
@@ -665,7 +705,8 @@ class TrackControllerState(QObject):
         self.bufferChanged.emit()
 
     @Slot(int)
-    def openFile(self, iteration: int) -> None:
+    # pylint: disable-next=invalid-name
+    def openFile(self, iteration: int) -> None:  # noqa: N802
         """Open a history entry, or return to the live buffer."""
         controller = self._controller
         if controller is None:
@@ -704,12 +745,15 @@ class TrackControllerState(QObject):
         self.terminalChanged.emit()
 
     @Slot(QUrl)
-    def loadProgramFromUrl(self, url: QUrl) -> None:
-        """Read a .plc file chosen in the file dialog into the buffer."""
+    # pylint: disable-next=invalid-name
+    def loadProgramFromUrl(self, url: QUrl) -> None:  # noqa: N802
+        """Read a .plc file chosen in the file dialog into the buffer.
+        """
         self.loadProgramFromPath(url.toLocalFile())
 
     @Slot(str)
-    def loadProgramFromPath(self, file_path: str) -> None:
+    # pylint: disable-next=invalid-name
+    def loadProgramFromPath(self, file_path: str) -> None:  # noqa: N802
         """Read a .plc file from disk into the buffer.
 
         File I/O stays on the Python side: QML owns visuals and this
@@ -727,7 +771,10 @@ class TrackControllerState(QObject):
         self.loadProgramFile(path.name, source)
 
     @Slot(str, str)
-    def loadProgramFile(self, file_name: str, source: str) -> None:
+    # pylint: disable-next=invalid-name
+    def loadProgramFile(  # noqa: N802
+        self, file_name: str, source: str,
+    ) -> None:
         """Load an external .plc file into the buffer.
 
         A loaded file takes the same RUN then COMMIT path as anything
@@ -747,7 +794,8 @@ class TrackControllerState(QObject):
         self.terminalChanged.emit()
 
     @Slot()
-    def newFile(self) -> None:
+    # pylint: disable-next=invalid-name
+    def newFile(self) -> None:  # noqa: N802
         """Start a fresh, empty program."""
         controller = self._controller
         self._buffer = ""
@@ -784,7 +832,8 @@ class TrackControllerState(QObject):
             return
         program = compile_program(self._buffer)
         # The compiler's own diagnostics, plus how the program fits this
-        # controller: names it does not have, outputs it leaves undriven.
+        # controller: names it does not have, outputs it leaves
+        # undriven.
         found = controller.diagnose(program)
 
         self._diagnostics = [
@@ -930,7 +979,7 @@ class TrackControllerState(QObject):
         self.controllerChanged.emit()
         self.selectionChanged.emit()
 
-    # --- maintenance mode (the CTC Office's) ------------------------------
+    # --- maintenance mode (the CTC Office's) --------------------------
 
     @Property(bool, notify=maintenanceChanged)
     def maintenance(self) -> bool:
@@ -979,8 +1028,10 @@ class TrackControllerState(QObject):
         return rows
 
     @Slot(str, bool)
-    def setSwitch(self, switch_id: str, reverse: bool) -> None:
-        """Hand-set one switch. Only while the CTC has maintenance on."""
+    # pylint: disable-next=invalid-name
+    def setSwitch(self, switch_id: str, reverse: bool) -> None:  # noqa: N802
+        """Hand-set one switch. Only while the CTC has maintenance on.
+        """
         controller = self._controller
         if controller is None:
             raise KeyError("no track is loaded")
@@ -1006,7 +1057,8 @@ class TrackControllerState(QObject):
         self.terminalChanged.emit()
 
     @Slot(str)
-    def releaseSwitch(self, switch_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def releaseSwitch(self, switch_id: str) -> None:  # noqa: N802
         """Give one switch back to the program."""
         controller = self._controller
         if controller is None:
@@ -1021,7 +1073,7 @@ class TrackControllerState(QObject):
         self.controllerChanged.emit()
         self.terminalChanged.emit()
 
-    # --- tabs, test link and remote stimulus ---------------------------
+    # --- tabs, test link and remote stimulus --------------------------
 
     @property
     def system(self) -> SwTrackController:
@@ -1029,12 +1081,14 @@ class TrackControllerState(QObject):
         return self._system
 
     @Property(int, notify=tabChanged)
-    def activeTab(self) -> int:
+    # pylint: disable-next=invalid-name
+    def activeTab(self) -> int:  # noqa: N802
         """Which tab is showing: 0 Program, 1 View."""
         return self._active_tab
 
     @Slot(int)
-    def setActiveTab(self, index: int) -> None:
+    # pylint: disable-next=invalid-name
+    def setActiveTab(self, index: int) -> None:  # noqa: N802
         """Show the Program (0) or View (1) tab."""
         if index not in (0, 1):
             raise ValueError(f"no such tab: {index}")
@@ -1044,8 +1098,10 @@ class TrackControllerState(QObject):
         self.tabChanged.emit()
 
     @Property(bool, notify=externalChanged)
-    def externalControl(self) -> bool:
-        """Whether a test UI or harness is connected and driving ticks."""
+    # pylint: disable-next=invalid-name
+    def externalControl(self) -> bool:  # noqa: N802
+        """Whether a test UI or harness is connected and driving ticks.
+        """
         return self._driven
 
     def set_external_control(self, active: bool) -> None:
@@ -1070,7 +1126,7 @@ class TrackControllerState(QObject):
         self.selectionChanged.emit()
         self.maintenanceChanged.emit()
 
-    # --- track configuration -------------------------------------------
+    # --- track configuration ------------------------------------------
 
     def inspect_track_config(self, file_path: str) -> dict[str, Any]:
         """Read a layout file and report what loading it would do.
@@ -1112,7 +1168,8 @@ class TrackControllerState(QObject):
             parsed = load_layout_file(file_path)
             line = parsed.divide()
         except LayoutError as error:
-            self._log(f"[{self._stamp()}] track configuration refused: {error}")
+            self._log(
+                f"[{self._stamp()}] track configuration refused: {error}")
             self.terminalChanged.emit()
             return str(error)
 
@@ -1141,11 +1198,13 @@ class TrackControllerState(QObject):
         return ""
 
     @Slot(QUrl, result="QVariantMap")
-    def inspectTrackConfig(self, url: QUrl) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def inspectTrackConfig(self, url: QUrl) -> dict[str, Any]:  # noqa: N802
         """Preview a layout file chosen in the file dialog."""
         return self.inspect_track_config(url.toLocalFile())
 
     @Slot(QUrl, result=str)
-    def loadTrackConfig(self, url: QUrl) -> str:
+    # pylint: disable-next=invalid-name
+    def loadTrackConfig(self, url: QUrl) -> str:  # noqa: N802
         """Load a layout file chosen in the file dialog."""
         return self.load_track_config(url.toLocalFile())

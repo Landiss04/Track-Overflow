@@ -128,6 +128,7 @@ class ProcessTest(_ProcessCase):
     """One step at a time, as the harness sends them."""
 
     def test_the_outputs_are_the_modules_json_form(self) -> None:
+        """Check the outputs are the modules JSON form."""
         outputs = self.step()
         self.assertEqual(
             set(outputs["track_controller"]),
@@ -139,11 +140,13 @@ class ProcessTest(_ProcessCase):
 
     def test_it_opens_no_test_link(self) -> None:
         # D025: the harness drives the module, and nothing else does.
+        """Check it opens no test link."""
         self.assertIsNone(self.host._server)
 
     def test_a_bad_input_refuses_the_tick_and_changes_nothing(
         self,
     ) -> None:
+        """Check a bad input refuses the tick and changes nothing."""
         self.step(wire_inputs(sales={"GLENBURY": 2}))
         before = self.host.module.snapshot()
         missing = wire_inputs()
@@ -163,6 +166,7 @@ class ProcessTest(_ProcessCase):
         self.assertEqual(self.host.module.snapshot(), before)
 
     def test_signal_aspects_arrive_over_the_wire(self) -> None:
+        """Check signal aspects arrive over the wire."""
         wire = wire_inputs()
         wire["track_controller"]["signals"] = [
             {"line": "Green", "signal_id": "12", "aspect": "YELLOW"},
@@ -178,6 +182,7 @@ class ProcessTest(_ProcessCase):
         self.assertEqual(self.host.module.snapshot(), before)
 
     def test_each_steps_ticket_sales_count_once(self) -> None:
+        """Check each steps ticket sales count once."""
         self.step(wire_inputs(sales={"GLENBURY": 3}))
         self.step(wire_inputs(sales={"GLENBURY": 2, "DORMONT": 1}))
         self.step()
@@ -185,6 +190,7 @@ class ProcessTest(_ProcessCase):
         self.assertEqual((sold["GLENBURY"], sold["DORMONT"]), (5, 1))
 
     def test_the_header_shows_the_harness_time(self) -> None:
+        """Check the header shows the harness time."""
         clock = self.process.clock
         self.assertEqual(clock.property("timeText"), "05:00:00")
         self.process.step(1, DT_S, FIVE_AM_S + 3_725.0, wire_inputs())
@@ -195,11 +201,13 @@ class ProcessTest(_ProcessCase):
         )
 
     def test_it_starts_paused_at_1x(self) -> None:
+        """Check it starts paused at 1x."""
         clock = self.process.clock
         self.assertTrue(clock.property("paused"))
         self.assertEqual(clock.property("speed"), 1)
 
     def test_run_pause_and_speed_go_to_the_harness_at_once(self) -> None:
+        """Check run pause and speed go to the harness at once."""
         clock = self.process.clock
         # Before READY nothing may go: READY comes first.
         clock.resume()
@@ -223,6 +231,7 @@ class ProcessTest(_ProcessCase):
         )
 
     def test_the_window_redraws_after_the_reply(self) -> None:
+        """Check the window redraws after the reply."""
         redraws: list[int] = []
         self.host.stateChanged.connect(lambda: redraws.append(1))
         self.step()
@@ -234,6 +243,7 @@ class ProcessTest(_ProcessCase):
     def test_the_redraw_interval_stretches_at_10x(self) -> None:
         # EXPERIMENT (10x-pi-speed): a slower redraw while the clock is
         # at 10x.
+        """Check the redraw interval stretches at 10x."""
         self.step()
         self.assertEqual(self.process._redraw.interval(), WINDOW_REFRESH_MS)
         self.process._redraw.stop()
@@ -248,6 +258,7 @@ class TestOptionsTest(_ProcessCase):
     """The options that stand in for the dispatcher, in tests only."""
 
     def test_run_on_ready_presses_run_after_ready(self) -> None:
+        """Check run on ready presses run after ready."""
         process = self.make(run_on_ready=True)
         self.assertEqual(self.pushed, [])
         process._announce()
@@ -256,12 +267,14 @@ class TestOptionsTest(_ProcessCase):
         )
 
     def test_speedup_from_the_start(self) -> None:
+        """Check speedup from the start."""
         process = self.make(speedup_at_tick=0, run_on_ready=True)
         process._announce()
         self.assertEqual(self.pushed[-1],
                          {"clock_paused": False, "clock_speedup": True})
 
     def test_speedup_at_a_tick_is_pressed_after_its_reply(self) -> None:
+        """Check speedup at a tick is pressed after its reply."""
         self.process = self.make(speedup_at_tick=2)
         self.process._announce()
         self.assertFalse(self.step()["clock_speedup"])
@@ -272,6 +285,7 @@ class TestOptionsTest(_ProcessCase):
         self.assertTrue(self.step()["clock_speedup"])
 
     def test_a_dispatch_waits_for_its_line_to_be_ready(self) -> None:
+        """Check a dispatch waits for its line to be ready."""
         self.process = self.make(
             dispatches=[Dispatch("G1", "Green", "65")]
         )
@@ -287,6 +301,7 @@ class TestOptionsTest(_ProcessCase):
         self.assertEqual(self.process.pending_dispatches, ())
 
     def test_a_train_given_again_queues_its_next_stops(self) -> None:
+        """Check a train given again queues its next stops."""
         self.process = self.make(dispatches=[
             Dispatch("G1", "Green", "65"), Dispatch("G1", "Green", "73"),
             Dispatch("G1", "Green", "77"),
@@ -300,6 +315,7 @@ class TestOptionsTest(_ProcessCase):
             ["73", "77"])
 
     def test_the_options_parse(self) -> None:
+        """Check the options parse."""
         options = _parse_args([
             "--harness", "server", "--run-on-ready",
             "--speedup-at-tick", "0", "--dispatch", "G1:Green:65",
@@ -317,6 +333,7 @@ class HarnessTimeTest(_ProcessCase):
     it refused or never got does not shift its schedule."""
 
     def test_a_refused_or_missed_tick_does_not_shift_the_time(self) -> None:
+        """Check a refused or missed tick does not shift the time."""
         module = self.host.module
         self.step()
         with self.assertRaises(TickRejectedError):
@@ -333,6 +350,7 @@ class HarnessTimeTest(_ProcessCase):
 
     def test_the_schedule_runs_on_the_harness_time(self) -> None:
         # G2 is due out of the yard at 05:03:00.
+        """Check the schedule runs on the harness time."""
         module = self.host.module
         module.load_schedule(load_schedule(SCHEDULE_FILE))
         module.set_automatic_mode(True)

@@ -217,9 +217,12 @@ def install_aspect_lock(
         height = round(width * ratio_h / ratio_w)
     if screen is not None and (width < window.minimumWidth()
                                or height < window.minimumHeight()):
-        # A minimum-sized client plus its native frame may exceed the work area.
+        # A minimum-sized client plus its native frame may exceed the
+        # work
+        # area.
         window.setMinimumSize(QSize(
-            min(width, window.minimumWidth()), min(height, window.minimumHeight()),
+            min(width, window.minimumWidth()), min(
+                height, window.minimumHeight()),
         ))
     window.resize(width, height)
     if screen is not None:

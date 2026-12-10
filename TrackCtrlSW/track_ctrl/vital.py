@@ -5,7 +5,8 @@ to be safe. Every decision the wayside makes is PLC code, so the vital
 supervision is PLC code too: generated for each wayside from its own
 territory and attached to the end of whatever program is committed. The
 programmer's program runs first and writes its outputs (``AUTH_n``,
-``CMD_n_b``, ``SW_s``, ``SIG_s_*``, ``XING_c``). The vital code then reads those and
+``CMD_n_b``, ``SW_s``, ``SIG_s_*``, ``XING_c``). The vital code then
+reads those and
 the inputs, and writes the final outputs, each prefixed ``OUT_``. Only
 the final outputs leave the wayside.
 
@@ -34,8 +35,9 @@ The rules, as PLC code:
 
 A user program sets each block's speed: it reads the CTC Office's as
 ``SPD_n_b`` (whole m/s, least significant bit first) and writes its own
-as ``CMD_n_b``. The vital code clamps that to the block's posted limit, by a
-comparison written out in Boolean code for each block, and it leaves as
+as ``CMD_n_b``. The vital code clamps that to the block's posted limit,
+by a comparison written out in Boolean code for each block, and it
+leaves as
 ``OUT_CMD_n_b``. A program never sets an authority, only whether the CTC
 Office's passes (``AUTH_n``). The OS then sends that speed (halved
 where ``OUT_HALF_n`` is set) and the CTC Office's authority, or 0.
@@ -81,7 +83,8 @@ def command_bit(block_id: str, bit: int) -> str:
 
 
 def _greater_than(n: str, limit: int) -> str:
-    """PLC expression: the speed set for block ``n`` exceeds ``limit``."""
+    """PLC expression: the speed set for block ``n`` exceeds ``limit``.
+    """
     return greater_than_bits(
         [command_bit(n, i) for i in range(SPEED_BITS)], limit)
 
@@ -90,7 +93,8 @@ def greater_than_bits(bits: Sequence[str], limit: int) -> str:
     """PLC expression: the whole number in ``bits`` (least significant
     first) exceeds ``limit``.
 
-    Compares from the most significant bit down: the number is greater at
+    Compares from the most significant bit down: the number is greater
+    at
     the first bit where it is 1 and the limit is 0, provided every bit
     above it matches.
     """
@@ -119,7 +123,7 @@ class VitalOverride:
         return f"VITAL  {self.rule}  {self.signal}: {self.message}"
 
 
-# --- the vital code -----------------------------------------------------
+# --- the vital code ---------------------------------------------------
 
 def _any(names: Sequence[str]) -> str:
     return " OR ".join(names) if names else "0"
@@ -243,7 +247,7 @@ def vital_source(config: ControllerConfig, blocks: Sequence[Block]) -> str:
     return "\n".join(lines) + "\n"
 
 
-# --- what the vital code changed, for display ------------------------------
+# --- what the vital code changed, for display -------------------------
 
 def _switch_blocks(config: ControllerConfig, switch: str) -> tuple[str, ...]:
     """A switch's listed block and, where it is another one this wayside
@@ -271,13 +275,16 @@ def _ahead_terms(config: ControllerConfig, block_id: str) -> list[str]:
 def _lock_terms(
     config: ControllerConfig, switch: str
 ) -> list[tuple[str, str]]:
-    """``(block, expression)`` for each block whose train locks a switch.
+    """``(block, expression)`` for each block whose train locks a
+    switch.
 
     A train on the points block always locks it. Where the switch is
-    listed on a different block, a train there locks it too, unless it is
+    listed on a different block, a train there locks it too, unless it
+    is
     commanded speed 0: the program withholds its authority, the block is
     closed, or the speed the program sets is 0. A train held there does
-    not move onto the points, so the switch may be set for another train.
+    not move onto the points, so the switch may be set for another
+    train.
     """
     point = config.switches[switch][0]
     if len(_switch_blocks(config, switch)) == 1:

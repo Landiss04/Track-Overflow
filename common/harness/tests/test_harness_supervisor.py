@@ -1,4 +1,6 @@
-"""Every module that connects is served, however often sockets come and go."""
+"""Every module that connects is served, however often sockets come and
+go.
+"""
 
 from __future__ import annotations
 
@@ -23,9 +25,12 @@ class ConnectionTest(unittest.TestCase):
         cls.app = QCoreApplication.instance() or QCoreApplication([])
 
     def test_every_client_is_heard(self) -> None:
+        """Check every client is heard."""
         supervisor = ModuleSupervisor([])
         refused: list[str] = []
-        supervisor.protocolError.connect(lambda _who, text: refused.append(text))
+        supervisor.protocolError.connect(
+            lambda _who, text: refused.append(text)
+        )
         supervisor.start()
         try:
             for number in range(1, ROUNDS + 1):

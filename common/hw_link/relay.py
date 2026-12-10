@@ -15,8 +15,10 @@ from .codec import expand_reports, expand_view
 from .transport import ByteTransport
 from .manifest import AGENT_VERSION, expected_hash
 
-# Configuration a reconnected or replaced Pi is given again. Runtime state
-# (locks, faults, integrals, gains) is not replayed; a replaced Pi starts
+# Configuration a reconnected or replaced Pi is given again. Runtime
+# state
+# (locks, faults, integrals, gains) is not replayed; a replaced Pi
+# starts
 # from these and the gain policy below.
 REPLAYED_ACTIONS = frozenset(
     {"load_territory", "load_program", "test_engineer_gains"}
@@ -35,7 +37,9 @@ class RemoteActionError(ValueError):
 
 
 class HardwareRelay(QObject):
-    """Hold harness replies during USB loss; never substitute a local core."""
+    """Hold harness replies during USB loss; never substitute a local
+    core.
+    """
 
     # Messages pass as Python objects: a dict signal argument would be
     # converted to a QVariantMap and back on every emit, which for the
@@ -43,8 +47,8 @@ class HardwareRelay(QObject):
     # Each message is freshly decoded, and receivers only read it.
     ready = Signal()
     reply = Signal(object)
-    viewChanged = Signal(object)
-    diagnosticEvent = Signal(str)
+    viewChanged = Signal(object)  # noqa: N815
+    diagnosticEvent = Signal(str)  # noqa: N815
     completed = Signal(int, object)
     closing = Signal()
 
@@ -74,7 +78,8 @@ class HardwareRelay(QObject):
         self._clock_running = False
         self._lost_running = False
         self._history: list[dict[str, Any]] = []
-        # Answered requests the Pi has not yet reported on its disk, with
+        # Answered requests the Pi has not yet reported on its disk,
+        # with
         # how it answered; a power cut can take them back.
         self._unsaved: list[tuple[dict[str, Any], str]] = []
         self._expect_rejected: set[tuple[Any, ...]] = set()
@@ -84,7 +89,8 @@ class HardwareRelay(QObject):
         self._saved_inflight: dict[str, Any] | None = None
         self._queue: deque[dict[str, Any]] = deque()
         self._last_view: dict[str, Any] = {}
-        # EXPERIMENT (hw_pi_test only): where the host's time per VIEW goes.
+        # EXPERIMENT (hw_pi_test only): where the host's time per VIEW
+        # goes.
         self.view_unpack_s = 0.0
         self.view_refresh_s = 0.0
         self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
@@ -110,6 +116,7 @@ class HardwareRelay(QObject):
         )
 
     def start(self) -> None:
+        """Start the transport used by this relay."""
         self.transport.start()
 
     def set_clock_state(self, state: dict[str, Any]) -> None:
@@ -127,7 +134,8 @@ class HardwareRelay(QObject):
         self.buffer = LineBuffer()
         self.diagnosticEvent.emit("PI_CONNECTED " + self.module)
         self._hello_answered = False
-        # A host that closed mid-write leaves a partial line on the Pi; end it.
+        # A host that closed mid-write leaves a partial line on the Pi;
+        # end it.
         hello = p.message(
             p.HELLO,
             self._next_id(),
@@ -157,7 +165,8 @@ class HardwareRelay(QObject):
         self.diagnosticEvent.emit(
             f"PI_LOST {self.module} running={self._lost_running}"
         )
-        # The process transport needs an explicit restart. SerialTransport also
+        # The process transport needs an explicit restart.
+        # SerialTransport also
         # keeps scanning, and start() is idempotent for both.
         QTimer.singleShot(1100, self.transport.start)
 
@@ -168,8 +177,10 @@ class HardwareRelay(QObject):
                 if isinstance(line, ProtocolError):
                     raise line
                 incoming = p.decode(p.unframe(line))
-                # The Pi sends each wayside's blocks as columns and a Track
-                # snapshot compressed; open both before anything reads them.
+                # The Pi sends each wayside's blocks as columns and a
+                # Track
+                # snapshot compressed; open both before anything reads
+                # them.
                 try:
                     if incoming.get("op") == "OUTPUTS":
                         incoming["outputs"] = expand_reports(
@@ -183,7 +194,8 @@ class HardwareRelay(QObject):
                     ) from error
             except ProtocolError as error:
                 self.diagnosticEvent.emit(f"PI_SKIPPED_LINE {error}")
-                # Lines lose bytes mid-way, so a cut VIEW still starts as one;
+                # Lines lose bytes mid-way, so a cut VIEW still starts
+                # as one;
                 # anything else may have been the awaited reply.
                 if line[9:21] != b'{"op":"VIEW"':
                     self._resend()
@@ -278,7 +290,8 @@ class HardwareRelay(QObject):
                 self._inflight = None
                 self._reply_timer.stop()
                 lost = self._lost_requests(incoming)
-                # A resumed agent answers these from its cache; a replaced
+                # A resumed agent answers these from its cache; a
+                # replaced
                 # one runs them again.
                 self._recovery = deque(
                     frame
@@ -392,7 +405,7 @@ class HardwareRelay(QObject):
             return []
         keys = [_key(frame) for frame, _ in self._unsaved]
         if applied in keys:
-            lost = self._unsaved[keys.index(applied) + 1 :]
+            lost = self._unsaved[keys.index(applied) + 1:]
         else:
             # The Pi stopped exactly where the host last trimmed.
             lost = self._unsaved
@@ -439,7 +452,8 @@ class HardwareRelay(QObject):
         self._pump()
 
     def submit_step(self, request: Mapping[str, Any]) -> None:
-        """Queue the exact harness envelope; completion is asynchronous."""
+        """Queue the exact harness envelope; completion is asynchronous.
+        """
         self._queue.append(dict(request))
         self._pump()
 
@@ -459,7 +473,9 @@ class HardwareRelay(QObject):
     def call_action(
         self, name: str, args: dict[str, Any], timeout_ms: int = 5000
     ) -> Any:
-        """Apply a window action in stream order; wait within its UI slot."""
+        """Apply a window action in stream order; wait within its UI
+        slot.
+        """
         if self._closed:
             return None  # Delayed window timers can outlive QML teardown.
         request = p.message(p.ACTION, self._next_id(), action=name, args=args)
@@ -502,6 +518,7 @@ class HardwareRelay(QObject):
         return reply.get("result")
 
     def close(self) -> None:
+        """Close the relay and its transport."""
         self._closed = True
         self._hello_timer.stop()
         self._reply_timer.stop()

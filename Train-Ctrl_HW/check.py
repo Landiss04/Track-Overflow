@@ -295,6 +295,7 @@ def run_check(
     kp_writes = []
 
     class PressAgain:
+        """Signal that the console action needs a second press."""
         def __getattr__(self, name: str) -> Any:
             return getattr(state, name)
 

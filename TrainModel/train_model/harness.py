@@ -449,26 +449,31 @@ class TestHarnessState(QObject):
         self.runControlChanged.emit()
 
     @Property("QVariantList", notify=rosterChanged)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def trainIds(self) -> list[str]:  # noqa: N802
         """Every train's ID, in roster order."""
         return list(self._trains)
 
     @Property(str, notify=rosterChanged)
+    # pylint: disable-next=invalid-name
     def selectedTrain(self) -> str:  # noqa: N802
         """The train whose rows the page shows and edits."""
         return self._selected
 
     @Property(int, notify=rosterChanged)
+    # pylint: disable-next=invalid-name
     def selectedIndex(self) -> int:  # noqa: N802
         """The selected train's place in the roster."""
         return list(self._trains).index(self._selected)
 
     @Property(bool, notify=rosterChanged)
+    # pylint: disable-next=invalid-name
     def canRemoveTrain(self) -> bool:  # noqa: N802
         """Whether a train can be removed: never the last one."""
         return len(self._trains) > 1
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def selectTrain(self, train_id: str) -> None:  # noqa: N802
         """Show and edit one train's rows; an unknown ID is ignored.
 
@@ -482,6 +487,7 @@ class TestHarnessState(QObject):
         self._emit_train_changed()
 
     @Slot(result=bool)
+    # pylint: disable-next=invalid-name
     def addTrain(self) -> bool:  # noqa: N802
         """Put a new train in service and select it."""
         try:
@@ -494,6 +500,7 @@ class TestHarnessState(QObject):
         return True
 
     @Slot(result=bool)
+    # pylint: disable-next=invalid-name
     def removeTrain(self) -> bool:  # noqa: N802
         """Take the selected train out of service; never the last."""
         try:
@@ -573,6 +580,7 @@ class TestHarnessState(QObject):
         return self._link.connected
 
     @Property(str, notify=connectedChanged)
+    # pylint: disable-next=invalid-name
     def disconnectedReason(self) -> str:  # noqa: N802
         """The header's word for why this test UI is not connected."""
         return _REFUSED if getattr(self._link, "refusal", "") else (
@@ -584,6 +592,7 @@ class TestHarnessState(QObject):
     # ---------------------------------------------------------------- #
 
     @Property("QVariantList", constant=True)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def inputDefinitions(self) -> list[dict[str, Any]]:  # noqa: N802
         """Keep row identities stable so ticks preserve editor focus."""
         return [
@@ -592,11 +601,13 @@ class TestHarnessState(QObject):
         ]
 
     @Property("QVariantMap", notify=inputsChanged)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def inputValues(self) -> dict[str, Any]:  # noqa: N802
         """Return backend values for Python callers."""
         return self._train.live | self._train.pending
 
     @Property("QVariantMap", notify=inputsChanged)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def displayInputValues(self) -> dict[str, Any]:  # noqa: N802
         """Convert SI command values to display units."""
         return self._display_values()
@@ -613,6 +624,7 @@ class TestHarnessState(QObject):
         }
 
     @Property(str, notify=inputErrorChanged)
+    # pylint: disable-next=invalid-name
     def inputError(self) -> str:  # noqa: N802
         """Return the rejection reason while keeping drafts editable."""
         return self._input_error
@@ -626,6 +638,7 @@ class TestHarnessState(QObject):
             self.inputErrorChanged.emit()
 
     @Property("QVariantMap", notify=inputsChanged)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def pendingInputs(self) -> dict[str, Any]:  # noqa: N802
         """Which displayed values have not yet been sent."""
         return {name: True for name in self._train.pending}
@@ -637,6 +650,7 @@ class TestHarnessState(QObject):
         return [dict(row, value=values[row["name"]]) for row in INPUT_SPEC]
 
     @Property("QVariantList", constant=True)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def outputDefinitions(self) -> list[dict[str, Any]]:  # noqa: N802
         """Stable output rows: a tick updates values, not delegates."""
         return [
@@ -645,6 +659,7 @@ class TestHarnessState(QObject):
         ]
 
     @Property("QVariantMap", notify=outputsChanged)  # type: ignore[arg-type]
+    # pylint: disable-next=invalid-name
     def outputValues(self) -> dict[str, Any]:  # noqa: N802
         """Return output values by row name, or None if disconnected."""
         return {row["name"]: row["value"] for row in self._output_rows()}
@@ -671,6 +686,7 @@ class TestHarnessState(QObject):
         ]
 
     @Property(bool, notify=outputsChanged)
+    # pylint: disable-next=invalid-name
     def emergencyBrakeActive(self) -> bool:  # noqa: N802
         """Return whether the selected train is emergency braking."""
         outputs = self._outputs(self._selected)
@@ -715,6 +731,7 @@ class TestHarnessState(QObject):
         return f"{total // 3600:02d}:{total // 60 % 60:02d}:{total % 60:02d}"
 
     @Property(int, notify=driftChanged)
+    # pylint: disable-next=invalid-name
     def driftTicks(self) -> int:  # noqa: N802
         """Clock ticks the module has not taken, as of the last check.
 
@@ -724,11 +741,13 @@ class TestHarnessState(QObject):
         return self._drift_ticks
 
     @Property(str, constant=True)
+    # pylint: disable-next=invalid-name
     def trackName(self) -> str:  # noqa: N802
         """Return the track name or the label for manual track entry."""
         return self._track.name if self._track is not None else "Manual"
 
     @Property(float, notify=runControlChanged)
+    # pylint: disable-next=invalid-name
     def speedCap(self) -> float:  # noqa: N802
         """Return the selected train's accepted speed cap in mph."""
         cap_mps = self._speed_cap_mps(self._train.accepted["speed_limit"])
@@ -740,11 +759,13 @@ class TestHarnessState(QObject):
         return self._train.limiting
 
     @Property(float, notify=runControlChanged)
+    # pylint: disable-next=invalid-name
     def dwellLeft(self) -> float:  # noqa: N802
         """Return the selected train's remaining dwell in seconds."""
         return self._train.dwell_left_s
 
     @Slot(str, "QVariant")
+    # pylint: disable-next=invalid-name
     def setDisplayInput(self, name: str, value: Any) -> None:  # noqa: N802
         """Convert display units to SI and stage the edited input.
 
@@ -754,7 +775,7 @@ class TestHarnessState(QObject):
         """
         for row in INPUT_SPEC:
             if row["name"] == name:
-                self.setInput(
+                self.set_input(
                     name, self._from_display(
                         row["unit"], self._coerce(row["kind"], value)
                     )
@@ -762,7 +783,7 @@ class TestHarnessState(QObject):
                 return
         raise KeyError(f"unknown input: {name}")
 
-    def setInput(self, name: str, value: Any) -> None:  # noqa: N802
+    def set_input(self, name: str, value: Any) -> None:
         """Stage a backend-unit value for the selected train from Python
 (not a QML entry point).
 
@@ -790,6 +811,7 @@ class TestHarnessState(QObject):
         raise KeyError(f"unknown input: {name}")
 
     @Slot(result=bool)
+    # pylint: disable-next=invalid-name
     def sendInputs(self) -> bool:  # noqa: N802
         """Submit edited inputs or show the rejection reason.
 
@@ -807,6 +829,7 @@ class TestHarnessState(QObject):
         return self._send_accepted
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setRunning(self, running: bool) -> None:  # noqa: N802
         """Run or hold the simulation clock.
 
@@ -819,6 +842,7 @@ class TestHarnessState(QObject):
             self._clock.resume()
 
     @Slot(int)
+    # pylint: disable-next=invalid-name
     def setSpeed(self, speed: int) -> None:  # noqa: N802
         """Set the clock speed multiplier; one of ``speeds``.
 
@@ -828,12 +852,14 @@ class TestHarnessState(QObject):
         self._clock.set_speed(speed)
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def advanceTick(self) -> None:  # noqa: N802
         """Advance every train one tick on its last sent inputs."""
         if self._can_step(send=False):
             self._clock.tick()
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def resetModule(self) -> None:  # noqa: N802
         """Restore fresh trains, initial commands and zero counters."""
         self._set_input_error("")

@@ -107,6 +107,7 @@ class RedLoop(_Loop):
         self.red_close_tick = None
 
     def step(self):
+        """Advance the fixture by one step."""
         self.tick += 1
         now = START_S + self.tick * DT_S
         fresh = {}
@@ -167,6 +168,7 @@ class RedLoop(_Loop):
                      if entry.train_id == train_id), None)
 
     def red_stopped(self):
+        """Check whether the Red Line train has stopped."""
         report = self.outputs.get(TRAIN_MODEL, {}).get("trains", {}).get("R1")
         return bool(
             report
@@ -180,9 +182,11 @@ class RedLoop(_Loop):
 
 
 class RedRunTest(unittest.TestCase):
+    """Exercise red run."""
     def test_each_line_driven_by_both_track_controllers(self):
         # The trains cross from a wayside of one variant to the other's,
         # and run as they do with one variant on each line.
+        """Check each line driven by both track controllers."""
         loops = [
             RedLoop(),
             RedLoop(load_assignment(_ROOT / "config" / "waysides.json")),
@@ -206,6 +210,7 @@ class RedRunTest(unittest.TestCase):
         self.assertIn(("harness", "WAYSIDES_READY", "Red"), loops[1].events)
 
     def test_mixed_lines_dispatch_route_and_dwell(self):
+        """Check mixed lines dispatch route and dwell."""
         loop = RedLoop()
         self.assertTrue(
             loop.run_until(loop.red_stopped, limit_s=240),
@@ -229,7 +234,8 @@ class RedRunTest(unittest.TestCase):
         self.assertIn(
             (TRACK_CONTROLLER_HW, "WAYSIDES_READY", "Red"), loop.events
         )
-        # Ask to depart immediately; the core must still hold 45 seconds.
+        # Ask to depart immediately; the core must still hold 45
+        # seconds.
         loop.ctc.dispatch("R1", "Red", "21")
         self.assertTrue(
             loop.run_until(lambda: loop.red_close_tick is not None, limit_s=60)

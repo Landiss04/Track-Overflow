@@ -84,7 +84,7 @@ class TickPacer(QObject):
     """Tick a ``SystemClock`` in real time, one tick at a time."""
 
     #: Owed ticks were dropped; carries how many.
-    backlogDropped = Signal(int)
+    backlogDropped = Signal(int)  # noqa: N815
 
     def __init__(
         self,

@@ -14,7 +14,8 @@ is loaded automatically.
 
 Both Track Controllers run both lines. ``--wayside-config PATH`` says
 which of the two drives each wayside (``wayside_mask``); without it the
-SW drives the Green Line and the HW the Red. The clock starts paused (D017).
+SW drives the Green Line and the HW the Red. The clock starts paused
+(D017).
 In a window run the dispatcher presses Run
 in the CTC Office's window (R83). A headless run, which has no window
 to press it in, has the CTC Office press Run as soon as it is ready
@@ -23,14 +24,14 @@ CTC Office has no window. ``--auto-run`` does the same in a window
 run, for tests and demonstrations only.
 
 People start the run, as in the system itself. One loads a PLC program
-on every wayside in the Track Controller's window (R44): RUN then
-COMMIT on each, the file from ``programs/``. ``--load-starters``
-commits those programs at launch instead. The dispatcher dispatches a train
-from the yard in the CTC Office's window; ``--dispatch
-TRAIN:LINE:BLOCK`` gives that dispatch for a demonstration, once the
-line is ready. And the train moves once an engineer sets its gains in
-the Train Controller's console (D024). ``--stubs-only`` runs a stub for
-every module instead, as in Phase 0.
+on every wayside in the Track Controller's window (R44): RUN then COMMIT
+on each, the file from ``programs/``. ``--load-starters`` commits those
+programs at launch instead. The dispatcher dispatches a train from the
+yard in the CTC Office's window; ``--dispatch TRAIN:LINE:BLOCK`` gives
+that dispatch for a demonstration, once the line is ready. And the train
+moves once an engineer sets its gains in the Train Controller's console
+(D024). ``--stubs-only`` runs a stub for every module instead, as in
+Phase 0.
 
 The CSV goes to ``--log-dir``, defaulting to the user's application
 data folder (``TrackOverflow/logs``), never the installation.

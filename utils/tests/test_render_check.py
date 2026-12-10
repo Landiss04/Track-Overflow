@@ -1,4 +1,6 @@
-"""Software rendering is recognised from the environment, Qt and the GL renderer."""
+"""Software rendering is recognised from the environment, Qt and the GL
+renderer.
+"""
 
 import os
 import subprocess
@@ -23,11 +25,13 @@ from utils.render_check import software_reason
     ],
 )
 def test_software_reason(env, api, renderer, found):
+    """Check software reason."""
     reason = software_reason(env, api, renderer)
     assert (reason is None) if found is None else (found in reason)
 
 
 def test_detect_reports_the_software_backend_in_a_real_qt():
+    """Check detect reports the software backend in a real Qt."""
     code = (
         "from PySide6.QtGui import QGuiApplication;"
         "app = QGuiApplication([]);"

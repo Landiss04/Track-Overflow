@@ -15,7 +15,9 @@ from track_ctrl_hw.link import TestLinkServer  # noqa: E402
 
 
 def main() -> int:
-    """Serve until the timeout, so a crashed test cannot leave it running."""
+    """Serve until the timeout, so a crashed test cannot leave it
+    running.
+    """
     app = QCoreApplication(sys.argv[:1])
     controller = loaded(1)
     server = TestLinkServer(controller, sys.argv[1])

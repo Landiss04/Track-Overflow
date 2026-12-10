@@ -10,7 +10,8 @@ The module is the wayside controllers of the Green and Red Lines. The
 software Track Controller runs the same ones on the same inputs, and the
 harness takes each wayside's output from the variant it is assigned to;
 neither knows which, and they never talk to each other. Each wayside
-governs a territory loaded from a database file. Everything the module exchanges is keyed by block, because a
+governs a territory loaded from a database file. Everything the module
+exchanges is keyed by block, because a
 wayside knows the blocks it governs, never the trains on them. Nor does
 it know failures: a broken rail, a dead track circuit or a power
 failure reaches it only as an occupied block, and it reports that block
@@ -94,7 +95,8 @@ class Block:
     key: BlockKey
     length_m: float
     speed_limit_mps: float
-    # Declared adjacent blocks, including read-only occupancy across waysides.
+    # Declared adjacent blocks, including read-only occupancy across
+    # waysides.
     next_blocks: tuple[str, ...] = ()
 
 
@@ -155,7 +157,8 @@ class CtcInputs:
     # Blocks the dispatcher has closed, the full set every tick. A block
     # not listed is open.
     closed_blocks: frozenset[BlockRef] = frozenset()
-    # Positions the dispatcher commands, by the switch's block. Sent only
+    # Positions the dispatcher commands, by the switch's block. Sent
+    # only
     # while the dispatcher is in maintenance mode, and withdrawn when it
     # ends. They go to the PLC program, which decides whether to obey.
     switch_commands: Mapping[BlockRef, SwitchPosition] = field(
@@ -183,7 +186,8 @@ class TrackModelInputs:
     )
     # Actual crossing state: True while lights flash and gates are down.
     crossings_active: Mapping[BlockKey, bool] = field(default_factory=dict)
-    # Aspect each signal lamp is actually showing, by the signal's block.
+    # Aspect each signal lamp is actually showing, by the signal's
+    # block.
     signal_aspects: Mapping[BlockKey, SignalAspect] = field(
         default_factory=dict
     )
@@ -380,7 +384,8 @@ class WaysideSnapshot:
 class TrackControllerSnapshot:
     """Full observable state of the module, for the UI."""
 
-    # The lines of the loaded waysides, ``Green and Red``; None before any.
+    # The lines of the loaded waysides, ``Green and Red``; None before
+    # any.
     line: str | None
     waysides: tuple[WaysideSnapshot, ...]
     # Simulation time of the last tick; None before the first.

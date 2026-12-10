@@ -1,4 +1,5 @@
-"""The logical beacon bound includes JSON punctuation and ASCII escapes."""
+"""The logical beacon bound includes JSON punctuation and ASCII escapes.
+"""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from utils.beacon_codec import encode_beacon
 def test_exact_boundary_counts_the_complete_encoding(
     side: str, underground: bool, prefix: str,
 ) -> None:
+    """Check exact boundary counts the complete encoding."""
     base = json.dumps([prefix, side, underground], ensure_ascii=True,
                       separators=(",", ":"), allow_nan=False)
     name = prefix + "S" * (128 - len(base))
@@ -36,7 +38,8 @@ def test_exact_boundary_counts_the_complete_encoding(
     model = TrainModel(TrainConfig())
     beacon = Beacon(name, side, underground)
     data = dataclasses.asdict(inp(beacon=beacon))
-    # The array is logical encoding; the harness still carries named fields.
+    # The array is logical encoding; the harness still carries named
+    # fields.
     assert isinstance(data["track"]["beacon"], dict)
     # Heard on the block before the station; reported on the station.
     assert model.step(DT_S, decode_inputs(data)).controller.beacon is None
@@ -53,6 +56,7 @@ def test_exact_boundary_counts_the_complete_encoding(
 
 
 def test_canonical_encoding() -> None:
+    """Check canonical encoding."""
     assert encode_beacon("Central", "LR", False) == '["Central","LR",false]'
     assert encode_beacon('é🚆"\\', "L", True) == (
         '["\\u00e9\\ud83d\\ude86\\\"\\\\","L",true]'
@@ -67,6 +71,7 @@ def test_canonical_encoding() -> None:
     ("S", "L", float("nan")),
 ])
 def test_malformed_fields_are_rejected(values: tuple) -> None:
+    """Check malformed fields are rejected."""
     with pytest.raises(ValueError, match="beacon"):
         encode_beacon(*values)
     model = TrainModel(TrainConfig())
@@ -77,6 +82,7 @@ def test_malformed_fields_are_rejected(values: tuple) -> None:
 
 
 def test_rejection_preserves_state_latch_and_random_sequence() -> None:
+    """Check rejection preserves state latch and random sequence."""
     model = TrainModel(TrainConfig(seed=73))
     control = TrainModel(TrainConfig(seed=73))
     for train in (model, control):
@@ -116,6 +122,7 @@ def _edge_beacon(name: str) -> dict:
 def test_the_harness_passes_a_beacon_for_the_model_to_check() -> None:
     # Kevin Schillinger, 2026-10-20: the harness passes the beacon on
     # and the Train Model rejects it, so only that train misses a tick.
+    """Check the harness passes a beacon for the model to check."""
     name = "S" * 115  # One past the bound: 129 characters in all.
     passed = _edge_beacon(name)
     assert passed["station_name"] == name
@@ -127,12 +134,14 @@ def test_the_harness_passes_a_beacon_for_the_model_to_check() -> None:
 
 
 def test_stand_ins_validate_without_importing_model_types() -> None:
+    """Check stand ins validate without importing model types."""
     name = "S" * 114  # [name,"L",false] has 14 characters of overhead.
     assert TrackBlock("1", 50, 0, 0, 10, "", name).beacon_station == name
     with pytest.raises(ValueError, match="129"):
         TrackBlock("1", 50, 0, 0, 10, "", name + "S")
     values = {}
-    # Build only the staged fields used before the remaining inputs are read.
+    # Build only the staged fields used before the remaining inputs are
+    # read.
     values.update(beacon_station=name + "S", beacon_platform_side="L",
                   beacon_underground=False)
     with pytest.raises(ValueError, match="129"):

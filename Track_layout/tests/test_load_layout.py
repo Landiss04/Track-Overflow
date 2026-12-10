@@ -57,7 +57,8 @@ def test_load_a_different_track(tmp_path: Path) -> None:
     '{"line": "X", "blocks": [{"section": "A"}]}',
 ])
 def test_bad_file_changes_nothing(tmp_path: Path, text: str) -> None:
-    """Check that an unreadable file raises and leaves the track alone."""
+    """Check that an unreadable file raises and leaves the track alone.
+    """
     model = make_model()
     model.step(DT_S, make_inputs({"T1": report("GREEN A-1")}))
     before = model.snapshot()

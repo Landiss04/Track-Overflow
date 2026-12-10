@@ -16,6 +16,7 @@ from common.hw_link.tests.test_protocol_agent import hello, step
 
 
 def test_echo_is_explicit_and_preserves_core_state():
+    """Check echo is explicit and preserves core state."""
     request = dict(hello(), echo="x" * 20480)
     normal = PiLinkServer("train-controller-hw")
     assert "echo" not in normal.handle(request)[0]
@@ -26,6 +27,7 @@ def test_echo_is_explicit_and_preserves_core_state():
 
 @pytest.mark.parametrize("module", p.MODULES)
 def test_bundle_is_offline_stdlib_and_shell_parses(tmp_path, module):
+    """Check bundle is offline stdlib and shell parses."""
     archive = tmp_path / "pi.tar.gz"
     result = build(module, archive)
     assert len(result["sha256"]) == 64
@@ -40,7 +42,8 @@ def test_bundle_is_offline_stdlib_and_shell_parses(tmp_path, module):
     )
     for script in ("install.sh", "track-overflow-gadget"):
         subprocess.run(["sh", "-n", str(folder / script)], check=True)
-    # -S proves that neither Qt nor any site-installed dependency is needed.
+    # -S proves that neither Qt nor any site-installed dependency is
+    # needed.
     env = dict(os.environ, PYTHONPATH=str(folder / "source"))
     request = dict(hello(), module=module)
     child = subprocess.run(
@@ -73,6 +76,7 @@ def test_bundle_is_offline_stdlib_and_shell_parses(tmp_path, module):
 
 @pytest.mark.parametrize("transport", ("process", "pty"))
 def test_cli_echo_and_recording(tmp_path, transport):
+    """Check CLI echo and recording."""
     if transport == "pty" and sys.platform != "linux":
         pytest.skip("Linux raw tty")
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
@@ -105,6 +109,7 @@ def test_cli_echo_and_recording(tmp_path, transport):
 
 
 def test_recording_preserves_actions_and_steps(tmp_path):
+    """Check recording preserves actions and steps."""
     path = tmp_path / "recording"
     action = p.message(
         p.ACTION, 5, action="test_engineer_gains", args={"kp": 1, "ki": 2}
@@ -115,6 +120,7 @@ def test_recording_preserves_actions_and_steps(tmp_path):
 
 
 def test_inventory_names_missing_and_ambiguous():
+    """Check inventory names missing and ambiguous."""
     from common.hw_link.bringup import inventory
 
     assert all(
@@ -123,28 +129,45 @@ def test_inventory_names_missing_and_ambiguous():
     )
 
     class Port:
-        def hasVendorIdentifier(self):
+        """Supply port information or behavior for the serial fixture.
+        """
+
+        # pylint: disable-next=invalid-name
+        def hasVendorIdentifier(self):  # noqa: N802
+            """Return whether the test port reports a vendor ID."""
             return True
 
-        def hasProductIdentifier(self):
+        # pylint: disable-next=invalid-name
+        def hasProductIdentifier(self):  # noqa: N802
+            """Return whether the test port reports a product ID."""
             return True
 
-        def vendorIdentifier(self):
+        # pylint: disable-next=invalid-name
+        def vendorIdentifier(self):  # noqa: N802
+            """Return the vendor ID reported by the test port."""
             return 0x1D6B
 
-        def productIdentifier(self):
+        # pylint: disable-next=invalid-name
+        def productIdentifier(self):  # noqa: N802
+            """Return the product ID reported by the test port."""
             return 0x0104
 
-        def serialNumber(self):
+        # pylint: disable-next=invalid-name
+        def serialNumber(self):  # noqa: N802
+            """Return the serial number reported by the test port."""
             return "TO-TRACK-CTRL-HW-01"
 
-        def systemLocation(self):
+        # pylint: disable-next=invalid-name
+        def systemLocation(self):  # noqa: N802
+            """Return the device path reported by the test port."""
             return "/dev/ttyACM0"
 
         def manufacturer(self):
+            """Return the manufacturer reported by the test port."""
             return "Track Overflow"
 
         def description(self):
+            """Return the description reported by the test port."""
             return "Track Overflow Track Controller HW"
 
     result = inventory([Port(), Port()])
@@ -153,6 +176,7 @@ def test_inventory_names_missing_and_ambiguous():
 
 
 def test_bundle_hash_covers_core_and_protocol_bytes():
+    """Check bundle hash covers core and protocol bytes."""
     from common.hw_link.manifest import content_hash, sources
 
     original = sources()
@@ -167,17 +191,22 @@ def test_bundle_hash_covers_core_and_protocol_bytes():
 
 
 def test_relay_refuses_wrong_bundle_and_version():
+    """Check relay refuses wrong bundle and version."""
     from common.hw_link.relay import HardwareRelay
     from common.hw_link.transport import ByteTransport
 
     class Idle(ByteTransport):
+        """Provide a transport with no incoming data."""
         def start(self):
+            """Start the test transport."""
             pass
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             pass
 
         def close(self):
+            """Close the test connection."""
             pass
 
     relay = HardwareRelay("train-controller-hw", Idle())
@@ -204,6 +233,7 @@ def test_relay_refuses_wrong_bundle_and_version():
 def test_bundle_identity_comes_only_from_shared_table(
     tmp_path, monkeypatch, module
 ):
+    """Check bundle identity comes only from shared table."""
     from common.hw_link.transport import IDENTITIES
 
     # Changing the shared identity must change all generated USB fields.
@@ -242,18 +272,23 @@ def test_bundle_identity_comes_only_from_shared_table(
 
 
 def test_summary_reports_nearest_rank_p99():
+    """Check summary reports nearest rank p99."""
     from common.hw_link.bringup import summary
 
     values = [float(n) for n in range(1, 101)]
-    assert summary(values) == dict(mean=50.5, p95=95.0, p99=99.0, maximum=100.0)
+    assert summary(values) == dict(
+        mean=50.5, p95=95.0, p99=99.0, maximum=100.0
+    )
     assert summary([]) == dict(mean=None, p95=None, p99=None, maximum=None)
 
 
 def test_a_measurement_opts_out_of_power_throttling(monkeypatch, tmp_path):
+    """Check a measurement opts out of power throttling."""
     from PySide6.QtCore import QObject, QTimer, Signal
     from common.hw_link import bringup
 
     class Gone(QObject):
+        """Simulate an unavailable transport endpoint."""
         connected = Signal()
         received = Signal(bytes)
         diagnostic = Signal(str)
@@ -264,37 +299,49 @@ def test_a_measurement_opts_out_of_power_throttling(monkeypatch, tmp_path):
 
         def start(self):
             # After app.exec() has begun, or quit() has nothing to stop.
+            """Start the test transport."""
             QTimer.singleShot(0, self.disconnected.emit)
 
         def close(self):
+            """Close the test connection."""
             pass
 
     calls = []
     monkeypatch.setattr(bringup, "keep_full_speed", lambda: calls.append(1))
     monkeypatch.setattr(bringup, "SerialTransport", Gone)
     code = bringup.main(
-        ["--module", "train-controller-hw", "--output", str(tmp_path / "r.json")]
+        ["--module", "train-controller-hw",
+            "--output", str(tmp_path / "r.json")]
     )
     assert code == 1 and calls == [1]
 
 
 def test_connected_line_names_the_board_and_its_port(capsys):
+    """Check connected line names the board and its port."""
     from common.hw_link import bringup
 
     class Port:
-        def portName(self):
+        """Supply port information or behavior for the serial fixture.
+        """
+
+        # pylint: disable-next=invalid-name
+        def portName(self):  # noqa: N802
+            """Return the test port name."""
             return "COM3"
 
     class Transport:
+        """Provide a transport substitute for the test."""
         port = Port()
 
     bringup._announce("train-controller-hw", Transport(), 0.034)
     line = capsys.readouterr().err
-    assert line.startswith("CONNECTED train-controller-hw serial=TO-TRAIN-CTRL-HW-01")
+    assert line.startswith(
+        "CONNECTED train-controller-hw serial=TO-TRAIN-CTRL-HW-01")
     assert "port=COM3" in line and "hello=0.034 s" in line
 
 
 def test_progress_lines_report_count_rate_and_worst_round_trip(tmp_path):
+    """Check progress lines report count rate and worst round trip."""
     if sys.platform != "linux":
         pytest.skip("Linux raw tty")
     child = subprocess.run(
@@ -318,14 +365,17 @@ def test_progress_lines_report_count_rate_and_worst_round_trip(tmp_path):
 
 
 def test_count_over_counts_only_round_trips_above_the_limit():
+    """Check count over counts only round trips above the limit."""
     from common.hw_link.bringup import count_over
 
     assert count_over([1.0, 10.0, 10.1, 250.0]) == 2
     assert count_over([]) == 0
 
 
-# Host-side line damage for the probe tests. The agent is untouched; only what
-# this process reads is changed, as a dropped USB packet would change it.
+# Host-side line damage for the probe tests. The agent is untouched;
+# only what
+# this process reads is changed, as a dropped USB packet would change
+# it.
 _DAMAGE = """
 import sys
 from common.hw_link import bringup, protocol as p
@@ -385,6 +435,7 @@ def _probe(tmp_path, mode, kind, nth, *extra):
 
 
 def test_a_clean_probe_run_reports_no_lost_lines(tmp_path):
+    """Check a clean probe run reports no lost lines."""
     result, stderr = _probe(tmp_path, "damage", "step", 10_000)
     assert result["error"] is None and result["samples"] == 30
     assert (
@@ -396,6 +447,7 @@ def test_a_clean_probe_run_reports_no_lost_lines(tmp_path):
 
 
 def test_a_damaged_view_is_skipped_counted_and_not_resent(tmp_path):
+    """Check a damaged view is skipped counted and not resent."""
     result, stderr = _probe(tmp_path, "damage", "view", 1)
     assert result["error"] is None and result["samples"] == 30
     assert result["lines_lost"] == 1 and result["views_lost"] == 1
@@ -405,6 +457,7 @@ def test_a_damaged_view_is_skipped_counted_and_not_resent(tmp_path):
 
 
 def test_a_damaged_reply_is_sent_again_and_counted(tmp_path):
+    """Check a damaged reply is sent again and counted."""
     result, stderr = _probe(tmp_path, "damage", "step", 5)
     assert result["error"] is None and result["samples"] == 30
     assert result["lines_lost"] == 1 and result["views_lost"] == 0
@@ -413,19 +466,24 @@ def test_a_damaged_reply_is_sent_again_and_counted(tmp_path):
 
 
 def test_a_reply_that_never_arrives_is_sent_again_after_the_wait(tmp_path):
+    """Check a reply that never arrives is sent again after the wait."""
     result, stderr = _probe(
         tmp_path, "drop", "step", 5, "--resend-ms", "100"
     )
     assert result["error"] is None and result["samples"] == 30
     assert result["lines_lost"] == 0 and result["resends"] == 1
-    # The round trip that lost its reply is timed from the first send: about
-    # the wait, not the few ms a timing from the second send would show. Qt's
-    # coarse timers can fire a few percent early, so allow half the wait.
+    # The round trip that lost its reply is timed from the first send:
+    # about
+    # the wait, not the few ms a timing from the second send would show.
+    # Qt's
+    # coarse timers can fire a few percent early, so allow half the
+    # wait.
     assert result["rtt_ms"]["maximum"] >= 50
     assert result["rtt_over_10ms"] >= 1
 
 
 def test_strict_stops_on_the_first_damaged_line(tmp_path):
+    """Check strict stops on the first damaged line."""
     result, stderr = _probe(tmp_path, "damage", "step", 5, "--strict")
     assert result["error"] == "line checksum does not match"
     assert result["strict"] is True
@@ -443,6 +501,7 @@ def _trace(tmp_path, mode, kind, nth, *extra):
 
 
 def test_trace_csv_has_one_row_per_answered_request(tmp_path):
+    """Check trace CSV has one row per answered request."""
     from common.hw_link.bringup import TRACE_COLUMNS
 
     result, rows = _trace(tmp_path, "damage", "step", 10_000)
@@ -461,6 +520,7 @@ def test_trace_csv_has_one_row_per_answered_request(tmp_path):
 
 
 def test_trace_csv_flags_the_request_that_was_sent_again(tmp_path):
+    """Check trace CSV flags the request that was sent again."""
     result, rows = _trace(
         tmp_path, "drop", "step", 5, "--resend-ms", "100"
     )
@@ -473,5 +533,6 @@ def test_trace_csv_flags_the_request_that_was_sent_again(tmp_path):
 
 
 def test_nothing_is_written_without_the_trace_option(tmp_path):
+    """Check nothing is written without the trace option."""
     _probe(tmp_path, "damage", "step", 10_000)
     assert not (tmp_path / "trace.csv").exists()

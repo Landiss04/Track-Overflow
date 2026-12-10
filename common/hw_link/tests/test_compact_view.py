@@ -1,4 +1,5 @@
-"""A Track VIEW crosses the USB link compressed, and arrives as it was."""
+"""A Track VIEW crosses the USB link compressed, and arrives as it was.
+"""
 
 import base64
 import json
@@ -18,18 +19,20 @@ from common.hw_link.tests.test_compact_outputs import (
 from common.hw_link.tests.test_track_checkpoint_split import inputs, settled
 from common.hw_link.tests.test_transports_recovery import until
 from PySide6.QtCore import QEventLoop, QTimer
-from track_ctrl_hw.wire import territory_to_wire  # noqa: F401 (the core's own use)
 from utils.harness_protocol import step_message
 from utils.starter_programs import starter_program
 
 
 def test_a_view_comes_back_exactly():
+    """Check a view comes back exactly."""
     from common.hw_link.codec import compress_view, expand_view
 
     core = six_waysides()
     for tick in range(1, 40):
         local_step(core, tick)
-    for view in [core.view()] + [core.view_part(i) for i in range(core.view_part_count())]:
+    for view in [core.view()] + [
+        core.view_part(i) for i in range(core.view_part_count())
+    ]:
         packed = compress_view(view)
         assert "snapshot" not in packed and "snapshot_z" in packed
         assert json.dumps(expand_view(packed)) == json.dumps(view)
@@ -37,6 +40,7 @@ def test_a_view_comes_back_exactly():
 
 
 def test_a_view_without_a_track_snapshot_is_left_alone():
+    """Check a view without a track snapshot is left alone."""
     from common.hw_link.codec import compress_view, expand_view
 
     for view in ({"trains": {"R1": {}}}, {}, None, "text", [1, 2]):
@@ -45,6 +49,7 @@ def test_a_view_without_a_track_snapshot_is_left_alone():
 
 
 def test_a_snapshot_that_is_not_finite_is_refused_on_the_pi():
+    """Check a snapshot that is not finite is refused on the Pi."""
     from common.hw_link.codec import compress_view
 
     with pytest.raises(ValueError):
@@ -52,13 +57,16 @@ def test_a_snapshot_that_is_not_finite_is_refused_on_the_pi():
 
 
 def pause(ms):
+    """Hold execution at the synchronization point in the test."""
     loop = QEventLoop()
     QTimer.singleShot(ms, loop.quit)
     loop.exec()
 
 
 def packed(snapshot):
-    return base64.b64encode(zlib.compress(json.dumps(snapshot).encode())).decode()
+    """Pack a fixture view for transmission."""
+    return base64.b64encode(zlib.compress(
+        json.dumps(snapshot).encode())).decode()
 
 
 @pytest.mark.parametrize(
@@ -73,6 +81,7 @@ def packed(snapshot):
     ],
 )
 def test_a_damaged_or_oversized_snapshot_is_refused(text):
+    """Check a damaged or oversized snapshot is refused."""
     from common.hw_link.codec import expand_view
 
     with pytest.raises(ValueError):
@@ -80,30 +89,48 @@ def test_a_damaged_or_oversized_snapshot_is_refused(text):
 
 
 def test_the_agent_sends_the_track_view_compressed():
+    """Check the agent sends the track view compressed."""
     server = PiLinkServer("track-controller-hw")
     server.handle(
         p.message(
-            p.HELLO, 1, module="track-controller-hw", session="s", protocol=p.VERSION,
-            agent_version="test", agent_hash="test-hash",
+            p.HELLO,
+            1,
+            module="track-controller-hw",
+            session="s",
+            protocol=p.VERSION,
+            agent_version="test",
+            agent_hash="test-hash",
         )
     )
     server.core = six_waysides()
     views = []
     for tick in range(1, 8):
-        for reply in server.handle(step_message(tick + 1, tick, 0.1, 18000 + tick / 10, inputs(tick))):
+        for reply in server.handle(
+            step_message(tick + 1, tick, 0.1, 18000 + tick / 10, inputs(tick))
+        ):
             if reply["op"] == p.VIEW:
                 views.append(reply["view"])
     assert views, "a VIEW part should have been sent"
-    assert all("snapshot_z" in view and "snapshot" not in view for view in views)
-    assert all(len(p.encode(p.message(p.VIEW, 1, 1, view=view))) < 5000 for view in views)
+    assert all(
+        "snapshot_z" in view and "snapshot" not in view for view in views
+    )
+    assert all(len(p.encode(p.message(p.VIEW, 1, 1, view=view)))
+               < 5000 for view in views)
 
 
-def test_the_relay_hands_the_window_the_same_snapshots_through_a_real_agent(tmp_path):
+def test_the_relay_hands_the_window_the_same_snapshots_through_a_real_agent(
+    tmp_path,
+):
+    """Check the relay hands the window the same snapshots through a
+    real agent.
+    """
     from common.hw_link.relay import HardwareRelay
     from common.hw_link.remote_track import RemoteTrackController
     from common.hw_link.transport import ProcessTransport
 
-    transport = ProcessTransport("track-controller-hw", tmp_path / "track.jsonl")
+    transport = ProcessTransport(
+        "track-controller-hw", tmp_path / "track.jsonl"
+    )
     relay = HardwareRelay("track-controller-hw", transport)
     ready, replies, events, views = [], [], [], []
     relay.ready.connect(lambda: ready.append(True))
@@ -128,14 +155,18 @@ def test_the_relay_hands_the_window_the_same_snapshots_through_a_real_agent(tmp_
             unpack(local.view()["snapshot"])
         )
 
-        # The periodic VIEW goes a wayside at a time, once 0.2 s have passed.
+        # The periodic VIEW goes a wayside at a time, once 0.2 s have
+        # passed.
         for tick in range(1, 60):
             relay.submit_step(
-                step_message(tick + 1, tick, 0.1, 18000 + tick / 10, inputs(tick))
+                step_message(
+                    tick + 1, tick, 0.1, 18000 + tick / 10, inputs(tick)
+                )
             )
             until(lambda: len(replies) == tick)
             pause(25)
-            if len([v for v in views if "part" in v]) >= local.view_part_count():
+            if len([v for v in views if "part" in v]
+                   ) >= local.view_part_count():
                 break
         parts = [v for v in views if "part" in v]
         assert len(parts) >= local.view_part_count()

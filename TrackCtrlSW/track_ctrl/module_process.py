@@ -20,11 +20,12 @@ simulation time, unwrapped (D017), which the window shows as the time
 of day. The reply is the module's outputs, in the same form.
 
 Startup is a person's (R44): a PLC program committed on every wayside,
-from the window (RUN then COMMIT on each, the file from ``programs/``). Until then
-the module is not ready, says so in every wayside's report, and drives
-only its fail-safe outputs; the clock runs on regardless.
+from the window (RUN then COMMIT on each, the file from ``programs/``).
+Until then the module is not ready, says so in every wayside's report,
+and drives only its fail-safe outputs; the clock runs on regardless.
 ``--load-starters`` commits the programs both variants share
-(``programs/``, through ``utils/starter_programs.py``) at launch instead, for tests and
+(``programs/``, through ``utils/starter_programs.py``) at launch
+instead, for tests and
 demonstrations.
 
 Invalid inputs refuse the whole tick and change nothing
@@ -40,8 +41,14 @@ badge stays hidden: the speed is not known here.
 
 from __future__ import annotations
 
-__all__ = ["MODULE_NAME", "TrackControllerProcess", "green_line", "load_starters", "main",
-           "red_line"]
+__all__ = [
+    "MODULE_NAME",
+    "TrackControllerProcess",
+    "green_line",
+    "load_starters",
+    "main",
+    "red_line",
+]
 
 import argparse
 import signal

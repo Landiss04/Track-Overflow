@@ -305,6 +305,7 @@ class TrackMapModel(QObject):
             for key, piece in self._pieces.items()}
 
     @Slot(list, result=list)
+    # pylint: disable-next=invalid-name
     def placeTrains(self, trains: list[dict[str, Any]]  # noqa: N802
                     ) -> list[dict[str, Any]]:
         """Where to draw each train: ``{train, line, block, fraction}``
@@ -322,12 +323,14 @@ class TrackMapModel(QObject):
         return placed
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def blockInfo(self, key: str) -> dict[str, Any]:  # noqa: N802
         """One block's entry by ``Line:block``; empty if there is
         none."""
         return self._by_key.get(key, {})
 
     @Slot(list, result=list)
+    # pylint: disable-next=invalid-name
     def blocksIn(self, keys: list[str]) -> list[dict[str, Any]]:  # noqa
         """The entries of the blocks named by ``Line:block`` keys, in
         map order."""
@@ -336,6 +339,7 @@ class TrackMapModel(QObject):
                 if key in wanted]
 
     @Slot(float, float, float, int, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def blockAt(self, x: float, y: float,  # noqa: N802
                 tolerance: float, line_filter: int) -> dict[str, Any]:
         """The drawn block nearest a map point, within ``tolerance`` map
@@ -385,6 +389,7 @@ class TrackMapModel(QObject):
         return self._map["signals"]
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def signalAt(self, key: str) -> dict[str, Any]:  # noqa: N802
         """The signal light standing on a block, by ``Line:block``;
         empty if there is none."""
@@ -401,11 +406,13 @@ class TrackMapModel(QObject):
         return list(YARD_RECT)
 
     @Property(int, constant=True)
+    # pylint: disable-next=invalid-name
     def mapWidth(self) -> int:  # noqa: N802
         """The drawing's width, in map units."""
         return MAP_WIDTH
 
     @Property(int, constant=True)
+    # pylint: disable-next=invalid-name
     def mapHeight(self) -> int:  # noqa: N802
         """The drawing's height, in map units."""
         return MAP_HEIGHT

@@ -39,6 +39,7 @@ TRAIN = "G1"
 
 
 def main() -> int:
+    """Probe the CTC stop list from the test console."""
     app = QGuiApplication(sys.argv[:1])  # noqa: F841  the one application
     from ui.theme import build_theme
 

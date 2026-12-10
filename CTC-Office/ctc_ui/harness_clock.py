@@ -116,6 +116,7 @@ class HarnessClockBridge(QObject):
         self._set_paused(False)
 
     @Slot(int)
+    # pylint: disable-next=invalid-name
     def setSpeed(self, speed: int) -> None:  # noqa: N802
         """Ask for 10x, or 1x; any other speed is ignored."""
         if speed not in (NORMAL_SPEED, SPEEDUP_FACTOR):

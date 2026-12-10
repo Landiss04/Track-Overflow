@@ -22,11 +22,13 @@ REQ = re.compile(r"^(\d+\.\d+|FUNC-\d+(?:\.\d)?|M\d+|ST-\d+|NFR-[\d/]+|"
 
 
 def plain(text: str) -> str:
+    """Strip Markdown formatting from table cell text."""
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     return text.replace("**", "").replace("`", "").strip()
 
 
 def cells(row: str) -> list[str]:
+    """Split a Markdown table row into its cells."""
     parts, cur, code = [], "", False
     for ch in row.strip().strip("|"):
         if ch == "`":
@@ -38,6 +40,24 @@ def cells(row: str) -> list[str]:
             cur += ch
     parts.append(cur.strip())
     return parts
+
+
+def classify_result(
+    verdict: str,
+    actual: str,
+    failure: str,
+    case_id: str,
+) -> str:
+    """Map a test plan verdict to a report status."""
+    if verdict == "Pass" or verdict.startswith("Pass (no new"):
+        return "PASS"
+    if verdict == "Fail":
+        return "FAIL"
+    if verdict.startswith("Pass (last record)"):
+        return "NOT RUN"
+    if verdict == "Fail (open)":
+        return "BLOCKED" if "decision" in actual + failure else "NOT RUN"
+    raise SystemExit(f"{case_id}: unknown result {verdict!r}")
 
 
 # ---------------------------------------------------------------- cases
@@ -73,16 +93,7 @@ for line in plan:
         reqs.append("NFR-002")
     last_reqs = reqs
     verdict, actual, failure = plain(c[5]), plain(c[4]), plain(c[6])
-    if verdict == "Pass" or verdict.startswith("Pass (no new"):
-        result = "PASS"
-    elif verdict == "Fail":
-        result = "FAIL"
-    elif verdict.startswith("Pass (last record)"):
-        result = "NOT RUN"
-    elif verdict == "Fail (open)":
-        result = "BLOCKED" if "decision" in actual + failure else "NOT RUN"
-    else:
-        raise SystemExit(f"{case_id}: unknown result {verdict!r}")
+    result = classify_result(verdict, actual, failure, case_id)
     evidence = actual
     if failure and failure != "None" and failure.rstrip(".") not in actual:
         evidence += f" Failure: {failure}"
@@ -167,10 +178,10 @@ caption = {
                                "DORMONT's block with the platform on "
                                "the left",
 }
-console = "SW" if which == "sw" else "HW"
+CONSOLE = "SW" if which == "sw" else "HW"
 figures = [{"path": os.path.relpath(p, out.resolve().parent)
             .replace(os.sep, "/"),
-            "caption": f"{console} console — "
+            "caption": f"{CONSOLE} console — "
             f"{caption.get(p.stem, p.stem)} ({p.name})", "width": 5.2}
            for p in shots]
 

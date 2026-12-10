@@ -17,23 +17,26 @@ ready.
 
 PLC names, for a block numbered ``n``:
 
-==============  =====  ====================================================
+==============  =====  =================================================
 Name            Kind   Meaning
-==============  =====  ====================================================
+==============  =====  =================================================
 ``OCC_n``       in     Occupied: a train, or a failure the Track Model
                        reports as occupancy
 ``CLOSED_n``    in     Closed by the dispatcher
-``MAINT``       in     Maintenance mode: the CTC Office commands a switch of
+``MAINT``       in     Maintenance mode: the CTC Office commands a
+                       switch of
                        any wayside of this controller
 ``SWREV_n``     in     The switch listed on block n reports reverse
 ``CTCSW_n``     in     The CTC Office commands the switch on block n (it
                        does so only in maintenance mode)
 ``CTCREV_n``    in     That command is reverse; 0 with no command
 ``REQSW_n``     in     The CTC Office requests a position for the switch
-                       on block n, for a train routed over it. A request,
+                       on block n, for a train routed over it. A
+                       request,
                        not a command: the program decides
 ``REQREV_n``    in     That request is reverse; 0 with no request
-``SPD_n_b``     in     Bit b (0 to 4) of the CTC Office's speed for block
+``SPD_n_b``     in     Bit b (0 to 4) of the CTC Office's speed for
+                       block
                        n, in whole m/s; 0 with no suggestion, 31 for any
                        higher speed
 ``AUTH_n``      out    1 passes the CTC's authority down block n's track
@@ -46,19 +49,20 @@ Name            Kind   Meaning
                        ``_R`` is 1 or none is, else the first that is 1.
 ``XING_n``      out    1 activates the crossing on block n: lights on,
                        gates down
-==============  =====  ====================================================
+==============  =====  =================================================
 
 Speed is a number, so it crosses the I/O card as five bits, bit 0 being
 1 m/s and bit 4 16 m/s: 0 to 31 m/s. The program decides the speed; the
 vital block caps it at the block's limit. Authority stays outside the
 program: the wayside sends the CTC Office's count when ``AUTH_n`` is 1.
 
-The vital block alone also reads ``HAND_n`` and ``HANDREV_n``: a switch is
-set by hand, and to reverse. A program cannot declare them.
+The vital block alone also reads ``HAND_n`` and ``HANDREV_n``: a switch
+is set by hand, and to reverse. A program cannot declare them.
 
-A program with any warning is refused, like one with an error: each warning
-means an output or input does something other than what the program says.
-That includes an output the wayside has and the program does not drive.
+A program with any warning is refused, like one with an error: each
+warning means an output or input does something other than what the
+program says. That includes an output the wayside has and the program
+does not drive.
 """
 
 from __future__ import annotations
@@ -308,10 +312,10 @@ class Wayside:
     ) -> ProgramInfo:
         """Compile and install a program; it runs from the next scan.
 
-        ``checksum`` is the sender's SHA-256 of the program, whole or its
-        first 12 or more hex digits. With it, the program is installed only
-        if it arrived exactly as sent. Otherwise it is refused and the
-        program already running stays.
+        ``checksum`` is the sender's SHA-256 of the program, whole or
+        its first 12 or more hex digits. With it, the program is
+        installed only if it arrived exactly as sent. Otherwise it is
+        refused and the program already running stays.
 
         Raises:
             PlcError: If the program has an error or a warning, or does
@@ -371,7 +375,8 @@ class Wayside:
             raise InvalidInputError(f"{position!r} is not a switch position.")
 
     def release_hand_switches(self) -> None:
-        """Give every switch back to the program: maintenance is over."""
+        """Give every switch back to the program: maintenance is over.
+        """
         self._hand_switches = {}
 
     def reset(self) -> None:

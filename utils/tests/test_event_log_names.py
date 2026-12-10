@@ -48,6 +48,7 @@ class SameSecondTest(unittest.TestCase):
         self.folder = Path(folder.name) / "logs"
 
     def test_first_name_is_unchanged(self) -> None:
+        """Check first name is unchanged."""
         self.assertEqual(
             log_file_name(STARTED), "events-20261020-140509.csv"
         )
@@ -55,6 +56,7 @@ class SameSecondTest(unittest.TestCase):
             self.assertEqual(log.path.name, log_file_name(STARTED))
 
     def test_second_run_gets_its_own_file(self) -> None:
+        """Check second run gets its own file."""
         with EventLog.create(self.folder, STARTED) as first:
             first.write(sim_time_s=0.0, tick=0, source="first", event="RAN")
         with EventLog.create(self.folder, STARTED) as second:
@@ -64,6 +66,7 @@ class SameSecondTest(unittest.TestCase):
         self.assertEqual(sources(second.path), ["second"])
 
     def test_simultaneous_launches_never_share_a_file(self) -> None:
+        """Check simultaneous launches never share a file."""
         repo = Path(__file__).resolve().parents[2]
         launches = [
             subprocess.Popen(

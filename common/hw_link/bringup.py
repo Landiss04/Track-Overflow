@@ -1,4 +1,5 @@
-"""Owner link probe: shared production transports, framing and Pi agent."""
+"""Owner link probe: shared production transports, framing and Pi agent.
+"""
 
 from __future__ import annotations
 
@@ -30,13 +31,17 @@ from .transport import (
 
 
 SLOW_RTT_MS = 10.0
-# The host relay waits this long for a reply before it sends the request again.
+# The host relay waits this long for a reply before it sends the request
+# again.
 RESEND_MS = 1000.0
-# A damaged line that still starts like a VIEW is display data, so the relay
+# A damaged line that still starts like a VIEW is display data, so the
+# relay
 # lets the next one replace it instead of resending anything.
 VIEW_PREFIX = b'{"op":"VIEW"'
-# One row per answered request, written by --trace-csv. views_before_send is
-# how many VIEWs came in between the previous reply and sending this request;
+# One row per answered request, written by --trace-csv.
+# views_before_send is
+# how many VIEWs came in between the previous reply and sending this
+# request;
 # views_after_send how many came in between sending it and its reply.
 TRACE_COLUMNS = (
     "sample",
@@ -52,12 +57,15 @@ TRACE_COLUMNS = (
 
 
 def count_over(values: list[float], limit: float = SLOW_RTT_MS) -> int:
-    """Round trips strictly over `limit` ms: the tick budget at 100 Hz."""
+    """Round trips strictly over `limit` ms: the tick budget at 100 Hz.
+    """
     return sum(1 for value in values if value > limit)
 
 
 def summary(values: list[float]) -> dict[str, float | None]:
-    """Nearest-rank p95 and p99; empty samples are unavailable, never zero."""
+    """Nearest-rank p95 and p99; empty samples are unavailable, never
+    zero.
+    """
     if not values:
         return dict(mean=None, p95=None, p99=None, maximum=None)
     ordered = sorted(values)
@@ -70,7 +78,9 @@ def summary(values: list[float]) -> dict[str, float | None]:
 
 
 def recording(path: Path) -> list[dict[str, Any]]:
-    """Read ordered ACTION/STEP requests from an agent's durable journal."""
+    """Read ordered ACTION/STEP requests from an agent's durable
+    journal.
+    """
     frames = []
     for line in path.read_text().splitlines():
         entry = json.loads(line)
@@ -84,7 +94,9 @@ def recording(path: Path) -> list[dict[str, Any]]:
 
 
 def inventory(ports: list[Any]) -> dict[str, Any]:
-    """Report both assigned identities, including absent/ambiguous devices."""
+    """Report both assigned identities, including absent/ambiguous
+    devices.
+    """
     modules = {}
     for module, identity in IDENTITIES.items():
         matches = [
@@ -117,7 +129,9 @@ def inventory(ports: list[Any]) -> dict[str, Any]:
 
 
 def _announce(module: str, transport: Any, hello_s: float) -> None:
-    """Say which board answered and on what port, once HELLO is accepted."""
+    """Say which board answered and on what port, once HELLO is
+    accepted.
+    """
     port = getattr(getattr(transport, "port", None), "portName", None)
     print(
         f"CONNECTED {module} serial={IDENTITIES[module]['serial']}"
@@ -129,6 +143,7 @@ def _announce(module: str, transport: Any, hello_s: float) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the hardware link bring-up command."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--module", choices=p.MODULES)
     parser.add_argument(
@@ -181,8 +196,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if opts.module is None:
         parser.error("--module is required unless --list is used")
-    # As the harness and the agent do: Windows may otherwise throttle this
-    # process, which lowers the rate it can hold below the one asked for.
+    # As the harness and the agent do: Windows may otherwise throttle
+    # this
+    # process, which lowers the rate it can hold below the one asked
+    # for.
     keep_full_speed()
     app = QCoreApplication.instance() or QCoreApplication([])
     session = uuid.uuid4().hex
@@ -197,7 +214,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     frames = recording(opts.recording) if opts.recording else []
     if opts.echo_bytes:
-        # Payload sizes exclude JSON; actual wire bytes are reported too.
+        # Payload sizes exclude JSON; actual wire bytes are reported
+        # too.
         frames = [
             dict(hello, id=i + 1, echo="x" * opts.echo_bytes)
             for i in range(opts.count)
@@ -224,16 +242,20 @@ def main(argv: list[str] | None = None) -> int:
         core: list[float] = []
         request_bytes = reply_bytes = missed = 0
         hello_s: float | None = None
-        # Damaged lines are counted, never hidden: lost is every line whose
-        # checksum or shape failed, views_lost the part of those that were
+        # Damaged lines are counted, never hidden: lost is every line
+        # whose
+        # checksum or shape failed, views_lost the part of those that
+        # were
         # VIEWs (not resent), resends the requests sent again.
         lines_lost = views_lost = resends = duplicates = 0
         inflight: dict[str, Any] | None = None
         answered: collections.deque[tuple[int, int]] = collections.deque(
             maxlen=64
         )
-        # For --trace-csv. VIEWs are counted when they arrive, damaged or
-        # not. A VIEW that arrives after a request was sent means the Pi was
+        # For --trace-csv. VIEWs are counted when they arrive, damaged
+        # or
+        # not. A VIEW that arrives after a request was sent means the Pi
+        # was
         # still busy with it when the request reached it.
         trace: list[tuple[Any, ...]] = []
         views_total = views_at_send = views_at_reply = 0
@@ -272,7 +294,8 @@ def main(argv: list[str] | None = None) -> int:
             rendered = json.dumps(result, indent=2)
             print(rendered)
             if opts.output:
-                # A failed write must not skip app.quit() and hold the port.
+                # A failed write must not skip app.quit() and hold the
+                # port.
                 opts.output.parent.mkdir(parents=True, exist_ok=True)
                 opts.output.write_text(rendered + "\n")
             if opts.trace_csv:
@@ -444,7 +467,7 @@ def main(argv: list[str] | None = None) -> int:
 
         def report_progress() -> None:
             now = time.monotonic()
-            fresh = rtts[minute["count"] :]
+            fresh = rtts[minute["count"]:]
             span = now - (minute["mark"] or started)
             print(
                 f"[+{now - started:6.0f} s] {len(rtts):,} of {len(frames):,}"
@@ -471,7 +494,8 @@ def main(argv: list[str] | None = None) -> int:
         reply_timer.setSingleShot(True)
         reply_timer.setInterval(int(opts.resend_ms))
         reply_timer.timeout.connect(resend)
-        # Qt's default coarse timers can fire several ms late on Windows,
+        # Qt's default coarse timers can fire several ms late on
+        # Windows,
         # which lowers the achieved rate independently of the link.
         pacer = QTimer()
         pacer.setSingleShot(True)

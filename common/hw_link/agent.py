@@ -1,20 +1,22 @@
 """PiLinkServer: standard-library newline JSON over stdio or a raw tty.
 
-No clock runs here. A durable request journal reconstructs the core and reply
-cache after a process/Pi restart. Accepted and rejected transactions are queued
-before the reply and written and fsynced by a worker thread, so a reply never
-waits on the file: a write beside a running fsync of the same file stalled for
-10-35 ms on the Pi's SD card, often enough to slip a 10 ms tick. Each reply
-names the last record on disk, so the host can resend what a power cut or a
-crash takes. Replay is internal reconstruction, never a new harness tick.
+No clock runs here. A durable request journal reconstructs the core and
+reply cache after a process/Pi restart. Accepted and rejected
+transactions are queued before the reply and written and fsynced by a
+worker thread, so a reply never
+waits on the file: a write beside a running fsync of the same file
+stalled for 10-35 ms on the Pi's SD card, often enough to slip a 10 ms
+tick. Each reply names the last record on disk, so the host can resend
+what a power cut or a crash takes. Replay is internal reconstruction,
+never a new harness tick.
 
-Every ``CHECKPOINT_TICKS`` steps the agent pickles its core and reply cache and
-starts a new journal on top of that checkpoint, so a restart replays at most
-that many steps and the journal never grows far past them. The pickle is taken
-on the step's own thread, where the core cannot change under it; writing it,
-its fsyncs and the journal swap run on a worker, beside the next steps. The
-checkpoint is only ever read back from the agent's own disk; nothing pickled
-crosses the link.
+Every ``CHECKPOINT_TICKS`` steps the agent pickles its core and reply
+cache and starts a new journal on top of that checkpoint, so a restart
+replays at most that many steps and the journal never grows far past
+them. The pickle is taken on the step's own thread, where the core
+cannot change under it; writing it, its fsyncs and the journal swap run
+on a worker, beside the next steps. The checkpoint is only ever read
+back from the agent's own disk; nothing pickled crosses the link.
 """
 
 from __future__ import annotations
@@ -39,23 +41,31 @@ from .cores import make_core
 from .manifest import AGENT_VERSION, expected_hash
 
 # K6 permits display snapshots every 100–200 ms. Use the 200 ms bound
-# to halve measured snapshot packing/unpacking and window refresh overhead.
+# to halve measured snapshot packing/unpacking and window refresh
+# overhead.
 # STEP replies and ACTION acknowledgement views are still immediate.
 VIEW_INTERVAL_S = 0.2
 
 # Steps between checkpoints: one minute at 10x, ten at 1x.
 CHECKPOINT_TICKS = 600
 
-# A reply, or the VIEW after it, that takes longer than this from the moment
-# the agent has the request is written to the log, with what it waited on.
+# A reply, or the VIEW after it, that takes longer than this from the
+# moment
+# the agent has the request is written to the log, with what it waited
+# on.
 # Nothing is logged for a step under it, so a clean run costs nothing.
 SLOW_STEP_S = 0.010
 
-# Records accepted but not yet fsynced. Past this a reply waits for the disk,
-# which bounds both the queue and what the host holds to resend after a power
-# cut. The Pi's SD card has stalled an fsync for about 0.7 s, and at 100 steps
-# a second 50 records is half a second, so one stall cost a reply 185 ms.
-# 300 is 3 s at 10x; the price is a recovery that replays up to 300 steps
+# Records accepted but not yet fsynced. Past this a reply waits for the
+# disk,
+# which bounds both the queue and what the host holds to resend after a
+# power
+# cut. The Pi's SD card has stalled an fsync for about 0.7 s, and at 100
+# steps
+# a second 50 records is half a second, so one stall cost a reply 185
+# ms.
+# 300 is 3 s at 10x; the price is a recovery that replays up to 300
+# steps
 # (about 1 s for the Track core at 3 ms a step).
 MAX_UNSYNCED = 300
 
@@ -63,7 +73,9 @@ AGENT_HASH = expected_hash()
 
 
 class PiLinkServer:
-    """Pure dispatcher plus optional durable journal; feed any byte stream."""
+    """Pure dispatcher plus optional durable journal; feed any byte
+    stream.
+    """
 
     def __init__(
         self,
@@ -90,10 +102,13 @@ class PiLinkServer:
         # Unbuffered append handle, so a batch is one write() with no
         # open/close per tick. Closed before any replace of the file.
         self._stream: Any = None
-        # Records accepted and not yet written; with ``_since``, the records
-        # accepted since a checkpoint's snapshot, and ``_collecting``, they
+        # Records accepted and not yet written; with ``_since``, the
+        # records
+        # accepted since a checkpoint's snapshot, and ``_collecting``,
+        # they
         # are guarded by ``_sync``. ``_io`` is held by the two worker
-        # threads across file writes and the journal swap, never by a step.
+        # threads across file writes and the journal swap, never by a
+        # step.
         self._pending: list[bytes] = []
         self._io = threading.Lock()
         self._since: list[tuple[bytes, int, list[Any]]] = []
@@ -115,10 +130,12 @@ class PiLinkServer:
         ] = {}
         self.buffer = LineBuffer()
         self.last_view = 0.0
-        # STEP_COST only: whether this step's inputs repeat the last step's.
+        # STEP_COST only: whether this step's inputs repeat the last
+        # step's.
         self.inputs_same = False
         self._last_inputs: Any = None
-        # The next part of a VIEW sent a part per reply, or None between VIEWs.
+        # The next part of a VIEW sent a part per reply, or None between
+        # VIEWs.
         self._view_next: int | None = None
         # The reply just executed and its encoded line, sent as is.
         self._fresh: tuple[dict[str, Any], bytes] | None = None
@@ -147,9 +164,13 @@ class PiLinkServer:
                 # Kept even when stale, so the next HELLO deletes it.
                 self._checkpoint_seq = entry.get("checkpoint") or 0
                 if entry.get("agent_hash") != AGENT_HASH:
-                    # Written by other agent code: start fresh, as a wiped
-                    # Pi does, rather than unpickle or replay into this one.
-                    self.log("JOURNAL_STALE agent hash differs; starting fresh")
+                    # Written by other agent code: start fresh, as a
+                    # wiped
+                    # Pi does, rather than unpickle or replay into this
+                    # one.
+                    self.log(
+                        "JOURNAL_STALE agent hash differs; starting fresh"
+                    )
                     return
                 if self._checkpoint_seq:
                     path = self._checkpoint_path(self._checkpoint_seq)
@@ -194,7 +215,8 @@ class PiLinkServer:
             self._all_durable()
 
     def _all_durable(self) -> None:
-        # A durable header or checkpoint now covers every record written.
+        # A durable header or checkpoint now covers every record
+        # written.
         with self._sync:
             self._synced, self._durable_key = self._written, self._written_key
             self._sync.notify_all()
@@ -210,8 +232,10 @@ class PiLinkServer:
             "agent_hash": AGENT_HASH,
             "checkpoint": seq or None,
         }
-        # Windows cannot replace a file the journal thread has open. A new
-        # session starts empty, so what is queued from the old one is dropped.
+        # Windows cannot replace a file the journal thread has open. A
+        # new
+        # session starts empty, so what is queued from the old one is
+        # dropped.
         with self._io:
             with self._sync:
                 self._pending = []
@@ -249,7 +273,8 @@ class PiLinkServer:
         self, seq: int, data: bytes, base: tuple[int, list[Any] | None]
     ) -> None:
         # Same order as ever: checkpoint durable, then the journal moved
-        # onto it, then the old checkpoint dropped. A crash between any two
+        # onto it, then the old checkpoint dropped. A crash between any
+        # two
         # leaves a journal and checkpoint that agree.
         assert self.journal is not None
         try:
@@ -270,17 +295,22 @@ class PiLinkServer:
                 os.fsync(stream.fileno())
             with self._io:
                 with self._sync:
-                    # What was accepted while the fsync above ran. Everything
+                    # What was accepted while the fsync above ran.
+                    # Everything
                     # queued so far is in the checkpoint or in the new
-                    # journal, so the queue starts again empty; the journal
+                    # journal, so the queue starts again empty; the
+                    # journal
                     # thread writes what comes next after this swap.
-                    extra = self._since[len(carried) :]
+                    extra = self._since[len(carried):]
                     self._pending = []
                     self._since = []
                     self._collecting = False
-                    # Only the carried records are known to be on disk in
-                    # the new file; the journal thread covers the rest, and
-                    # a sync of the old file already under way does not count.
+                    # Only the carried records are known to be on disk
+                    # in
+                    # the new file; the journal thread covers the rest,
+                    # and
+                    # a sync of the old file already under way does not
+                    # count.
                     self._epoch += 1
                     count, key = (
                         (carried[-1][1], carried[-1][2]) if carried else base
@@ -317,7 +347,8 @@ class PiLinkServer:
             self._all_durable()
             return
         # Both are already compact JSON lines; splice, do not re-encode.
-        line = b'{"request":' + request[:-1] + b',"reply":' + reply[:-1] + b"}\n"
+        line = b'{"request":' + request[:-1] + \
+            b',"reply":' + reply[:-1] + b"}\n"
         with self._sync:
             self._written += 1
             self._written_key = key
@@ -338,8 +369,10 @@ class PiLinkServer:
             self.disk_wait_s += time.monotonic() - waiting
 
     def _run_journal(self) -> None:
-        # Writes what the steps queued, then fsyncs it: the SD card's ~10 ms
-        # fsync, and a write beside it, run here instead of before a reply.
+        # Writes what the steps queued, then fsyncs it: the SD card's
+        # ~10 ms
+        # fsync, and a write beside it, run here instead of before a
+        # reply.
         assert self.journal is not None
         while True:
             with self._sync:
@@ -363,7 +396,8 @@ class PiLinkServer:
                 return  # Written; the OS cache keeps it.
             if self.durable:
                 try:
-                    # fsync flushes the file, whichever descriptor names it.
+                    # fsync flushes the file, whichever descriptor names
+                    # it.
                     descriptor = os.open(self.journal, os.O_RDWR)
                     try:
                         os.fsync(descriptor)
@@ -374,8 +408,10 @@ class PiLinkServer:
                     time.sleep(0.1)
                     continue
             with self._sync:
-                # A checkpoint may already have covered more than this, and
-                # one that swapped the file meanwhile made this sync moot.
+                # A checkpoint may already have covered more than this,
+                # and
+                # one that swapped the file meanwhile made this sync
+                # moot.
                 if epoch == self._epoch and count > self._synced:
                     self._synced, self._durable_key = count, key
                 self._sync.notify_all()
@@ -387,7 +423,7 @@ class PiLinkServer:
             self._stream = self.journal.open("ab", buffering=0)
         view = memoryview(data)
         while view:
-            view = view[self._stream.write(view) :]
+            view = view[self._stream.write(view):]
 
     def _close_stream(self) -> None:
         if self._stream is not None:
@@ -401,7 +437,9 @@ class PiLinkServer:
                 self._sync.wait()
 
     def close(self) -> None:
-        """Write what is queued and stop; unsynced records stay in the OS cache."""
+        """Write what is queued and stop; unsynced records stay in the
+        OS cache.
+        """
         self.settle()
         with self._sync:
             self._closing = True
@@ -413,7 +451,8 @@ class PiLinkServer:
     def _remember(
         self, request: dict[str, Any], request_bytes: bytes, reply: Any
     ) -> None:
-        # Every ACTION stays, since a reconnect replays the loads; of the
+        # Every ACTION stays, since a reconnect replays the loads; of
+        # the
         # steps only the latest can be resent, so only it stays.
         key = self._key(request)
         if key[0] == "STEP":
@@ -422,15 +461,21 @@ class PiLinkServer:
         self.cache[key] = (request_bytes, reply)
 
     def _repeats(self, request: dict[str, Any]) -> bool:
-        # The Track Controller's scans depend only on these inputs, so how
-        # often they repeat says how much of the scanning is redone for the
-        # same answer. The step's time is not part of them. Logged, not used.
+        # The Track Controller's scans depend only on these inputs, so
+        # how
+        # often they repeat says how much of the scanning is redone for
+        # the
+        # same answer. The step's time is not part of them. Logged, not
+        # used.
         if self.module != "track-controller-hw":
             return False
         inputs = request.get("inputs")
         if isinstance(inputs, dict):
-            # TrackCore.step overwrites ``time_s`` with the step's own time.
-            inputs = {key: value for key, value in inputs.items() if key != "time_s"}
+            # TrackCore.step overwrites ``time_s`` with the step's own
+            # time.
+            inputs = {
+                key: value for key, value in inputs.items() if key != "time_s"
+            }
         same = inputs == self._last_inputs
         self._last_inputs = inputs
         return same
@@ -479,7 +524,8 @@ class PiLinkServer:
         # The host may forget requests up to here; a cached copy is only
         # older, never wrong.
         reply["durable"] = self._durable_key
-        # Fail before journalling if a core returned something un-sendable.
+        # Fail before journalling if a core returned something
+        # un-sendable.
         return reply, p.encode(reply)
 
     def handle(self, request: dict[str, Any]) -> list[dict[str, Any]]:
@@ -487,7 +533,8 @@ class PiLinkServer:
         return list(self._handle(request))
 
     def _handle(self, request: dict[str, Any]) -> Iterator[dict[str, Any]]:
-        # Lazy: the periodic VIEW is built only once the caller has taken
+        # Lazy: the periodic VIEW is built only once the caller has
+        # taken
         # (and main() has written) the reply before it.
         p.validate(request)
         op = request["op"]
@@ -577,7 +624,8 @@ class PiLinkServer:
         yield reply
         now = time.monotonic()
         # A core that can send its VIEW a part at a time (the Track
-        # Controller, a wayside each) spreads it over that many replies, so
+        # Controller, a wayside each) spreads it over that many replies,
+        # so
         # no one reply also builds and writes the whole 41 KB snapshot.
         parts = getattr(self.core, "view_part_count", lambda: 0)()
         if self._view_next is None and now - self.last_view >= VIEW_INTERVAL_S:
@@ -603,7 +651,8 @@ class PiLinkServer:
                 )
 
     def feed(self, data: bytes) -> list[bytes]:
-        """Parse chunks; log and skip modem probes and malformed lines."""
+        """Parse chunks; log and skip modem probes and malformed lines.
+        """
         return [line for _, line in self._feed(data)]
 
     def _feed(self, data: bytes) -> list[tuple[dict[str, Any], bytes]]:
@@ -635,7 +684,8 @@ class PiLinkServer:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the Pi agent; fault options are explicit development tools."""
+    """Run the Pi agent; fault options are explicit development tools.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--module", choices=p.MODULES, required=True)
     parser.add_argument(
@@ -662,8 +712,10 @@ def main(argv: list[str] | None = None) -> int:
     view_tally = _ViewTally()
     step_tally = _StepTally()
     keep_full_speed()
-    # A Pi's journal must survive its power being cut. A stdio agent runs
-    # on the host, where a per-tick fsync costs about 1 ms on Windows and
+    # A Pi's journal must survive its power being cut. A stdio agent
+    # runs
+    # on the host, where a per-tick fsync costs about 1 ms on Windows
+    # and
     # the OS keeps written records through an agent restart.
     server = PiLinkServer(
         options.module,
@@ -697,7 +749,8 @@ def main(argv: list[str] | None = None) -> int:
                     if not options.device:
                         return 0
                     break
-                # Each reply is timed from here, or from the one before it,
+                # Each reply is timed from here, or from the one before
+                # it,
                 # to its last byte written.
                 started = time.monotonic()
                 for decoded, reply in server._replies(data):
@@ -734,7 +787,9 @@ def main(argv: list[str] | None = None) -> int:
                             log(view_tally.line())
                             view_tally = _ViewTally()
                     if decoded["op"] == "OUTPUTS":
-                        step_tally.add(now - started, now - writing, decoded, server)
+                        step_tally.add(
+                            now - started, now - writing, decoded, server
+                        )
                         if step_tally.count >= 200:
                             log(step_tally.line())
                             step_tally = _StepTally()
@@ -762,9 +817,10 @@ def main(argv: list[str] | None = None) -> int:
 class _StepTally:
     """Where the Pi's time per STEP reply goes, logged every 200 STEPs.
 
-    ``total`` runs from the end of the previous write (or the read) to the end
-    of the reply's write, so it is everything the agent does for one STEP; the
-    others are the parts of it the agent already times. ``rest`` is what is
+    ``total`` runs from the end of the previous write (or the read) to
+    the end of the reply's write, so it is everything the agent does for
+    one STEP; the others are the parts of it the agent already times.
+    ``rest`` is what is
     left: parsing, building and encoding the reply.
     """
 
@@ -785,6 +841,7 @@ class _StepTally:
         self, total: float, tty: float, reply: dict[str, Any],
         server: PiLinkServer,
     ) -> None:
+        """Record timing for a phase of the request."""
         self.count += 1
         for key, value in (
             ("total", total),
@@ -802,6 +859,7 @@ class _StepTally:
         self.same += bool(getattr(server, "inputs_same", False))
 
     def line(self) -> str:
+        """Format the timing record for the agent log."""
         n = self.count
         ms = {key: value / n * 1000 for key, value in self.sums.items()}
         rest = ms["total"] - ms["core"] - ms["compact"] - ms["journal"] \
@@ -820,7 +878,8 @@ class _StepTally:
 class _ViewTally:
     """Where the periodic VIEWs' time goes, logged every 50 VIEWs.
 
-    ``total`` runs from the end of the previous reply's write to the end of
+    ``total`` runs from the end of the previous reply's write to the end
+    of
     the VIEW's own write, so it holds building, packing and encoding the
     snapshot plus ``tty``, the write to the USB device.
     """
@@ -831,6 +890,7 @@ class _ViewTally:
         self.size = 0
 
     def add(self, total: float, tty: float, size: int) -> None:
+        """Record timing for a phase of the request."""
         self.count += 1
         self.total += total
         self.tty += tty
@@ -838,6 +898,7 @@ class _ViewTally:
         self.size += size
 
     def line(self) -> str:
+        """Format the timing record for the agent log."""
         n = self.count
         return (
             f"VIEW_COST n={n} mean_ms={self.total / n * 1000:.2f}"
@@ -852,10 +913,13 @@ def _slow_line(
     tty_seconds: float,
     server: PiLinkServer,
 ) -> str:
-    """One log line saying where a slow reply's time went, in milliseconds.
+    """One log line saying where a slow reply's time went, in
+    milliseconds.
 
-    ``journal_ms`` includes ``disk_wait_ms``; ``tty_ms`` is the write of the
-    reply to the device. What is left of ``total_ms`` is the agent's own work.
+    ``journal_ms`` includes ``disk_wait_ms``; ``tty_ms`` is the write of
+    the
+    reply to the device. What is left of ``total_ms`` is the agent's own
+    work.
     """
     name = "STEP" if reply["op"] == "OUTPUTS" else reply["op"]
     head = f"SLOW_{name} tick={reply['tick']} total_ms={seconds * 1000:.1f}"

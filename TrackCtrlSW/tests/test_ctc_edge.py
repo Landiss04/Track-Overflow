@@ -36,7 +36,9 @@ from rig import default_module  # noqa: E402
 
 
 class CtcEdge(unittest.TestCase):
+    """Exercise CTC edge."""
     def test_a_train_suggestion_becomes_its_blocks_suggestion(self) -> None:
+        """Check a train suggestion becomes its blocks suggestion."""
         mapped = ctc_to_track_controller(TrackControllerOutputs(
             suggestions=(
                 TrainSuggestion(
@@ -48,6 +50,7 @@ class CtcEdge(unittest.TestCase):
             mapped.suggestions, {BlockKey("Green", "63"): Suggestion(18, 2)})
 
     def test_the_train_id_stops_at_the_edge(self) -> None:
+        """Check the train ID stops at the edge."""
         mapped = ctc_to_track_controller(TrackControllerOutputs(
             suggestions=(
                 TrainSuggestion("T1", "Green", "63", 18, 2),
@@ -61,6 +64,9 @@ class CtcEdge(unittest.TestCase):
     def test_two_suggestions_for_one_block_take_the_more_restrictive(
         self,
     ) -> None:
+        """Check two suggestions for one block take the more
+        restrictive.
+        """
         mapped = ctc_to_track_controller(TrackControllerOutputs(
             suggestions=(
                 TrainSuggestion("T1", "Green", "5", 18, 1),
@@ -71,6 +77,7 @@ class CtcEdge(unittest.TestCase):
             mapped.suggestions, {BlockKey("Green", "5"): Suggestion(9, 1)})
 
     def test_closed_blocks_and_switch_commands_carry_over(self) -> None:
+        """Check closed blocks and switch commands carry over."""
         mapped = ctc_to_track_controller(TrackControllerOutputs(
             closed_blocks=(BlockRef("Green", "7"),),
             switch_commands=(SwitchCommand("Green", "12", "reverse"),),
@@ -80,6 +87,7 @@ class CtcEdge(unittest.TestCase):
             mapped.switch_commands, {BlockKey("Green", "12"): "reverse"})
 
     def test_a_route_request_is_not_a_switch_command(self) -> None:
+        """Check a route request is not a switch command."""
         mapped = ctc_to_track_controller(TrackControllerOutputs(
             route_requests=(SwitchCommand("Green", "76", "normal"),),
         ))
@@ -88,12 +96,14 @@ class CtcEdge(unittest.TestCase):
         self.assertEqual(mapped.switch_commands, {})
 
     def test_nothing_sent_maps_to_nothing(self) -> None:
+        """Check nothing sent maps to nothing."""
         mapped = ctc_to_track_controller(TrackControllerOutputs())
         self.assertEqual(mapped.suggestions, {})
         self.assertEqual(mapped.closed_blocks, frozenset())
         self.assertEqual(mapped.switch_commands, {})
 
     def test_the_mapped_suggestion_reaches_the_blocks_circuit(self) -> None:
+        """Check the mapped suggestion reaches the blocks circuit."""
         from track_ctrl.interface import TrackControllerInputs
 
         module: SwTrackController = default_module()
@@ -109,6 +119,7 @@ class CtcEdge(unittest.TestCase):
                          [BlockKey("Green", "8")])
 
     def test_the_lit_aspects_reach_the_ctc_office(self) -> None:
+        """Check the lit aspects reach the CTC office."""
         from ctc.model import StubCtcOffice
         from ctc.wire import inputs_from_wire
         from track_ctrl.interface import (

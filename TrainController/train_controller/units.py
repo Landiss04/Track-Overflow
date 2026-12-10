@@ -1,7 +1,7 @@
 """Backend-to-frontend unit conversions, per ``common/Units.md``.
 
-The controller keeps state in SI (backend) units and converts only at the
-display boundary, so every factor lives here and nowhere else.
+The controller keeps state in SI (backend) units and converts only at
+the display boundary, so every factor lives here and nowhere else.
 """
 
 from __future__ import annotations

@@ -46,6 +46,7 @@ class BlockListModel(QAbstractListModel):
         super().__init__(parent)
         self._rows: list[dict[str, Any]] = []
 
+    # pylint: disable-next=invalid-name
     def roleNames(self) -> dict[int, QByteArray]:  # noqa: N802  (Qt API)
         """Map each role number to the name QML binds to."""
         return {
@@ -53,6 +54,7 @@ class BlockListModel(QAbstractListModel):
             for index, name in enumerate(BLOCK_ROLES)
         }
 
+    # pylint: disable-next=invalid-name
     def rowCount(  # noqa: N802  (Qt API)
         self, parent: QModelIndex | QPersistentModelIndex = QModelIndex()
     ) -> int:
@@ -103,11 +105,11 @@ def list_property(notify: Any) -> Any:
     """Expose a list-returning getter to QML as ``{"rows": [...]}``.
 
     A list property read from QML is a live reference: every ``.length``
-    or element access inside ``filter`` or ``map`` calls the Python getter
-    again, once per element. A view that filters a 30-row list in eight
-    places made over two hundred getter calls per refresh. A list nested
-    in a map is copied into the JavaScript engine in one call, so QML
-    reads ``wayside.outputs.rows`` instead.
+    or element access inside ``filter`` or ``map`` calls the Python
+    getter again, once per element. A view that filters a 30-row list in
+    eight places made over two hundred getter calls per refresh. A list
+    nested in a map is copied into the JavaScript engine in one call, so
+    QML reads ``wayside.outputs.rows`` instead.
     """
     def decorate(function: Any) -> Any:
         @functools.wraps(function)

@@ -59,8 +59,14 @@ class HarnessWindowTest(unittest.TestCase):
                         # dispatcher presses Run and sends a train; here
                         # the Track Controller commits its starters and
                         # the CTC Office presses Run and dispatches G1.
-                        args += ["--test-pi", "process", "--auto-run", "--load-starters",
-                                 "--dispatch", "G1:Green:65"]
+                        args += [
+                            "--test-pi",
+                            "process",
+                            "--auto-run",
+                            "--load-starters",
+                            "--dispatch",
+                            "G1:Green:65",
+                        ]
                     else:
                         # The stub CTC Office has no window, so it
                         # presses Run itself.
@@ -98,7 +104,8 @@ class HarnessWindowTest(unittest.TestCase):
 
 
 class AutoRunTest(unittest.TestCase):
-    """Who presses Run, from the options the CTC Office is given (R83)."""
+    """Who presses Run, from the options the CTC Office is given (R83).
+    """
 
     @staticmethod
     def ctc_args(*argv: str) -> tuple[str, ...]:
@@ -108,6 +115,7 @@ class AutoRunTest(unittest.TestCase):
 
     def test_a_window_run_waits_for_the_dispatcher(self) -> None:
         # Not even with the options that stand in for other people.
+        """Check a window run waits for the dispatcher."""
         for argv in ((), ("--speedup", "--load-starters",
                           "--dispatch", "G1:Green:65")):
             with self.subTest(argv=argv):
@@ -116,18 +124,22 @@ class AutoRunTest(unittest.TestCase):
                 self.assertNotIn("--run-on-ready", args)
 
     def test_auto_run_presses_run_in_a_window_run(self) -> None:
+        """Check auto run presses run in a window run."""
         self.assertIn("--run-on-ready", self.ctc_args("--auto-run"))
 
     def test_a_headless_run_presses_run(self) -> None:
+        """Check a headless run presses run."""
         self.assertIn("--run-on-ready", self.ctc_args("--headless"))
 
     def test_a_stubs_only_run_presses_run(self) -> None:
         # Its stub CTC Office has no window to press Run in.
+        """Check a stubs only run presses run."""
         args = self.ctc_args("--stubs-only")
         self.assertEqual(args[:2], ("--module", "stub"))
         self.assertIn("--run-on-ready", args)
 
     def test_the_other_options_pass_through(self) -> None:
+        """Check the other options pass through."""
         self.assertEqual(
             self.ctc_args("--speedup", "--dispatch", "G1:Green:65"),
             ("--module", CTC_OFFICE, "--speedup-at-tick", "0",

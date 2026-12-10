@@ -7,6 +7,7 @@ from ctc.tracking import YARD_ENTRIES, YARD_EXITS
 
 
 def test_red_yard_metadata_matches_release_and_retirement():
+    """Check red yard metadata matches release and retirement."""
     line = load_layout()["Red"]
     assert {b.block_id for b in line.blocks if b.to_yard} == {"9"}
     assert YARD_EXITS["Red"] == "9"
@@ -14,6 +15,8 @@ def test_red_yard_metadata_matches_release_and_retirement():
 
 
 def test_red_return_requires_real_switch_routing_or_manual_reversal():
+    """Check red return requires real switch routing or manual reversal.
+    """
     line = load_layout()["Red"]
     graph = TrackGraph(line)
     route = graph.route("16", "9", came_from="15")

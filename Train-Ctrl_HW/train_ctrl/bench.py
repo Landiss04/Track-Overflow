@@ -1,4 +1,5 @@
-"""The test bench, standing in for the central harness (OPEN_ISSUES.md #45).
+"""The test bench, standing in for the central harness (OPEN_ISSUES.md
+#45).
 
 Opened on its own (main.py --test). It holds one console backend per
 variant, each with its own fleet, as the harness has them: one train
@@ -36,7 +37,8 @@ class BenchBackend(QObject):
     def __init__(self, open_console: Callable[[ConsoleBackend], None],
                  parent: QObject | None = None, *,
                  auto_gain: bool = False) -> None:
-        """``open_console`` opens a backend's console, or shows it again.
+        """``open_console`` opens a backend's console, or shows it
+        again.
 
         With ``auto_gain`` every train spawned starts in Automatic with
         the default gains set (main.py --auto-gain).

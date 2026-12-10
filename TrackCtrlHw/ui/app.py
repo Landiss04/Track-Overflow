@@ -81,6 +81,7 @@ class Window:
         )
 
     def shutdown(self) -> None:
-        """Close the link, then tear QML down before the state it binds."""
+        """Close the link, then tear QML down before the state it binds.
+        """
         self.state.close()
         del self.engine

@@ -1,20 +1,21 @@
-"""Speed limiter for the Train Model test UI's stand-in Train Controller.
+"""Speed limiter for the Train Model test UI's stand-in Train
+Controller.
 
-The Train Model applies the power it is given and does not govern its own
-speed (D009): regulating speed is the Train Controller's job. The test UI
-stands in for the Train Controller (D010), so without this limiter a
-steady power command entered there would accelerate the train without
-bound.
+The Train Model applies the power it is given and does not govern its
+own speed (D009): regulating speed is the Train Controller's job. The
+test UI stands in for the Train Controller (D010), so without this
+limiter a steady power command entered there would accelerate the train
+without bound.
 
 The limiter is a PI control law in the course's discrete form: the speed
 error is integrated with the trapezoidal rule, and the integration stops
-while the output saturates (anti-windup). Its output only ever lowers the
-entered power, so the speed settles at the cap instead of passing it. Well
-over the cap, or over it and still speeding up with no power, as on a
-downhill, it cuts power, drops the integral and applies the service
-brake until the train is back under it by ``RELEASE_MARGIN_MPS``. Like
-the rest of the test UI, this file is test scaffolding and is removed at
-integration.
+while the output saturates (anti-windup). Its output only ever lowers
+the entered power, so the speed settles at the cap instead of passing
+it. Well over the cap, or over it and still speeding up with no power,
+as on a downhill, it cuts power, drops the integral and applies the
+service brake until the train is back under it by
+``RELEASE_MARGIN_MPS``. Like the rest of the test UI, this file is test
+scaffolding and is removed at integration.
 """
 
 from __future__ import annotations

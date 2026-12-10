@@ -30,12 +30,13 @@ _Index = Union[QModelIndex, QPersistentModelIndex]
 class RowsModel(QAbstractListModel):
     """Rows of plain values, exposed to QML as the ``row`` role."""
 
-    countChanged = Signal()
+    countChanged = Signal()  # noqa: N815
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._rows: list[Any] = []
 
+    # pylint: disable-next=invalid-name
     def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: N802
         """Number of rows; a list model has no children."""
         return 0 if parent.isValid() else len(self._rows)
@@ -46,6 +47,7 @@ class RowsModel(QAbstractListModel):
             return None
         return self._rows[index.row()]
 
+    # pylint: disable-next=invalid-name
     def roleNames(self) -> dict[int, QByteArray]:  # noqa: N802
         """Expose rows to QML delegates as ``row``."""
         return {_ROW_ROLE: QByteArray(b"row")}

@@ -42,6 +42,7 @@ class Report:
         self._start = time.perf_counter()
 
     def say(self, *parts: object) -> None:
+        """Write a diagnostic message."""
         elapsed = time.perf_counter() - self._start
         text = " ".join(str(part) for part in parts)
         print(f"{elapsed:8.3f}  {text}", file=self._out, flush=True)
@@ -60,6 +61,7 @@ def find_root() -> Path:
 
 
 def git(root: Path, *args: str) -> str:
+    """Run a Git command and return its output."""
     try:
         result = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -71,7 +73,8 @@ def git(root: Path, *args: str) -> str:
 
 
 def report_environment(report: Report, root: Path) -> Any:
-    """Record the interpreter, Qt and Windows settings; return user32."""
+    """Record the interpreter, Qt and Windows settings; return user32.
+    """
     say = report.say
     say("== environment")
     say("sys.platform", sys.platform, "| os.name", os.name,
@@ -124,6 +127,7 @@ class LockProbe:
         self._timer: Any = None
 
     def patch(self) -> None:
+        """Apply the temporary changes used by the scaling probe."""
         probe = self
 
         def window_proc(lock, hwnd, msg, wparam, lparam):
@@ -258,6 +262,7 @@ class LockProbe:
                       hex(current or 0), "vs", hex(ours or 0))
 
     def summary(self) -> None:
+        """Summarize the collected scaling results."""
         say = self._say
         not_locked = sum(1 for drag in self.drags if abs(drag[2] - 1.6)
                          >= 0.01)
@@ -271,6 +276,7 @@ class LockProbe:
 
 
 def main() -> int:
+    """Run the display scaling diagnostics."""
     root = find_root()
     entry = root / "TrainModel" / "main.py"
     with open(REPORT, "w", encoding="utf-8") as out:

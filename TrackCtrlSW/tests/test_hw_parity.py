@@ -4,8 +4,9 @@ Run from ``TrackCtrlSW``::
 
     python -m unittest discover -s tests -v
 
-Both variants are stepped side by side on the same cut of each line, with
-the same programs, and their whole outputs and readiness compared. The
+Both variants are stepped side by side on the same cut of each line,
+with the same programs, and their whole outputs and readiness compared.
+The
 inputs are random and unrealistic on purpose: the vital code has to hold
 for any.
 """
@@ -82,7 +83,8 @@ def random_bits(rng: random.Random, config: Any) -> str:
 
 
 def permissive(config: Any) -> str:
-    """A program that asks for everything, so only the vital code acts."""
+    """A program that asks for everything, so only the vital code acts.
+    """
     lines = [
         "VAR_OUT " + " ".join(f"AUTH_{n}" for n in config.block_ids),
         *(f"AUTH_{n} := 1" for n in config.block_ids),
@@ -108,7 +110,8 @@ def permissive(config: Any) -> str:
 
 
 class Pair:
-    """Both variants on one line, with the same programs: the starters, or
+    """Both variants on one line, with the same programs: the starters,
+    or
     what ``write`` makes of each wayside's configuration."""
 
     def __init__(
@@ -130,11 +133,15 @@ class Pair:
             self.load(config.controller_id, territory.wayside_id, source)
 
     def load(self, sw_id: str, hw_id: str, source: str) -> None:
+        """Load the input data or controller configuration for the
+        fixture.
+        """
         self.sw.load_program(sw_id, source, "same.plc")
         self.hw.load_program(hw_id, source, "same.plc")
 
     def wayside(self, number: int) -> tuple[str, str]:
-        """A wayside's ID on the software and on the hardware variant."""
+        """A wayside's ID on the software and on the hardware variant.
+        """
         return (self.layout.controllers[number].controller_id,
                 TERRITORIES[self.line][number].wayside_id)
 
@@ -144,6 +151,7 @@ class Pair:
         commands: dict[str, Any], requests: dict[str, Any],
         positions: dict[str, Any],
     ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Advance the fixture by one step."""
         line = self.line
         ours = self.sw.step(0.1, sw_io.TrackControllerInputs(
             time_s=1.0,
@@ -208,6 +216,7 @@ class Pair:
         }
 
     def random_case(self, rng: random.Random) -> tuple[Any, ...]:
+        """Generate randomized inputs for one test case."""
         blocks = [b.block_id for b in self.layout.blocks]
         switches = list(self.layout.switches)
         either = ("normal", "reverse")
@@ -225,9 +234,11 @@ class Pair:
 
 
 class OneCut(unittest.TestCase):
-    """A wayside of either variant governs the same blocks and devices."""
+    """A wayside of either variant governs the same blocks and devices.
+    """
 
     def test_the_databases_are_the_software_cut(self) -> None:
+        """Check the databases are the software cut."""
         for line, layout in LINES.items():
             for config, territory in zip(
                 layout.controllers, TERRITORIES[line], strict=True
@@ -244,6 +255,7 @@ class OneCut(unittest.TestCase):
                         sorted(c.block_id for c in territory.crossings))
 
     def test_the_green_databases_are_exact_cuts_of_the_layout(self) -> None:
+        """Check the green databases are exact cuts of the layout."""
         rows = {
             row["block_number"]: row for row in json.loads(
                 (_ROOT / "TrackModel" / "green_line.json").read_text(
@@ -260,6 +272,7 @@ class OneCut(unittest.TestCase):
         self.assertEqual(sorted(found), sorted(rows))
 
     def test_switches_and_their_legs_share_a_wayside(self) -> None:
+        """Check switches and their legs share a wayside."""
         split = {
             (line, switch, leg)
             for line, layout in LINES.items()
@@ -273,7 +286,9 @@ class OneCut(unittest.TestCase):
 
 
 class OneInputList(unittest.TestCase):
+    """Exercise one input list."""
     def test_a_program_may_read_the_same_names_on_either_variant(self) -> None:
+        """Check a program may read the same names on either variant."""
         module = SwTrackController()
         for layout in LINES.values():
             module.load_track(layout)
@@ -292,7 +307,9 @@ class OneInputList(unittest.TestCase):
 
 
 class SameBehaviour(unittest.TestCase):
+    """Exercise same behaviour."""
     def compare(self, pair: Pair, seed: int, cases: int) -> list[Any]:
+        """Compare the outputs from the two controller variants."""
         rng = random.Random(seed)
         found = []
         for number in range(cases):
@@ -306,13 +323,18 @@ class SameBehaviour(unittest.TestCase):
     def test_the_vital_code_does_the_same_to_a_program_that_asks_for_all(
         self,
     ) -> None:
+        """Check the vital code does the same to a program that asks for
+        all.
+        """
         for line in LINES:
             self.compare(Pair(line, permissive), 20261204, 400)
 
     def test_the_starter_programs_do_the_same_on_both(self) -> None:
+        """Check the starter programs do the same on both."""
         for line in LINES:
             found = self.compare(Pair(line), 4, 600)
-            # The comparison is of something: yellow signals, held trains
+            # The comparison is of something: yellow signals, held
+            # trains
             # and moving ones all occur.
             self.assertTrue(any(
                 "yellow" in out["signals"].values() for _, out in found))
@@ -321,6 +343,7 @@ class SameBehaviour(unittest.TestCase):
                 for speed, _ in out["circuits"].values()))
 
     def test_random_programs_do_the_same_on_both(self) -> None:
+        """Check random programs do the same on both."""
         for line in LINES:
             for seed in range(4):
                 rng = random.Random(seed)
@@ -329,6 +352,7 @@ class SameBehaviour(unittest.TestCase):
                     seed, 100)
 
     def test_a_yellow_signal_halves_the_speed_on_both(self) -> None:
+        """Check a yellow signal halves the speed on both."""
         pair = Pair("Green", lambda config: permissive(config).replace(
             "SIG_12_Y := 0", "SIG_12_Y := 1").replace(
             "SIG_12_SG := 1", "SIG_12_SG := 0"))
@@ -342,6 +366,7 @@ class SameBehaviour(unittest.TestCase):
 
     def test_a_train_commanded_speed_0_frees_the_switch_on_both(self) -> None:
         # Switch 12 is listed on 12, with its points in 13.
+        """Check a train commanded speed 0 frees the switch on both."""
         pair = Pair("Green", permissive)
         at_rest = {s: "normal" for s in pair.layout.switches}
         for occupied, closed, speed, expected in (
@@ -362,6 +387,7 @@ class SameHolds(unittest.TestCase):
     """What stops a line, and what it then sends, is the same."""
 
     def check_held(self, pair: Pair) -> None:
+        """Check the expected held outputs."""
         rng = random.Random(9)
         for _ in range(30):
             case = pair.random_case(rng)
@@ -374,6 +400,7 @@ class SameHolds(unittest.TestCase):
                 self.assertEqual(ours["switches"][switch], position)
 
     def test_one_wayside_without_a_program_stops_the_whole_line(self) -> None:
+        """Check one wayside without a program stops the whole line."""
         for line in LINES:
             pair = Pair(line, permissive)
             pair.sw.reset()
@@ -391,6 +418,7 @@ class SameHolds(unittest.TestCase):
             self.assertEqual(ours["circuits"], {"5": (5, 2)})
 
     def test_a_channel_fault_is_latched_and_stops_the_whole_line(self) -> None:
+        """Check a channel fault is latched and stops the whole line."""
         pair = Pair("Green", permissive)
         at_rest = {s: "normal" for s in pair.layout.switches}
         case: tuple[Any, ...] = (set(), set(), {"5": (5, 2), "60": (5, 2)},
@@ -421,7 +449,9 @@ class SameHolds(unittest.TestCase):
 
 
 class SameHandSetSwitches(unittest.TestCase):
+    """Exercise same hand set switches."""
     def test_hand_set_then_overruled_locked_and_released(self) -> None:
+        """Check hand set then overruled locked and released."""
         pair = Pair("Green", permissive)
         sw_id, hw_id = pair.wayside(0)
         at_rest = {s: "normal" for s in pair.layout.switches}
@@ -451,7 +481,9 @@ class SameHandSetSwitches(unittest.TestCase):
 
 
 class SameCommitGate(unittest.TestCase):
+    """Exercise same commit gate."""
     def test_a_program_is_refused_by_both_or_by_neither(self) -> None:
+        """Check a program is refused by both or by neither."""
         pair = Pair("Green", permissive)
         sw_id, hw_id = pair.wayside(0)
         good = permissive(pair.layout.controllers[0])
@@ -484,6 +516,8 @@ class SameCommitGate(unittest.TestCase):
     def test_the_hardware_red_programs_run_on_the_software_variant(
         self,
     ) -> None:
+        """Check the hardware red programs run on the software variant.
+        """
         pair = Pair("Red", permissive)
         for number in (0, 1, 2):
             path = (_ROOT / "TrackCtrlHw" / "data" / "plc"

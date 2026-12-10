@@ -123,7 +123,8 @@ class HwTrackController:
 
         Raises:
             PlcError: If the program has an error or a warning or does
-                not fit, or no such wayside is loaded, or ``checksum`` is
+                not fit, or no such wayside is loaded, or ``checksum``
+                is
                 given and the program does not have it.
         """
         wayside = self._waysides.get(wayside_id)
@@ -138,12 +139,13 @@ class HwTrackController:
     ) -> None:
         """Hold one switch by hand, or with ``None`` release it.
 
-        It takes effect at the next scan. The CTC Office's command for the
-        same switch still wins, a train still locks it, and the end of
-        maintenance releases it.
+        It takes effect at the next scan. The CTC Office's command for
+        the same switch still wins, a train still locks it, and the end
+        of maintenance releases it.
 
         Raises:
-            InvalidInputError: If maintenance is off, or there is no such
+            InvalidInputError: If maintenance is off, or there is no
+            such
                 wayside, switch or position.
         """
         wayside = self._waysides.get(wayside_id)
@@ -188,7 +190,8 @@ class HwTrackController:
                     f"Wayside {wayside_id} is not ready: "
                     f"{wayside.not_ready_reason}"
                 ))
-        # The CTC Office sends no mode flag: a switch command in effect is
+        # The CTC Office sends no mode flag: a switch command in effect
+        # is
         # what maintenance mode looks like from here.
         maintenance = any(
             switch.key.ref in inputs.ctc.switch_commands
@@ -242,10 +245,11 @@ class HwTrackController:
         )
 
     def snapshot_part(self, index: int) -> TrackControllerSnapshot:
-        """``snapshot()`` holding only wayside ``index``. No side effects.
+        """``snapshot()`` holding only wayside ``index``. No side
+        effects.
 
-        The display is sent a wayside at a time, so no one reply builds and
-        sends every wayside (see ``common/hw_link/agent.py``).
+        The display is sent a wayside at a time, so no one reply builds
+        and sends every wayside (see ``common/hw_link/agent.py``).
         """
         not_ready = self.not_ready_reasons()
         return TrackControllerSnapshot(
@@ -312,7 +316,8 @@ def _validate(inputs: Any) -> None:
 def _keys(
     keys: Iterable[Any], name: str, kind: type = BlockKey
 ) -> None:
-    # The CTC Office names blocks by BlockRef; the Track Model by BlockKey.
+    # The CTC Office names blocks by BlockRef; the Track Model by
+    # BlockKey.
     for key in keys:
         if not isinstance(key, kind):
             raise InvalidInputError(

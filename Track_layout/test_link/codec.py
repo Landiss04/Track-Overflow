@@ -41,9 +41,9 @@ def _enums(kind: type[E], values: Mapping[str, str]) -> dict[str, E]:
     return {k: kind[v] for k, v in values.items()}
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Inputs
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def encode_inputs(inputs: TrackModelInputs) -> Json:
     """Return ``inputs`` as a JSON-ready dict."""
@@ -115,9 +115,9 @@ def decode_inputs(data: Json) -> TrackModelInputs:
     )
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Outputs
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def encode_outputs(outputs: TrackModelOutputs) -> Json:
     """Return ``outputs`` as a JSON-ready dict."""
@@ -229,9 +229,9 @@ def _decode_feed(data: Json) -> TrainFeed:
     )
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Test-only commands
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def encode_block_edit(edit: BlockEdit) -> Json:
     """Return a block edit as a JSON-ready dict."""
@@ -244,7 +244,8 @@ def encode_block_edit(edit: BlockEdit) -> Json:
 
 
 def decode_block_edit(data: Json) -> BlockEdit:
-    """Rebuild a ``BlockEdit``; missing or null fields stay unchanged."""
+    """Rebuild a ``BlockEdit``; missing or null fields stay unchanged.
+    """
     def number(key: str) -> float | None:
         value = data.get(key)
         return None if value is None else float(value)

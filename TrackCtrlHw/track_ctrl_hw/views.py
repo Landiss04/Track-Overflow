@@ -138,7 +138,8 @@ def switch_choices(snapshot: WaysideSnapshot) -> list[dict[str, Any]]:
 def maintenance_text(snapshot: WaysideSnapshot) -> str:
     """The CTC Office's closures and switch commands in this wayside,
     written its way: ``Closed: Green:13, Green:14 · Switch commands:
-    Green:12=reverse``, and the switches set by hand. Empty when there are
+    Green:12=reverse``, and the switches set by hand. Empty when there
+    are
     none."""
     keys = snapshot.territory.keys
     closed = [k.ref.label for k in keys if k in snapshot.closed_blocks]

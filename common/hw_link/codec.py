@@ -1,4 +1,6 @@
-"""Lossless display snapshots with a fixed dataclass allowlist; no pickle."""
+"""Lossless display snapshots with a fixed dataclass allowlist; no
+pickle.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +16,9 @@ from typing import Any
 
 
 def pack(value: Any) -> Any:
-    """Encode frozen Track boundary values, including dataclass map keys."""
+    """Encode frozen Track boundary values, including dataclass map
+    keys.
+    """
     if dataclasses.is_dataclass(value):
         return {
             "$type": type(value).__name__,
@@ -67,23 +71,43 @@ def _allowed() -> dict[str, type]:
     }
 
 
-# -- CTC reports ---------------------------------------------------------
+# -- CTC reports
+# ---------------------------------------------------------
 #
-# A Track Controller step reports every block of every wayside to the CTC
-# Office, each with its full identity, though almost nothing in it changes
+# A Track Controller step reports every block of every wayside to the
+# CTC
+# Office, each with its full identity, though almost nothing in it
+# changes
 # from one tick to the next: six waysides were 35 KB a tick, 93% of the
-# reply, and cost the Pi's USB write and the host's decode a ms or more. On
-# the link only, each wayside's block list is sent as columns, runs of equal
-# values counted. Each reply stands alone, so the reply cache, the journal and
+# reply, and cost the Pi's USB write and the host's decode a ms or more.
+# On
+# the link only, each wayside's block list is sent as columns, runs of
+# equal
+# values counted. Each reply stands alone, so the reply cache, the
+# journal and
 # a resend are not affected, and the harness gets back the same dicts.
 
 _COLUMNS = "$columns"
-_BLOCK = ("block", "occupied", "switch_position", "crossing_active", "signal_aspect")
+_BLOCK = (
+    "block",
+    "occupied",
+    "switch_position",
+    "crossing_active",
+    "signal_aspect",
+)
 _IDENTITY = ("line", "section", "block_id")
 _BLOCK_SHAPE = {frozenset(_BLOCK)}
 _IDENTITY_SHAPE = {frozenset(_IDENTITY)}
-_RUN_COLUMNS = ("line", "section", "occupied", "switch_position", "crossing_active", "signal_aspect")
-_RUN_GETTERS = tuple((name, operator.itemgetter(name)) for name in _RUN_COLUMNS)
+_RUN_COLUMNS = (
+    "line",
+    "section",
+    "occupied",
+    "switch_position",
+    "crossing_active",
+    "signal_aspect",
+)
+_RUN_GETTERS = tuple((name, operator.itemgetter(name))
+                     for name in _RUN_COLUMNS)
 _get_block = operator.itemgetter("block")
 _get_block_id = operator.itemgetter("block_id")
 _SCALARS = {str, bool, int, float, type(None)}
@@ -93,8 +117,8 @@ _NUMBERS = {bool, int, float}
 def compact_reports(outputs: Any) -> Any:
     """Return ``outputs`` with each CTC report's blocks as columns.
 
-    A wayside whose blocks are not in the usual shape is left as it is, so
-    nothing is ever lost; ``expand_reports`` undoes this exactly.
+    A wayside whose blocks are not in the usual shape is left as it is,
+    so nothing is ever lost; ``expand_reports`` undoes this exactly.
     """
     reports = outputs.get("ctc_reports") if isinstance(outputs, dict) else None
     if not isinstance(reports, list):
@@ -102,9 +126,13 @@ def compact_reports(outputs: Any) -> Any:
     packed = []
     for report in reports:
         columns = (
-            _to_columns(report.get("blocks")) if isinstance(report, dict) else None
+            _to_columns(report.get("blocks"))
+            if isinstance(report, dict)
+            else None
         )
-        packed.append(report if columns is None else {**report, "blocks": columns})
+        packed.append(
+            report if columns is None else {**report, "blocks": columns}
+        )
     return {**outputs, "ctc_reports": packed}
 
 
@@ -127,7 +155,8 @@ def expand_reports(outputs: Any) -> Any:
 
 
 def _to_columns(blocks: Any) -> dict[str, Any] | None:
-    # Built from C-level passes over the list: this runs every tick on the Pi.
+    # Built from C-level passes over the list: this runs every tick on
+    # the Pi.
     if not isinstance(blocks, list) or not blocks:
         return None
     try:
@@ -174,16 +203,19 @@ def _from_columns(columns: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _runs(values: list[Any]) -> list[list[Any]] | None:
-    """Count runs of equal values, or None if the values cannot be trusted.
+    """Count runs of equal values, or None if the values cannot be
+    trusted.
 
     Equality is what joins a run, and a True equals a 1 and a 1 equals a
-    1.0, so a column that mixes those types is not compacted. A value that
-    is not a plain scalar is not either.
+    1.0, so a column that mixes those types is not compacted. A value
+    that is not a plain scalar is not either.
     """
     kinds = set(map(type, values))
     if not kinds <= _SCALARS or len(kinds & _NUMBERS) > 1:
         return None
-    return [[key, len(list(group))] for key, group in itertools.groupby(values)]
+    return [
+        [key, len(list(group))] for key, group in itertools.groupby(values)
+    ]
 
 
 def _unruns(runs: Any, count: int) -> list[Any]:
@@ -197,12 +229,17 @@ def _unruns(runs: Any, count: int) -> list[Any]:
     return values
 
 
-# -- Track VIEW ----------------------------------------------------------
+# -- Track VIEW
+# ----------------------------------------------------------
 #
-# A VIEW part is a wayside's whole definition and report, 26 KB of text that
-# is almost all repeats and is sent five times a second a wayside. On the
-# link only, its snapshot goes as zlib-compressed JSON (13 times smaller for
-# a few hundredths of a ms), which the relay opens before anything reads it.
+# A VIEW part is a wayside's whole definition and report, 26 KB of text
+# that
+# is almost all repeats and is sent five times a second a wayside. On
+# the
+# link only, its snapshot goes as zlib-compressed JSON (13 times smaller
+# for
+# a few hundredths of a ms), which the relay opens before anything reads
+# it.
 
 _VIEW_LIMIT = 16_000_000  # bytes a compressed snapshot may open to
 
@@ -230,17 +267,26 @@ def expand_view(view: Any) -> Any:
     """Undo ``compress_view``.
 
     Raises:
-        ValueError: If the text is damaged or opens to more than it should.
+        ValueError: If the text is damaged or opens to more than it
+        should.
     """
     if not isinstance(view, dict) or "snapshot_z" not in view:
         return view
     try:
         opener = zlib.decompressobj()
-        raw = opener.decompress(base64.b64decode(view["snapshot_z"], validate=True), _VIEW_LIMIT)
+        raw = opener.decompress(
+            base64.b64decode(view["snapshot_z"], validate=True), _VIEW_LIMIT
+        )
         if opener.unconsumed_tail or not opener.eof:
             raise ValueError("compressed snapshot is cut off or too large")
         snapshot = json.loads(raw)
-    except (zlib.error, TypeError, UnicodeDecodeError, json.JSONDecodeError, binascii.Error) as error:
+    except (
+        zlib.error,
+        TypeError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        binascii.Error,
+    ) as error:
         raise ValueError(f"damaged compressed snapshot: {error}") from error
     return {
         ("snapshot" if key == "snapshot_z" else key): (

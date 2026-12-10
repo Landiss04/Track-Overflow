@@ -230,6 +230,7 @@ their passenger brake latch cleared by the step.
         ]
 
     @Property(int, notify=rosterChanged)
+    # pylint: disable-next=invalid-name
     def selectedIndex(self) -> int:  # noqa: N802
         """The selected train's place in the roster, or -1."""
         ids = list(self._trains)
@@ -241,6 +242,7 @@ their passenger brake latch cleared by the step.
         return len(self._trains)
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def selectTrain(self, train_id: str) -> None:  # noqa: N802
         """Point the window at one train; an unknown ID is ignored.
 

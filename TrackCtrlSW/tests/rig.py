@@ -75,7 +75,8 @@ def loaded_state(programs: bool = True) -> Any:
 
 
 class Rig:
-    """A module, a world around it, and a clock that only moves on tick."""
+    """A module, a world around it, and a clock that only moves on tick.
+    """
 
     def __init__(
         self,
@@ -87,7 +88,8 @@ class Rig:
     ) -> None:
         """Wire a world to ``module``, or to a fresh default one.
 
-        ``stepper`` is what a tick calls to step it; the Track Controller
+        ``stepper`` is what a tick calls to step it; the Track
+        Controller
         UI's ``state.step`` goes here to drive the UI instead.
         """
         self.module = module if module is not None else default_module()
@@ -100,14 +102,17 @@ class Rig:
 
     @property
     def controller(self) -> TrackController:
+        """Return the controller used by the test case."""
         return self.module.controller(CONTROLLER)
 
     @staticmethod
     def key(block_id: str, line: str = LINE) -> BlockKey:
+        """Return a key for ordering or indexing the test data."""
         return BlockKey(line, block_id)
 
     def tick(self, dt: float = DT) -> TrackControllerOutputs:
-        """One clock tick: move the world, step the module, read back."""
+        """One clock tick: move the world, step the module, read back.
+        """
         self.time_s += dt
         self.world.advance(dt)
         outputs = self._step(dt, self.world.build_inputs(self.time_s))
@@ -124,7 +129,8 @@ class Rig:
     def dispatcher_in_maintenance(self, active: bool = True) -> None:
         """Put the stand-in CTC in, or take it out of, maintenance mode.
 
-        The real CTC sends no mode flag: only switch commands, and only in
+        The real CTC sends no mode flag: only switch commands, and only
+        in
         maintenance. So the mode shows up at the controller only as a
         command in effect, and this commands a switch other than 12 to
         keep the first wayside's own switch free for the test.
@@ -134,6 +140,7 @@ class Rig:
             self.world.set_switch_command(self.other_switch(), "normal")
 
     def settle(self, ticks: int = 3) -> None:
-        """Tick enough for a command to reach the Track Model and back."""
+        """Tick enough for a command to reach the Track Model and back.
+        """
         for _ in range(ticks):
             self.tick()

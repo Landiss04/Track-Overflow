@@ -20,9 +20,9 @@ from utils.system_clock import SystemClock
 class SimulationClockBridge(QObject):
     """Own the simulation clock and its real-time driver for QML."""
 
-    timeTextChanged = Signal()
-    pausedChanged = Signal()
-    speedChanged = Signal()
+    timeTextChanged = Signal()  # noqa: N815
+    pausedChanged = Signal()  # noqa: N815
+    speedChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -61,7 +61,9 @@ class SimulationClockBridge(QObject):
         # Current speed multiplier, 1 or 10.
         return self._clock.speed
 
-    timeText = Property(str, _get_time_text, notify=timeTextChanged)
+    timeText = Property(  # noqa: N815
+        str, _get_time_text, notify=timeTextChanged
+    )
     paused = Property(bool, _get_paused, notify=pausedChanged)
     speed = Property(int, _get_speed, notify=speedChanged)
 
@@ -76,6 +78,7 @@ class SimulationClockBridge(QObject):
         self._clock.resume()
 
     @Slot(int)
+    # pylint: disable-next=invalid-name
     def setSpeed(self, speed: int) -> None:  # noqa: N802
         """Set the speed multiplier to 1 or 10."""
         self._clock.set_speed(speed)

@@ -136,6 +136,7 @@ class DownTrainTest(unittest.TestCase):
     def test_waits_short_of_76_normal_and_asks_for_reverse(self) -> None:
         # On 79 with 76 normal: authority stops at 78, a block short of
         # 77, which locks the switch, because 76 is not set for it.
+        """Check waits short of 76 normal and asks for reverse."""
         ctc = self._down("79", _normal())
         limit = _limit(ctc, "G1")
         self.assertEqual((limit.end_block_id, limit.reason, limit.at),
@@ -144,6 +145,7 @@ class DownTrainTest(unittest.TestCase):
         self.assertEqual(_requests(ctc).get("76"), "reverse")
 
     def test_on_78_it_has_no_authority_and_still_asks(self) -> None:
+        """Check on 78 it has no authority and still asks."""
         ctc = self._down("78", _normal())
         limit = _limit(ctc, "G1")
         self.assertEqual((limit.blocks, limit.end_block_id, limit.reason,
@@ -151,6 +153,7 @@ class DownTrainTest(unittest.TestCase):
         self.assertEqual(_requests(ctc).get("76"), "reverse")
 
     def test_goes_through_77_once_76_reports_reverse(self) -> None:
+        """Check goes through 77 once 76 reports reverse."""
         ctc = self._down("79", _reverse())
         limit = _limit(ctc, "G1")
         self.assertEqual((limit.end_block_id, limit.reason),
@@ -178,6 +181,7 @@ class UpTrainTest(unittest.TestCase):
         return ctc
 
     def test_held_at_75_while_a_down_train_is_in_n(self) -> None:
+        """Check held at 75 while a down train is in n."""
         ctc = self._g2_at_75_with_g1_in_n()
         self.assertEqual(_status(ctc, "G2"), HELD)
         self.assertEqual(ctc._auto.hold_at("G2"), "75")
@@ -189,12 +193,14 @@ class UpTrainTest(unittest.TestCase):
         self.assertEqual(_requests(ctc).get("76"), "reverse")
 
     def test_the_down_train_is_not_held_by_it(self) -> None:
+        """Check the down train is not held by it."""
         ctc = self._g2_at_75_with_g1_in_n()
         self.assertEqual(_status(ctc, "G1"), EN_ROUTE)
         self.assertIsNone(ctc._auto.hold_at("G1"))
         self.assertEqual(_limit(ctc, "G1").reason, "switch")
 
     def test_released_once_the_down_train_is_onto_101(self) -> None:
+        """Check released once the down train is onto 101."""
         ctc = self._g2_at_75_with_g1_in_n()
         for block in ("78", "77"):
             step_at(ctc, at("G1", block), at("G2", "75"),
@@ -241,6 +247,7 @@ class UpTrainsFollowingTest(unittest.TestCase):
 
     def test_follower_keeps_an_empty_block(self) -> None:
         # G1 on 75, G2 on 73: G2 may not go to 74, next to G1.
+        """Check follower keeps an empty block."""
         ctc = self._two_up("75", "73")
         self._assert_not_held(ctc)
         self.assertEqual(_limit(ctc, "G1").route[:3], ("75", "76", "77"))
@@ -253,6 +260,7 @@ class UpTrainsFollowingTest(unittest.TestCase):
     def test_follower_closes_up_as_the_leader_goes(self) -> None:
         # G1 on 76: G2 on 74 stays; G1 on 77: G2 may go to 75, leaving
         # 76 empty.
+        """Check follower closes up as the leader goes."""
         ctc = self._two_up("76", "74")
         self.assertEqual(_limit(ctc, "G2").blocks, 0)
         step_at(ctc, at("G1", "77"), at("G2", "74"), switches=_normal())
@@ -266,6 +274,7 @@ class UpTrainsFollowingTest(unittest.TestCase):
     def test_nothing_is_held_when_n_is_empty(self) -> None:
         # No train in N or waiting at 99: a run done at Dormont goes on
         # to Mt Lebanon, and is not held on the way.
+        """Check nothing is held when n is empty."""
         ctc = _loaded()
         step_at(ctc)
         _done_at_dormont(ctc, "G2")
@@ -279,6 +288,7 @@ class UpTrainsFollowingTest(unittest.TestCase):
 
     def test_a_same_way_train_in_n_does_not_hold_it(self) -> None:
         # G1 is going up N (at 80) to Poplar (88); G2 on 75 follows.
+        """Check a same way train in n does not hold it."""
         ctc = _loaded()
         step_at(ctc)
         path = _plans(ctc)["G1"].path
@@ -323,6 +333,9 @@ class ReturningTrainTest(unittest.TestCase):
 
     def test_a_first_entry_waits_for_it_even_behind_a_same_way_train(
             self) -> None:
+        """Check a first entry waits for it even behind a same way
+        train.
+        """
         ctc = self._g4_waiting_g3_up_in_n_g5_at_73()
         # G5 goes the way G3 does, but G4 waiting at 99 comes back the
         # other way: G5 is held, sent on to 75 and no further.
@@ -336,6 +349,7 @@ class ReturningTrainTest(unittest.TestCase):
         self.assertEqual(_status(ctc, "G4"), HELD)
 
     def test_released_once_the_returning_train_has_cleared_n(self) -> None:
+        """Check released once the returning train has cleared n."""
         ctc = self._g4_waiting_g3_up_in_n_g5_at_73()
         auto = ctc._auto
         for _ in range(2):
@@ -391,6 +405,7 @@ class GiveWayTest(unittest.TestCase):
         return ctc
 
     def test_far_off_it_gives_way_and_waits_at_75(self) -> None:
+        """Check far off it gives way and waits at 75."""
         ctc = self._g3_up_at("66")
         self.assertEqual(_status(ctc, "G3"), HELD)
         self.assertEqual(ctc._auto.hold_at("G3"), "75")
@@ -400,6 +415,7 @@ class GiveWayTest(unittest.TestCase):
         self.assertEqual(_status(ctc, "G4"), EN_ROUTE)
 
     def test_on_75_at_speed_it_keeps_its_pass(self) -> None:
+        """Check on 75 at speed it keeps its pass."""
         ctc = self._g3_up_at("75")
         self.assertEqual(_status(ctc, "G3"), EN_ROUTE)
         self.assertIsNone(ctc._auto.hold_at("G3"))
@@ -414,6 +430,7 @@ class ClaimOrderTest(unittest.TestCase):
     2026-11-12)."""
 
     def test_the_train_in_front_claims_first(self) -> None:
+        """Check the train in front claims first."""
         ctc = _loaded()
         step_at(ctc)
         auto = ctc._auto
@@ -450,6 +467,7 @@ class LoopCapTest(unittest.TestCase):
     def test_the_cap_on_schedule_v4_is_four(self) -> None:
         # The loop holds seven, a block apart; LOOP_LIMITS lets in four,
         # under the Green wayside's limit of five in 76 to 100.
+        """Check the cap on schedule v4 is four."""
         for name, schedule in (("file order", SCHEDULE),
                                ("track order", None)):
             with self.subTest(order=name):
@@ -481,16 +499,19 @@ class LoopCapTest(unittest.TestCase):
         return ctc
 
     def test_a_full_loop_holds_the_next_train_at_75(self) -> None:
+        """Check a full loop holds the next train at 75."""
         ctc = self._loop_with(4)
         self.assertEqual(_status(ctc, "G8"), HELD)
         self.assertEqual(ctc._auto.hold_at("G8"), "75")
 
     def test_one_place_left_lets_it_in(self) -> None:
+        """Check one place left lets it in."""
         ctc = self._loop_with(3)
         self.assertEqual(_status(ctc, "G8"), EN_ROUTE)
         self.assertIsNone(ctc._auto.hold_at("G8"))
 
     def test_a_place_freed_lets_the_held_train_in(self) -> None:
+        """Check a place freed lets the held train in."""
         ctc = self._loop_with(4)
         self.assertEqual(_status(ctc, "G8"), HELD)
         # G4 is back in N: it no longer counts in the loop.
@@ -512,6 +533,8 @@ class LoopCapTest(unittest.TestCase):
         # see that: given its pass into N, that train would hold N,
         # which the trains round the loop wait for. The cap of four
         # keeps the CTC from ever sending it.
+        """Check new entries wait while 76 to 100 would hold over five.
+        """
         ctc = self._loop_with(6)
         self.assertEqual(_status(ctc, "G8"), HELD)
         self.assertEqual(ctc._auto.hold_at("G8"), "75")
@@ -661,11 +684,13 @@ class FullGreenScheduleTest(unittest.TestCase):
         return f"{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}"
 
     def test_the_railway_follows_the_ctc(self) -> None:
+        """Check the railway follows the CTC."""
         self.assertIsNone(self.problem)
 
     def test_loop_never_over_its_cap(self) -> None:
         # What the scheduler lets into N heading up or round the loop,
         # and the loop's blocks themselves.
+        """Check loop never over its cap."""
         self.assertEqual(self.room, 4)
         self.assertLessEqual(self.most_in_loop, self.room)
         self.assertGreater(self.most_in_loop, 0)
@@ -673,6 +698,7 @@ class FullGreenScheduleTest(unittest.TestCase):
     def test_the_wayside_never_has_to_hold_75(self) -> None:
         # The Green wayside holds the train on 75 while more than five
         # of 76 to 100 are occupied: the CTC never lets it get there.
+        """Check the wayside never has to hold 75."""
         self.assertLessEqual(self.railway.most_in_76_100, WAYSIDE_LIMIT)
 
     def test_all_ten_runs_finish_by_1015(self) -> None:
@@ -680,6 +706,7 @@ class FullGreenScheduleTest(unittest.TestCase):
         # the wayside zeroed the train on 75, and it held N, which the
         # trains round the loop waited for: a deadlock. LOOP_LIMITS (4)
         # keeps 76 to 100 under the wayside's limit.
+        """Check all ten runs finish by 1015."""
         snap = self.ctc.snapshot()
         statuses = {r.train_id: r.status for r in snap.scheduled_runs}
         self.assertTrue(self.finished,
@@ -693,6 +720,7 @@ class FullGreenScheduleTest(unittest.TestCase):
         # from it, and a train waiting at 99 to come back waited for it
         # (G1 over 1000 s at 99). Such a run now gives the pass up while
         # it is not in N yet (``AutoDispatcher._reach``).
+        """Check no train stands with no authority near 76."""
         self.assertIsNone(
             self.stood,
             f"(train, block, seconds) stood with no authority past "

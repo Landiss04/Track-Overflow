@@ -1,11 +1,14 @@
 """Tell whether Qt Quick is drawing on the CPU instead of a GPU.
 
-Software rendering (Mesa's llvmpipe, Windows' WARP or Basic Render Driver, Qt's
-own software backend) saturated every core in the 2026-11-04 stress runs, so
-the harness warns about it and lowers the redraw rate of the Train Model.
+Software rendering (Mesa's llvmpipe, Windows' WARP or Basic Render
+Driver, Qt's own software backend) saturated every core in the
+2026-11-04 stress runs, so the harness warns about it and lowers the
+redraw rate of the Train Model.
 
-``detect`` can only see what Qt reports. On Direct3D it cannot name the adapter,
-so a WARP adapter behind the default Direct3D 11 backend is not caught; ``detect``
+``detect`` can only see what Qt reports. On Direct3D it cannot name the
+adapter,
+so a WARP adapter behind the default Direct3D 11 backend is not caught;
+``detect``
 says so rather than answering "fine".
 """
 
@@ -16,7 +19,8 @@ __all__ = ["LOW_FRAME_RATE_ENV", "detect", "software_reason"]
 import os
 from collections.abc import Mapping
 
-#: Set by the harness for every module it starts when rendering is software.
+#: Set by the harness for every module it starts when rendering is
+#: software.
 LOW_FRAME_RATE_ENV = "TRACK_OVERFLOW_LOW_FRAME_RATE"
 
 _SOFTWARE_RENDERERS = (
@@ -38,7 +42,8 @@ _SOFTWARE_ENV = (
 def software_reason(
     env: Mapping[str, str], graphics_api: str, gl_renderer: str | None
 ) -> str | None:
-    """Why this setup renders in software, or None when nothing says so."""
+    """Why this setup renders in software, or None when nothing says so.
+    """
     for name, values in _SOFTWARE_ENV:
         if env.get(name, "").lower() in values:
             return f"{name}={env[name]}"
@@ -55,7 +60,8 @@ def detect(env: Mapping[str, str] = os.environ) -> tuple[str | None, str]:
     """Probe Qt after the application exists.
 
     Returns:
-        ``(reason, summary)``: ``reason`` is why rendering is software, or None;
+        ``(reason, summary)``: ``reason`` is why rendering is software,
+        or None;
         ``summary`` is one line saying what was seen, for the log.
     """
     from PySide6.QtQuick import QQuickWindow

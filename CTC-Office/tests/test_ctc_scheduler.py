@@ -118,6 +118,7 @@ class PlanTest(unittest.TestCase):
         # The file's order, whatever it costs: Green 1 goes to Pioneer
         # (2) first, through Glenbury (65) and every station before it
         # without stopping, and round again for Edgebrook (9).
+        """Check stations in file order."""
         ctc = _loaded(schedule=SCHEDULE)
         plans = {p.train_id: p for p in ctc._auto.plans}
         self.assertEqual([s.block_id for s in plans["G1"].stops],
@@ -131,12 +132,14 @@ class PlanTest(unittest.TestCase):
 
     def test_first_order_is_the_first_station(self) -> None:
         # G1's first order is Pioneer: no stop before it.
+        """Check first order is the first station."""
         ctc = _loaded(schedule=SCHEDULE)
         step_at(ctc)
         self.assertEqual(_order(ctc, "G1"), "2")
         self.assertEqual(_order(ctc, "R1"), "7")
 
     def test_stations_in_track_order(self) -> None:
+        """Check stations in track order."""
         ctc = _loaded()
         plans = {p.train_id: p for p in ctc._auto.plans}
         self.assertEqual([s.block_id for s in plans["G1"].stops],
@@ -149,6 +152,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plans["G1"].unreachable, ())
 
     def test_only_scheduled_stations_are_stops(self) -> None:
+        """Check only scheduled stations are stops."""
         ctc = _loaded()
         (plan,) = [p for p in ctc._auto.plans if p.train_id == "G1"]
         stops = [s.block_id for s in plan.stops]
@@ -166,6 +170,7 @@ class PlanTest(unittest.TestCase):
         # A run scheduled at Glenbury (65) and Castle Shannon (96) only
         # goes straight from one to the other, through Dormont (73), Mt
         # Lebanon (77) and Poplar (88).
+        """Check passes stations it is not scheduled for."""
         ctc = _loaded(schedule=parse_schedule({
             "time_unit": "s", "lines": [{"line": "Green", "trains": [{
                 "train_id": "1", "stops": [
@@ -184,6 +189,7 @@ class PlanTest(unittest.TestCase):
         self.assertTrue({"73", "77", "88"} <= set(limit.route))
 
     def test_due_times(self) -> None:
+        """Check due times."""
         ctc = _loaded()
         plans = {p.train_id: p for p in ctc._auto.plans}
         # Time zero is the simulation start, 05:00 (D017); runs leave
@@ -198,6 +204,7 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(all(b - a >= DWELL_S for a, b in zip(due, due[1:])))
 
     def test_train_ids(self) -> None:
+        """Check train IDs."""
         runs = _loaded().snapshot().scheduled_runs
         self.assertEqual(sorted(r.train_id for r in runs if r.line == "Red"),
                          sorted(f"R{n}" for n in range(1, 11)))
@@ -209,6 +216,7 @@ class ZoneTest(unittest.TestCase):
     same track both ways, trains go through it one way at a time."""
 
     def test_the_zones(self) -> None:
+        """Check the zones."""
         zones = _loaded()._auto.zones
         green: dict[str, set[str]] = {}
         for block, zone in zones["Green"].items():
@@ -235,6 +243,7 @@ class ZoneTest(unittest.TestCase):
     def test_out_and_back_track_is_a_zone(self) -> None:
         # One path out along 1-2-3 and back: all of it. A path that only
         # passes one way is not, nor a loop it runs round (4 and 5).
+        """Check out and back track is a zone."""
         self.assertEqual(set(two_way_zones([("1", "2", "3", "2", "1")])),
                          {"1", "2", "3"})
         self.assertEqual(two_way_zones([("1", "2", "3")]), {})
@@ -265,6 +274,7 @@ class ZoneTest(unittest.TestCase):
                      orders=orders, lost=frozenset(), released=released)
 
     def test_a_run_not_out_gives_up_its_pass_to_a_waiting_train(self):
+        """Check a run not out gives up its pass to a waiting train."""
         auto, head, orders = self._waiting_at_99_and_g9_in_yard()
         self.assertEqual(head, "99")
         actions = auto.step(self._world({"G4": head}, orders))
@@ -277,12 +287,14 @@ class ZoneTest(unittest.TestCase):
         self.assertEqual(auto.progress["G4"].status, EN_ROUTE)
 
     def test_a_run_coming_out_of_the_yard_keeps_its_pass(self):
+        """Check a run coming out of the yard keeps its pass."""
         auto, head, orders = self._waiting_at_99_and_g9_in_yard()
         auto.step(self._world({"G4": head}, orders, frozenset({"G9"})))
         self.assertEqual(auto.progress["G9"].status, IN_YARD)
         self.assertEqual(auto.progress["G4"].status, HELD)
 
     def test_opposed(self) -> None:
+        """Check opposed."""
         path = ("1", "2", "3", "4", "5", "3", "2", "1")
         out, back = ("1", 0, 2), ("1", 5, 7)
         self.assertTrue(opposed(path, out, path, back))
@@ -302,6 +314,7 @@ class ZoneTest(unittest.TestCase):
     def test_held_until_the_zone_is_clear(self) -> None:
         # G1 is coming back down N (at 80) on its way to 105: G2 waits,
         # sent on to 75, a block short of N on the one-way track.
+        """Check held until the zone is clear."""
         ctc = _loaded()
         step_at(ctc)
         path = next(p for p in ctc._auto.plans if p.train_id == "G1").path
@@ -321,6 +334,7 @@ class ZoneTest(unittest.TestCase):
 
     def test_trains_going_the_same_way_share_it(self) -> None:
         # G1 is going up N (at 80) to Poplar (88): G2 follows it in.
+        """Check trains going the same way share it."""
         ctc = _loaded()
         step_at(ctc)
         path = next(p for p in ctc._auto.plans if p.train_id == "G1").path
@@ -354,6 +368,7 @@ class ZoneTest(unittest.TestCase):
         # Plaza (35) in 33..38, would stand in 33..38 with nowhere to go
         # on to: it waits short of it, at 31. Once R5 is on into 44..52,
         # it goes.
+        """Check no pass onto one way track with no room."""
         ctc = _loaded()
         step_at(ctc)
         plans = {p.train_id: p for p in ctc._auto.plans}
@@ -383,6 +398,7 @@ class ZoneTest(unittest.TestCase):
         # on to Shadyside (7), but its authority stops at 65, round the
         # loop (in at 53, out from 66) a block short of 66 (by switch
         # 52), where it waits. It is held only once it waits there.
+        """Check a train that has turned waits round the loop."""
         ctc = self._r1_turned()
         step_at(ctc, at("R1", "60", "Red"), at("R2", "46", "Red"),
                 dt=DWELL_S)
@@ -415,6 +431,7 @@ class ZoneTest(unittest.TestCase):
         # R1 waits at 65 to come back down 44..52, which R2 holds going
         # up. R3 is due; its way out starts with 16..27, not the stretch
         # R1 waits for, so it leaves: R1 and R3 pass at a siding.
+        """Check a train waiting holds out only its own stretch."""
         ctc = self._r1_turned()
         plans = {p.train_id: p for p in ctc._auto.plans}
         wait = plans["R1"].path.index("65")
@@ -432,12 +449,14 @@ class DispatchTest(unittest.TestCase):
     """In automatic mode the runs carry themselves out."""
 
     def test_nothing_outside_automatic_mode(self) -> None:
+        """Check nothing outside automatic mode."""
         ctc = _loaded(automatic=False)
         step_at(ctc, dt=600)
         self.assertEqual(ctc.snapshot().orders, ())
         self.assertEqual(_run(ctc, "G1").status, "queued")
 
     def test_paused_holds_then_resumes(self) -> None:
+        """Check paused holds then resumes."""
         ctc = _loaded()
         ctc.set_dispatch_paused(True)
         step_at(ctc, dt=60)
@@ -448,6 +467,7 @@ class DispatchTest(unittest.TestCase):
                          ("65", "16"))
 
     def test_a_run_leaves_when_due(self) -> None:
+        """Check a run leaves when due."""
         ctc = _loaded()
         step_at(ctc, dt=179)                           # 05:02:59
         self.assertEqual(_run(ctc, "G2").status, "queued")
@@ -460,6 +480,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(order.arrival_s, run.stop_due_s)
 
     def test_stops_dwells_and_moves_on(self) -> None:
+        """Check stops dwells and moves on."""
         ctc = _loaded()
         step_at(ctc)
         self.assertEqual(_run(ctc, "G1").status, "in yard")
@@ -477,6 +498,7 @@ class DispatchTest(unittest.TestCase):
                          ("en route", "73"))
 
     def test_a_closed_stop_is_skipped(self) -> None:
+        """Check a closed stop is skipped."""
         ctc = _loaded()
         ctc.set_maintenance_mode(True)
         ctc.set_block_closed("Green", "65", True)
@@ -486,6 +508,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(_order(ctc, "G1"), "73")
 
     def test_manual_mode_holds_a_train_at_its_stop(self) -> None:
+        """Check manual mode holds a train at its stop."""
         ctc = _loaded()
         step_at(ctc)
         ctc.step(1.0, reports(occupied=[("Green", "63")]))
@@ -500,6 +523,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_back_to_the_yard_and_done(self) -> None:
         # R1 heading for its last stop, Shadyside (7).
+        """Check back to the yard and done."""
         ctc = _loaded()
         step_at(ctc)
         ctc._auto.progress["R1"] = Progress(EN_ROUTE, len(RED_ORDER) - 1)
@@ -534,6 +558,7 @@ class ScheduleStartTest(unittest.TestCase):
         return ctc
 
     def test_loaded_while_paused_starts_at_run(self) -> None:
+        """Check loaded while paused starts at run."""
         ctc = self._late(running=False)
         self.assertIsNone(ctc.snapshot().schedule_start_s)
         ctc.set_clock_paused(False)
@@ -543,6 +568,7 @@ class ScheduleStartTest(unittest.TestCase):
         self.assertEqual(_run(ctc, "G2").departure_s, start + 180)
 
     def test_loaded_while_running_starts_at_once(self) -> None:
+        """Check loaded while running starts at once."""
         ctc = self._late(running=True)
         start = SIMULATION_START_S + 300.0
         self.assertEqual(ctc.snapshot().schedule_start_s, start)
@@ -551,6 +577,7 @@ class ScheduleStartTest(unittest.TestCase):
     def test_late_load_keeps_the_headway(self) -> None:
         # Loaded at 05:05, the runs due at 0 s and 180 s do not both
         # go at once: only the first is dispatched.
+        """Check late load keeps the headway."""
         ctc = self._late(running=True)
         step_at(ctc)
         self.assertEqual(_run(ctc, "G1").status, "in yard")
@@ -559,6 +586,7 @@ class ScheduleStartTest(unittest.TestCase):
         self.assertNotEqual(_run(ctc, "G2").status, QUEUED)
 
     def test_a_new_schedule_starts_again(self) -> None:
+        """Check a new schedule starts again."""
         ctc = self._late(running=True)
         step_at(ctc, dt=120.0)
         ctc.load_schedule(SCHEDULE)
@@ -573,6 +601,7 @@ class HarnessTimeTest(unittest.TestCase):
     schedule behind the harness's."""
 
     def test_its_time_is_the_harness_time(self) -> None:
+        """Check its time is the harness time."""
         ctc = _loaded()
         ctc.step(0.1, reports(), sim_time_s=SIMULATION_START_S + 0.1)
         self.assertAlmostEqual(ctc.snapshot().elapsed_s, 0.1)
@@ -585,6 +614,7 @@ class HarnessTimeTest(unittest.TestCase):
 
     def test_a_refused_tick_does_not_put_the_schedule_behind(self) -> None:
         # G2 is due out of the yard at 05:03:00.
+        """Check a refused tick does not put the schedule behind."""
         ctc = _loaded()
         ctc.step(0.1, reports(), sim_time_s=SIMULATION_START_S + 179.9)
         self.assertEqual(_run(ctc, "G2").status, "queued")
@@ -596,6 +626,7 @@ class HarnessTimeTest(unittest.TestCase):
         self.assertEqual(_run(ctc, "G2").status, "in yard")
 
     def test_a_bad_time_is_refused_and_changes_nothing(self) -> None:
+        """Check a bad time is refused and changes nothing."""
         ctc = _loaded()
         ctc.step(0.1, reports(), sim_time_s=SIMULATION_START_S + 10)
         before = ctc.snapshot()
@@ -609,6 +640,7 @@ class HarnessTimeTest(unittest.TestCase):
 
     def test_on_its_own_it_counts_its_steps(self) -> None:
         # The standalone window and the tests: no harness time.
+        """Check on its own it counts its steps."""
         ctc = _loaded()
         ctc.step(1.0, reports())
         ctc.step(2.0, reports())
@@ -640,9 +672,11 @@ class _Railway:
         self.retired: list[str] = []
 
     def occupied(self) -> set[str]:
+        """Build the occupied block inputs for the scheduler."""
         return {b for held in self.trains.values() for b in held}
 
     def step(self, dt: float) -> str | None:
+        """Advance the fixture by one step."""
         snap = self.ctc.snapshot()
         self._throw_switches(snap)
         self.reported = self.occupied()
@@ -785,9 +819,11 @@ class EndToEndTest(unittest.TestCase):
                                     for _, seconds in stops), stops)
 
     def test_green(self) -> None:
+        """Check green."""
         self._run_line("Green", ("1", "2", "3", "4"))
 
     def test_red(self) -> None:
+        """Check red."""
         self._run_line("Red", ("1", "2", "3"))
 
     def test_all_red_runs_pass_at_the_sidings(self) -> None:
@@ -796,6 +832,7 @@ class EndToEndTest(unittest.TestCase):
         # one zone from 16 to 52 they went one at a time, the last done
         # at 10:27; nor may the sidings and the main line beside them
         # fill up both ways at once (all ten stood still at 06:00).
+        """Check all red runs pass at the sidings."""
         self._run_line("Red", tuple(str(n) for n in range(1, 11)))
         snap = self.ctc.snapshot()
         self.assertLess(snap.elapsed_s, 2 * 3600)

@@ -1,4 +1,6 @@
-"""The Pi link processes get cores of their own; everything else shares the rest."""
+"""The Pi link processes get cores of their own; everything else shares
+the rest.
+"""
 
 import os
 import subprocess
@@ -20,22 +22,29 @@ from utils import process_cores
     ],
 )
 def test_split(count, system, links):
+    """Check split."""
     assert process_cores.split(count) == (system, links)
 
 
 class FakeKernel32:
+    """Provide the Windows process API used by the affinity test."""
     def __init__(self):
         self.masks = []
 
-    def GetCurrentProcess(self):
+    # pylint: disable-next=invalid-name
+    def GetCurrentProcess(self):  # noqa: N802
+        """Return the fake process handle."""
         return -1
 
-    def SetProcessAffinityMask(self, handle, mask):
+    # pylint: disable-next=invalid-name
+    def SetProcessAffinityMask(self, handle, mask):  # noqa: N802
+        """Record the requested process affinity."""
         self.masks.append((handle, mask))
         return 1
 
 
 def test_windows_mask_has_one_bit_per_core():
+    """Check windows mask has one bit per core."""
     kernel = FakeKernel32()
     assert process_cores._pin_windows((4, 5), kernel)
     assert kernel.masks == [(-1, 0b110000)]
@@ -46,6 +55,7 @@ def test_windows_mask_has_one_bit_per_core():
     reason="needs Linux affinity and four cores",
 )
 def test_pinning_a_process_and_its_children(tmp_path):
+    """Check pinning a process and its children."""
     code = (
         "import os, subprocess, sys\n"
         "from utils import process_cores as c\n"
@@ -58,13 +68,17 @@ def test_pinning_a_process_and_its_children(tmp_path):
         "print(mine, child.strip(), sorted(os.sched_getaffinity(0)))\n"
     )
     out = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     system, links = process_cores.split(os.cpu_count())
     assert out == f"{list(system)} {list(system)} {list(links)}"
 
 
 def test_no_pin_switch(monkeypatch):
+    """Check no pin switch."""
     monkeypatch.setenv(process_cores.NO_PIN_ENV, "1")
     assert not process_cores.pin_links()
     assert not process_cores.pin_system()

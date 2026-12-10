@@ -1,4 +1,5 @@
-"""Harness end-of-tick time is displayed but cannot conceal physics lag."""
+"""Harness end-of-tick time is displayed but cannot conceal physics lag.
+"""
 
 from __future__ import annotations
 
@@ -18,15 +19,18 @@ START = 18_000.0
 
 @pytest.fixture(autouse=True)
 def app() -> QCoreApplication:
+    """Return the Qt application used by the fixture."""
     return QCoreApplication.instance() or QCoreApplication([])
 
 
 def advance(process, tick, trains, *, start=START, offset=0.0):
+    """Advance the test clock."""
     return process.step(tick, DT, start + tick * DT + offset,
                         {"trains": trains})
 
 
 def test_first_step_and_late_creation_align_without_rebasing() -> None:
+    """Check first step and late creation align without rebasing."""
     process, fleet = make_process()
     for tick in range(1, 46):
         trains = {"G1": wire_inputs()}
@@ -53,6 +57,9 @@ def test_first_step_and_late_creation_align_without_rebasing() -> None:
 def test_rejected_steps_lag_including_first_appearance_and_check_tick(
     capsys,
 ) -> None:
+    """Check rejected steps lag including first appearance and check
+    tick.
+    """
     process, fleet = make_process()
     for tick in range(1, 32):
         rejected = tick in (1, 15)
@@ -83,6 +90,8 @@ def test_rejected_steps_lag_including_first_appearance_and_check_tick(
 def test_absolute_tolerance_and_later_healthy_check_clear_warning(
     offset: float, detected: bool,
 ) -> None:
+    """Check absolute tolerance and later healthy check clear warning.
+    """
     process, fleet = make_process()
     for tick in range(1, 31):
         advance(process, tick, {"G1": wire_inputs()},
@@ -101,6 +110,7 @@ def test_absolute_tolerance_and_later_healthy_check_clear_warning(
 
 
 def test_large_timestamps_use_absolute_tolerance() -> None:
+    """Check large timestamps use absolute tolerance."""
     process, fleet = make_process()
     for tick in range(1, 16):
         advance(process, tick, {"G1": wire_inputs()}, start=1_000_000,
@@ -110,6 +120,8 @@ def test_large_timestamps_use_absolute_tolerance() -> None:
 
 
 def test_retirement_empty_fleet_and_recreation_discard_old_timing() -> None:
+    """Check retirement empty fleet and recreation discard old timing.
+    """
     process, fleet = make_process()
     advance(process, 15, {"G1": wire_inputs(power_cmd_w=-1)})
     old = fleet.current
@@ -131,6 +143,7 @@ def test_retirement_empty_fleet_and_recreation_discard_old_timing() -> None:
 
 
 def test_empty_fleet_first_timestamp_and_midnight_wrap() -> None:
+    """Check empty fleet first timestamp and midnight wrap."""
     process, fleet = make_process()
     advance(process, 1, {}, start=86_399.8)
     assert fleet.current.snapshot["clock"] == "23:59:59"
@@ -140,13 +153,15 @@ def test_empty_fleet_first_timestamp_and_midnight_wrap() -> None:
     assert fleet.current.snapshot["clock_drift_s"] == pytest.approx(
         0, abs=1e-6,
     )
-    # A whole day's physical lag must not disappear through display wrapping.
+    # A whole day's physical lag must not disappear through display
+    # wrapping.
     process.step(45, DT, 172_802.8, {"trains": {"G1": wire_inputs()}})
     assert fleet.current.snapshot["clock_drift_detected"]
     assert fleet.current.snapshot["clock_drift_s"] < -86_399
 
 
 def test_pause_and_rate_change_do_not_drive_checks_or_physics() -> None:
+    """Check pause and rate change do not drive checks or physics."""
     results = []
     for speed in (1, 10):
         process, fleet = make_process()
@@ -173,7 +188,8 @@ def test_pause_and_rate_change_do_not_drive_checks_or_physics() -> None:
         for _ in range(30):
             now_s[0] += 1.0
             pacer.poll()
-        # The existing idle timer may mark paused; it cannot check drift.
+        # The existing idle timer may mark paused; it cannot check
+        # drift.
         QTest.qWait(550)
         assert state.snapshot == before
         assert not state.running
@@ -191,6 +207,7 @@ def test_pause_and_rate_change_do_not_drive_checks_or_physics() -> None:
 
 
 def test_snapshot_notifications_stay_on_owning_thread() -> None:
+    """Check snapshot notifications stay on owning thread."""
     process, fleet = make_process()
     advance(process, 1, {"G1": wire_inputs()})
     state = fleet.current
@@ -203,6 +220,7 @@ def test_snapshot_notifications_stay_on_owning_thread() -> None:
 
 
 def test_standalone_elapsed_clock_remains_available() -> None:
+    """Check standalone elapsed clock remains available."""
     state = TrainModelState()
     state.step(60.0, make_inputs())
     assert state.snapshot["clock"] == "05:01:00"

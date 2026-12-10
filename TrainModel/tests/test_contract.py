@@ -64,7 +64,8 @@ def test_protocol_conformance_static() -> None:
 
 
 def test_protocol_members_match_signatures() -> None:
-    """Check that every protocol method exists with the same parameters."""
+    """Check that every protocol method exists with the same parameters.
+    """
     impl = TrainModel(TrainConfig())
     for name in ("step", "snapshot", "set_failures",
                  "pull_passenger_emergency_brake",

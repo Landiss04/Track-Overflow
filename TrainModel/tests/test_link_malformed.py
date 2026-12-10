@@ -52,6 +52,7 @@ def read(socket, timeout=2.0, want=1):
 
 
 def send(socket, payload: bytes, want=1):
+    """Send a request through the test link."""
     socket.write(payload)
     socket.flush()
     return read(socket, want=want)
@@ -77,6 +78,7 @@ GOOD_STEP = json.dumps({"op": "step", "dt": 0.1, "id": 50,
                  id="deeply-nested"),
 ])
 def test_each_malformed_line_gets_one_error_reply(served, payload, has_id):
+    """Check each malformed line gets one error reply."""
     state, socket, escaped = served
     replies = send(socket, payload)
     assert len(replies) == 1, replies
@@ -88,6 +90,7 @@ def test_each_malformed_line_gets_one_error_reply(served, payload, has_id):
 
 
 def test_a_request_without_an_id_is_not_acted_on(served):
+    """Check a request without an ID is not acted on."""
     state, socket, _ = served
     state.applyEmergencyBrake()
     send(socket, b'{"op": "reset"}\n')
@@ -95,6 +98,7 @@ def test_a_request_without_an_id_is_not_acted_on(served):
 
 
 def test_a_good_line_after_a_bad_one_in_one_write_is_answered(served):
+    """Check a good line after a bad one in one write is answered."""
     _, socket, escaped = served
     replies = send(socket, b"garbage\n" + b'{"op": "reset", "id": 7}\n',
                    want=2)
@@ -118,6 +122,7 @@ def test_huge_time_steps_are_refused_and_the_module_keeps_stepping(
 
 
 def test_a_good_line_after_a_deeply_nested_one_is_answered(served):
+    """Check a good line after a deeply nested one is answered."""
     _, socket, escaped = served
     nested = b"[" * 100_000 + b"]" * 100_000 + b"\n"
     replies = send(socket, nested + b'{"op": "reset", "id": 8}\n', want=2)
@@ -137,6 +142,7 @@ def test_a_string_for_an_on_off_input_is_refused(served):
 
 
 def test_after_every_kind_of_junk_a_step_is_served(served):
+    """Check after every kind of junk a step is served."""
     _, socket, escaped = served
     junk = (b"x\n[1]\n{\"op\": \"reset\"}\n{\"id\": 4}\n\xff\n"
             b'{"a": 1}{"b": 2}\n')
@@ -161,6 +167,7 @@ def test_a_string_for_the_latch_override_is_refused(served):
 @pytest.mark.parametrize("clear", [["T-1", 1], [True], {"T-1": True}])
 def test_a_latch_override_that_is_not_a_list_of_ids_is_refused(
         served, clear):
+    """Check a latch override that is not a list of IDs is refused."""
     state, socket, _ = served
     state.applyEmergencyBrake()
     read(socket, timeout=0.2)  # the pull's own push
@@ -175,6 +182,7 @@ def test_a_latch_override_that_is_not_a_list_of_ids_is_refused(
     [1], "T-1", {"T-1": [1]}, {"T-1": None}, {"T-9": {}},
 ])
 def test_inputs_not_keyed_by_a_known_train_are_refused(served, inputs):
+    """Check inputs not keyed by a known train are refused."""
     _, socket, escaped = served
     request = json.loads(GOOD_STEP)
     request["inputs"] = inputs
@@ -184,7 +192,8 @@ def test_inputs_not_keyed_by_a_known_train_are_refused(served, inputs):
 
 
 def test_an_integer_too_large_for_a_float_gets_a_reply(served):
-    """It used to raise OverflowError, leaving the request unanswered."""
+    """It used to raise OverflowError, leaving the request unanswered.
+    """
     _, socket, escaped = served
     request = json.loads(GOOD_STEP)
     request["inputs"]["T-1"]["controller"]["power_cmd_w"] = 10**400

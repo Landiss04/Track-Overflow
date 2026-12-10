@@ -2,9 +2,9 @@
 
 Point-mass longitudinal dynamics for one fixed consist, per the Train
 Model backend design, section 1 and sections 5.1 to 5.95. State is SI
-internally. Temperature crosses the boundary in degrees Celsius and grade
-in degrees, the backend units; grade becomes radians where the physics
-uses it.
+internally. Temperature crosses the boundary in degrees Celsius and
+grade in degrees, the backend units; grade becomes radians where the
+physics uses it.
 
 Sites that take a default for an item the design leaves open are
 marked ``OPEN(<section>)``.
@@ -93,7 +93,8 @@ def _brakes_engaged(
     Args:
         service_cmd: The Train Controller's service brake command.
         emergency_cmd: The Train Controller's emergency brake command.
-        passenger_pulled: Whether the passenger emergency brake is pulled.
+        passenger_pulled: Whether the passenger emergency brake is
+        pulled.
         brake_failed: Whether Murphy has injected a brake failure.
 
     Returns:
@@ -144,22 +145,24 @@ class TrainModel:
             inputs=None, block_changed=False
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Protocol
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def step(self, dt: float, inputs: TrainModelInputs) -> TrainModelOutputs:
         """Advance one tick of length ``dt`` seconds.
 
         Args:
-            dt: Fixed sample period in seconds. Must be finite and positive.
+            dt: Fixed sample period in seconds. Must be finite and
+            positive.
             inputs: This tick's controller commands and track inputs.
 
         Returns:
             The outputs for this tick.
 
         Raises:
-            InvalidTimeStepError: If ``dt`` is nonfinite or not positive.
+            InvalidTimeStepError: If ``dt`` is nonfinite or not
+            positive.
             InvalidInputError: If numeric inputs are invalid.
         """
         self.validate_inputs(dt, inputs)
@@ -197,7 +200,8 @@ class TrainModel:
         grade_rad = math.radians(track.track_info.grade_deg)
         self._integrate(dt, inputs, grade_rad)
         if self._velocity_mps != 0.0:
-            # Historical model interlock, disabled; controller owns closure.
+            # Historical model interlock, disabled; controller owns
+            # closure.
             # self._door_left_open = False
             # self._door_right_open = False
             self._stop_drawn = False
@@ -210,7 +214,9 @@ class TrainModel:
 
     @staticmethod
     def validate_inputs(dt: float, inputs: TrainModelInputs) -> None:
-        """Validate a step without changing state, including test actions."""
+        """Validate a step without changing state, including test
+        actions.
+        """
         if not _is_number(dt) or not _is_finite(dt) or dt <= 0.0:
             raise InvalidTimeStepError(
                 f"dt must be finite and positive, got {dt!r}"
@@ -331,7 +337,8 @@ class TrainModel:
         )
 
     def set_failures(self, failures: FailureState) -> None:
-        """Apply a fault's discrete effects now; physics acts next step."""
+        """Apply a fault's discrete effects now; physics acts next step.
+        """
         self._failures = failures
         self._refresh_discrete_outputs()
 
@@ -341,7 +348,9 @@ class TrainModel:
         self._refresh_discrete_outputs()
 
     def clear_passenger_brake_for_test(self) -> None:
-        """Clear the latch for testing, without defining normal UI release."""
+        """Clear the latch for testing, without defining normal UI
+        release.
+        """
         self._passenger_ebrake_pulled = False
         self._pull_held_by_controller = False
         self._refresh_discrete_outputs()
@@ -353,9 +362,9 @@ class TrainModel:
             self._last_inputs, self._outputs.track.block_changed
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Physics
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _mass_kg(self) -> float:
         # Operating mass; crew counts toward it.
@@ -435,7 +444,8 @@ class TrainModel:
                 # base speed v_base = P / F_max rather than straddle it.
                 if v < v_base or (
                         v == v_base and resistance > cfg.f_max_n):
-                    # Force-limited: F_max is constant, so this is exact.
+                    # Force-limited: F_max is constant, so this is
+                    # exact.
                     v_next = v + h * (cfg.f_max_n - resistance) / m
                     if v_next > v_base:
                         h = min(h, (v_base - v) * m
@@ -525,9 +535,9 @@ class TrainModel:
         else:
             self._accel_mps2 = (drive - _sign(v) * hold) / m
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Blocks, passengers, cabin
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _detect_block_change(self, polarity: bool) -> bool:
         # OPEN(5.3): a block change is the tick polarity differs from
@@ -558,7 +568,8 @@ class TrainModel:
         if door_open and stopped and not self._stop_drawn:
             self._n_passengers -= self._rng.randint(0, self._n_passengers)
             self._stop_drawn = True
-        # Track Model sends boarding events only at stations. Train Model
+        # Track Model sends boarding events only at stations. Train
+        # Model
         # checks rest, doors, count and capacity without a station gate.
         # An ineligible event boards nobody and is not retained.
         if not (stopped and (door_left or door_right)):
@@ -573,9 +584,9 @@ class TrainModel:
             setpoint_c + (self._cabin_temp_c - setpoint_c) * decay
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Outputs
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _build_outputs(
         self, inputs: TrainModelInputs | None, block_changed: bool

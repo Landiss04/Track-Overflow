@@ -1,4 +1,6 @@
-"""A reply never waits on the journal file: records are queued and written beside it."""
+"""A reply never waits on the journal file: records are queued and
+written beside it.
+"""
 
 import json
 import threading
@@ -19,10 +21,12 @@ def shut_file(monkeypatch):
     real = Path.open
 
     class Slow:
+        """Simulate a slow journal writer."""
         def __init__(self, stream):
             self.stream = stream
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             assert release.wait(10), "file stall never released"
             return self.stream.write(data)
 
@@ -45,12 +49,14 @@ def shut_file(monkeypatch):
 
 
 def run(server, ticks, replies, done):
+    """Execute the fixture and collect its results."""
     for tick in ticks:
         replies.append(server.handle(request(tick))[0])
     done.set()
 
 
 def ticks_in(journal):
+    """Extract the recorded ticks from the journal."""
     return [
         json.loads(line)["request"]["tick"]
         for line in journal.read_bytes().splitlines()[1:]
@@ -58,6 +64,7 @@ def ticks_in(journal):
 
 
 def test_replies_do_not_wait_for_the_file(tmp_path, shut_file):
+    """Check replies do not wait for the file."""
     journal = tmp_path / "j"
     server = PiLinkServer(MODULE, journal)
     server.handle(hello())
@@ -78,11 +85,14 @@ def test_replies_do_not_wait_for_the_file(tmp_path, shut_file):
 def test_a_checkpoint_swap_neither_drops_nor_repeats_queued_records(
     tmp_path, shut_file, monkeypatch
 ):
+    """Check a checkpoint swap neither drops nor repeats queued records.
+    """
     monkeypatch.setattr(agent, "CHECKPOINT_TICKS", 3)
     journal = tmp_path / "j"
     server = PiLinkServer(MODULE, journal)
     server.handle(hello())
-    # Steps 1-7 are queued with the file shut; checkpoints are taken at 3
+    # Steps 1-7 are queued with the file shut; checkpoints are taken at
+    # 3
     # and 6 while records are still waiting to be written.
     replies, done = [], threading.Event()
     threading.Thread(
@@ -96,7 +106,8 @@ def test_a_checkpoint_swap_neither_drops_nor_repeats_queued_records(
     server.wait_durable()
     server.close()
     restored = PiLinkServer(MODULE, journal)
-    # Whatever is in the checkpoint plus the journal restores step 7 once.
+    # Whatever is in the checkpoint plus the journal restores step 7
+    # once.
     assert restored._applied == ["STEP", 17, 7]
     ticks = ticks_in(journal)
     assert ticks == sorted(set(ticks))

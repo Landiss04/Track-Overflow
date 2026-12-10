@@ -40,6 +40,7 @@ class At:
 
 
 def at(train_id: str, block_id: str, line: str = "Green") -> At:
+    """Build the occupancy fixture for the requested location."""
     return At(train_id, line, block_id)
 
 

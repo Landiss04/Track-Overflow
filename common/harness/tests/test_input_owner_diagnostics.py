@@ -57,7 +57,8 @@ def producer(occupancy):
 
 @pytest.fixture
 def edge_context():
-    """Provide a small fixed name map and actual layout device mapping."""
+    """Provide a small fixed name map and actual layout device mapping.
+    """
     names = BlockNames()
     names.learn(("RED I-25", "RED X-76", "GREEN D-28", "GREEN Z-150"))
     return names, TrackDevices.load()
@@ -67,6 +68,8 @@ def edge_context():
 def test_member_omission_equals_false_but_whole_field_is_required(
     edge, edge_context
 ):
+    """Check member omission equals false but whole field is required.
+    """
     names, devices = edge_context
 
     def mapped(occupancy):
@@ -98,6 +101,7 @@ def test_member_omission_equals_false_but_whole_field_is_required(
     [(hw_api, hw_wire, HwWireError), (sw_api, sw_wire, SwWireError)],
 )
 def test_missing_wire_fields_differ_from_valid_empty_lists(api, wire, error):
+    """Check missing wire fields differ from valid empty lists."""
     valid = wire.inputs_to_wire(api.TrackControllerInputs(time_s=18000.0))
     decoded = wire.inputs_from_wire(valid)
     assert decoded.track_model.occupied_blocks == frozenset()
@@ -113,6 +117,7 @@ def test_missing_wire_fields_differ_from_valid_empty_lists(api, wire, error):
 
 
 def test_normal_track_model_emits_every_loaded_block():
+    """Check normal track model emits every loaded block."""
     model = TrackModel(TrackConfig(layout_paths(), tickets_per_minute=0.0))
     out = encode_outputs(
         model.step(
@@ -130,6 +135,9 @@ def test_normal_track_model_emits_every_loaded_block():
 def test_hw_owned_and_adjacent_members_reach_authority_through_edges(
     edge_context,
 ):
+    """Check hardware owned and adjacent members reach authority through
+    edges.
+    """
     names, devices = edge_context
     module = HwTrackController()
     territory = load_territory_file(
@@ -213,6 +221,9 @@ AUTH_25 := NOT (OCC_25 OR CLOSED_25 OR OCC_76 OR CLOSED_76)
 def test_sw_own_members_replace_prior_snapshot_remote_namespace_unavailable(
     edge_context,
 ):
+    """Check software own members replace prior snapshot remote
+    namespace unavailable.
+    """
     names, devices = edge_context
     module = SwTrackController()
     for line in build_default_system():
@@ -228,7 +239,8 @@ def test_sw_own_members_replace_prior_snapshot_remote_namespace_unavailable(
     assert {"OCC_28", "CLOSED_28", "OCC_150", "CLOSED_150"} <= (
         card.input_names()
     )
-    # The next wayside's block beside this one is read; one beyond is not.
+    # The next wayside's block beside this one is read; one beyond is
+    # not.
     assert {"OCC_51", "CLOSED_51"} <= card.input_names()
     assert not {"OCC_52", "CLOSED_52"} & card.input_names()
     diagnostics = card.check_program(
@@ -268,7 +280,8 @@ def test_sw_own_members_replace_prior_snapshot_remote_namespace_unavailable(
         assert image["OCC_150"] is image["CLOSED_150"] is present
         assert "OCC_52" not in image and "CLOSED_52" not in image
     assert bits == [(True, True), (True, True), (False, False), (False, False)]
-    # A block missing from the input card reads clear, as one sent clear.
+    # A block missing from the input card reads clear, as one sent
+    # clear.
     sent_clear = card.build_scan_inputs()
     del card.occupancy["28"], card.closed["28"]
     assert card.build_scan_inputs() == sent_clear

@@ -16,6 +16,7 @@ from utils.harness_protocol import step_message
 
 
 def test_console_backend_direct_mutations_and_methods_reach_pi(tmp_path):
+    """Check console backend direct mutations and methods reach Pi."""
     from train_ctrl.backend import ConsoleBackend
 
     relay, replies, events, views, errors = make_relay(tmp_path)
@@ -56,6 +57,7 @@ def test_console_backend_direct_mutations_and_methods_reach_pi(tmp_path):
 
 
 def test_track_state_load_reload_report_and_maintenance(tmp_path):
+    """Check track state load reload report and maintenance."""
     from track_ctrl_hw.errors import InvalidInputError
     from track_ctrl_hw.state import TrackControllerState
     from track_ctrl_hw.territory import load_territory_file
@@ -93,7 +95,8 @@ def test_track_state_load_reload_report_and_maintenance(tmp_path):
         assert remote.snapshot().waysides[0].program is None
         state.loadProgram(str(plc))
         assert remote.snapshot().waysides[0].program is not None
-        # Not in maintenance yet: refused on the Pi, and nothing is held.
+        # Not in maintenance yet: refused on the Pi, and nothing is
+        # held.
         with pytest.raises(InvalidInputError):
             remote.set_switch(territory.wayside_id, "15", "reverse")
         inputs = TrackControllerInputs(
@@ -110,7 +113,8 @@ def test_track_state_load_reload_report_and_maintenance(tmp_path):
         assert snapshot.ticks == 1
         assert snapshot.waysides[0].report is not None
         assert snapshot.waysides[0].switch_requests
-        # The CTC Office commands switch 9, so 15 may be set by hand. It is
+        # The CTC Office commands switch 9, so 15 may be set by hand. It
+        # is
         # not replayed to a replaced Pi.
         remote.set_switch(territory.wayside_id, "15", "reverse")
         held = remote.snapshot().waysides[0].hand_switches
@@ -131,6 +135,7 @@ def test_track_state_load_reload_report_and_maintenance(tmp_path):
 
 
 def test_engineer_compound_action_precedes_queued_next_step(tmp_path):
+    """Check engineer compound action precedes queued next step."""
     from train_ctrl.backend import ConsoleBackend
 
     relay, replies, events, views, errors = make_relay(tmp_path)

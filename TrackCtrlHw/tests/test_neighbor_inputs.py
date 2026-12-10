@@ -1,4 +1,5 @@
-"""Shared neighbor state is read-only, line-scoped and adjacency-scoped."""
+"""Shared neighbor state is read-only, line-scoped and adjacency-scoped.
+"""
 
 from dataclasses import replace
 
@@ -13,6 +14,7 @@ from tests.support import DATA, complete, inputs
 
 
 def red_two():
+    """Construct the two-wayside fixture for the Red Line."""
     controller = HwTrackController()
     territory = load_territory_file(
         DATA / "waysides/red_wayside_2_integration_test.json")
@@ -21,6 +23,8 @@ def red_two():
 
 
 def test_neighbor_occupancy_and_closure_use_the_same_readonly_scope():
+    """Check neighbor occupancy and closure use the same readonly scope.
+    """
     controller, territory = red_two()
     assert {"OCC_76", "CLOSED_76"} <= input_names(territory)
     assert "CLOSED_80" not in input_names(territory)
@@ -51,6 +55,7 @@ AUTH_25 := NOT (OCC_76 OR CLOSED_76)
 @pytest.mark.parametrize("declaration", [
     "VAR_IN CLOSED_80", "VAR_OUT AUTH_76", "VAR_OUT CMD_76_0"])
 def test_neighbor_scope_cannot_be_extended_by_program(declaration):
+    """Check neighbor scope cannot be extended by program."""
     controller, territory = red_two()
     with pytest.raises(PlcError) as refused:
         controller.load_program(

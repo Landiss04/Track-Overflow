@@ -58,9 +58,15 @@ class _PipeServer(QLocalServer):
     tracks from the start.
     """
 
-    clientConnected = Signal(QLocalSocket)
+    clientConnected = Signal(QLocalSocket)  # noqa: N815
 
-    def incomingConnection(self, socketDescriptor: int) -> None:
+    # pylint: disable-next=invalid-name
+    def incomingConnection(  # noqa: N802
+        self,
+        # pylint: disable-next=invalid-name
+        socketDescriptor: int,  # noqa: N803
+    ) -> None:
+        """Adopt the socket for an incoming Qt connection."""
         socket = QLocalSocket(self)
         if socket.setSocketDescriptor(socketDescriptor):
             self.clientConnected.emit(socket)
@@ -118,7 +124,9 @@ class StimulusServer(QObject):
         return len(self._buffers)
 
     def start(self) -> bool:
-        """Begin listening. Returns ``False`` if the pipe cannot be opened."""
+        """Begin listening. Returns ``False`` if the pipe cannot be
+        opened.
+        """
         # A crashed run can leave the name registered; remove it so a
         # restart does not fail with "address in use".
         QLocalServer.removeServer(self._name)

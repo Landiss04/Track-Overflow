@@ -1,4 +1,5 @@
-"""The Green follower at 75/76 (CTC-3), across the CTC and the SW starter.
+"""The Green follower at 75/76 (CTC-3), across the CTC and the SW
+starter.
 
 This seeds owner-boundary snapshots, rather than relocating a live train
 in the physics loop. It reuses the SW starter tick helper (``sw_line``);
@@ -57,6 +58,7 @@ def authorities(ctc, occupied, switch_76):
 
 
 def test_green_follower_waits_on_75_then_runs():
+    """Check green follower waits on 75 then runs."""
     ctc = office()
     line = _Line()
     line.tick(occupied={"78"}, suggested={"78", "77"})

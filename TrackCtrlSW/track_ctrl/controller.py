@@ -6,10 +6,11 @@ boolean-only PLC program. Everything it exchanges is keyed by block
 it governs, in whole m/s and blocks. Numbers never enter the user's
 program: the input card gives it one bit per block for occupancy and
 closure and the suggested speed as five bits, ``SPD_n_b``. The program
-answers with one bit per block, ``AUTH_n``, deciding whether that block's
-train may go (1) or is sent speed 0 and authority 0 (0), and with the
-speed to send it, ``CMD_n_b``. The authority is always the CTC Office's
-number. The vital code clamps the speed to the block's posted limit.
+answers with one bit per block, ``AUTH_n``, deciding whether that
+block's train may go (1) or is sent speed 0 and authority 0 (0), and
+with the speed to send it, ``CMD_n_b``. The authority is always the CTC
+Office's number. The vital code clamps the speed to the block's posted
+limit.
 
 The program also drives the wayside's switches, signals and crossings,
 all as bits. The vital code (:mod:`track_ctrl.vital`), PLC code too, is
@@ -117,15 +118,17 @@ class TrackController:
         #: what tells two waysides' block 12 apart at the boundary.
         self.line = line
 
-        # --- the input card: what the wayside is told ---------------------
+        # --- the input card: what the wayside is told -----------------
         self.occupancy: dict[str, bool] = {
             block.block_id: False for block in blocks
         }
         self.closed: dict[str, bool] = {
             block.block_id: False for block in blocks
         }
-        #: Occupancy and closure of the next wayside's blocks a train here
-        #: may move straight on to (``ControllerConfig.neighbour_blocks``).
+        #: Occupancy and closure of the next wayside's blocks a train
+        #: here
+        #: may move straight on to
+        #: (``ControllerConfig.neighbour_blocks``).
         #: Read-only: another wayside drives them.
         self.neighbour_occupancy: dict[str, bool] = {
             block_id: False for block_id in config.neighbour_blocks
@@ -137,12 +140,14 @@ class TrackController:
         #: m/s, authority in blocks)``. A block that is not listed sends
         #: nothing, and gets no track circuit.
         self.suggestions: dict[str, tuple[int, int]] = {}
-        #: Block id -> train id, for display only. Not visible to the PLC.
+        #: Block id -> train id, for display only. Not visible to the
+        #: PLC.
         self.trains: dict[str, str] = {}
         #: Switch id -> the Track Model's read-back, True for reverse. A
         #: switch with no report is decoded as normal.
         self.switch_reverse: dict[str, bool] = {}
-        #: From the CTC Office, system-wide. Not a control of this module.
+        #: From the CTC Office, system-wide. Not a control of this
+        #: module.
         self.maintenance = False
         #: Switch id -> position the CTC Office commands, True for
         #: reverse. Sent only in maintenance mode.
@@ -154,7 +159,7 @@ class TrackController:
         self.route_requests: dict[str, bool] = {}
         self.manual_switches: dict[str, bool] = {}
 
-        # --- the output state: what the last scan drove --------------------
+        # --- the output state: what the last scan drove ---------------
         #: Only for blocks the CTC Office sent a suggestion for, as
         #: ``(speed in m/s, authority in blocks)``.
         self.track_circuits: dict[str, tuple[int, int]] = {}
@@ -172,7 +177,8 @@ class TrackController:
         #: newly committed program clears it.
         self.channel_fault = ""
 
-        # The territory never changes, so neither do its names: worked out
+        # The territory never changes, so neither do its names: worked
+        # out
         # once, not on every scan.
         speed_bits = range(vital.SPEED_BITS)
         self._block_names = tuple(
@@ -217,10 +223,16 @@ class TrackController:
 
     @property
     def span(self) -> str:
-        """The blocks governed, as labelled runs: ``A1 – I50, X145 – Z150``."""
+        """The blocks governed, as labelled runs: ``A1 – I50, X145 –
+        Z150``.
+        """
         label = {int(b.block_id): b.label for b in self.blocks}
         return ", ".join(
-            label[first] if first == last else f"{label[first]} – {label[last]}"
+            (
+                label[first]
+                if first == last
+                else f"{label[first]} – {label[last]}"
+            )
             for first, last in _runs(sorted(label))
         )
 
@@ -228,7 +240,7 @@ class TrackController:
         """The boundary key of one of this wayside's blocks."""
         return BlockKey(self.line, block_id)
 
-    # --- the controller's I/O --------------------------------------------
+    # --- the controller's I/O -----------------------------------------
 
     def input_names(self) -> frozenset[str]:
         """Every name a program may declare ``VAR_IN`` for."""
@@ -341,7 +353,7 @@ class TrackController:
         """Every diagnostic a program has: its own, and its fit here."""
         return program.diagnostics + self.check_program(program)
 
-    # --- committed program ------------------------------------------------
+    # --- committed program --------------------------------------------
 
     @property
     def program(self) -> Program | None:
@@ -383,10 +395,11 @@ class TrackController:
         restrictive outputs rather than running stale logic.
 
         ``checksum`` is the sender's SHA-256 of the program it checked:
-        whole, or its first 12 or more hex digits. The program is installed
-        only if it is exactly that one. Otherwise it is refused, and the
-        program already running stays, so a program changed after it was
-        run, approved or sent never reaches the track.
+        whole, or its first 12 or more hex digits. The program is
+        installed only if it is exactly that one. Otherwise it is
+        refused, and the program already running stays, so a program
+        changed after it was run, approved or sent never reaches the
+        track.
         """
         if checksum is not None:
             problem = checksum_problem(source, checksum)
@@ -417,7 +430,7 @@ class TrackController:
         del self.history[HISTORY_DEPTH:]
         return entry
 
-    # --- scanning ----------------------------------------------------------
+    # --- scanning -----------------------------------------------------
 
     def build_scan_inputs(self) -> dict[str, bool]:
         """Assemble the boolean input image for one scan.
@@ -578,8 +591,8 @@ class TrackController:
 
         Every block the CTC Office suggested something for is told to
         stop, every signal is red, every crossing is active, and every
-        switch is left where the Track Model reports it. With no report it
-        keeps its last command, normal before any.
+        switch is left where the Track Model reports it. With no report
+        it keeps its last command, normal before any.
         """
         self.holding = reason
         self.track_circuits = {each: (0, 0) for each in self.suggestions}
@@ -595,13 +608,14 @@ class TrackController:
         self.log = ()
 
     def scan(self) -> None:
-        """Run the committed program and drive the result to the track."""
+        """Run the committed program and drive the result to the track.
+        """
         if self._program is None or self.channel_fault:
             self.hold(self.not_ready_reason)
             return
         self._run(self._program)
 
-    # --- physical inputs ---------------------------------------------------
+    # --- physical inputs ----------------------------------------------
     #
     # These are the writes the Track Model and the CTC Office make onto
     # the input card. They validate here, at the module boundary, so a
@@ -620,7 +634,8 @@ class TrackController:
             )
 
     def set_occupancy(self, block_id: str, occupied: bool) -> None:
-        """Set train presence on one owned block, from the Track Model."""
+        """Set train presence on one owned block, from the Track Model.
+        """
         self._require_block(block_id)
         self.occupancy[block_id] = occupied
         if occupied:
@@ -691,7 +706,8 @@ class TrackController:
         authority_blocks: float | None = None,
     ) -> None:
         """Set the same suggestion on every owned block."""
-        # Validate once, before changing any block, so a bad value leaves
+        # Validate once, before changing any block, so a bad value
+        # leaves
         # the whole territory as it was.
         if speed_mps is not None:
             _whole(speed_mps, "suggested speed")
@@ -719,7 +735,9 @@ class TrackController:
     def set_ctc_switch_command(
         self, switch_id: str, reverse: bool | None
     ) -> None:
-        """Set, or with ``None`` withdraw, the CTC's command for a switch."""
+        """Set, or with ``None`` withdraw, the CTC's command for a
+        switch.
+        """
         self._require_switch(switch_id)
         if reverse is None:
             self.ctc_switch_commands.pop(switch_id, None)
@@ -736,7 +754,7 @@ class TrackController:
         else:
             self.route_requests[switch_id] = reverse
 
-    # --- log ----------------------------------------------------------------
+    # --- log ----------------------------------------------------------
 
     def _format_log(self, values: Mapping[str, bool]) -> list[str]:
         """Render one scan as terminal lines, inputs then outputs."""
@@ -803,10 +821,12 @@ class TrackController:
         return lines
 
 
-# --- the starter program ----------------------------------------------------
+# --- the starter program ----------------------------------------------
 
 def _runs(numbers: list[int]) -> list[tuple[int, int]]:
-    """Group sorted block numbers into contiguous ``(first, last)`` runs."""
+    """Group sorted block numbers into contiguous ``(first, last)``
+    runs.
+    """
     runs: list[tuple[int, int]] = []
     for number in numbers:
         if runs and number == runs[-1][1] + 1:
@@ -817,7 +837,8 @@ def _runs(numbers: list[int]) -> list[tuple[int, int]]:
 
 
 def _declare(keyword: str, prefix: str, numbers: list[int]) -> list[str]:
-    """Declaration lines for ``prefix_n`` over ``numbers``, as ranges."""
+    """Declaration lines for ``prefix_n`` over ``numbers``, as ranges.
+    """
     names = [
         f"{prefix}_{first}" if first == last else f"{prefix}_{first}..{last}"
         for first, last in _runs(numbers)
@@ -828,7 +849,8 @@ def _declare(keyword: str, prefix: str, numbers: list[int]) -> list[str]:
 def _declare_speeds(
     keyword: str, prefix: str, numbers: list[int]
 ) -> list[str]:
-    """Declaration lines for the speed bits of ``numbers``, six a line."""
+    """Declaration lines for the speed bits of ``numbers``, six a line.
+    """
     names = [f"{prefix}_{n}_0..{vital.SPEED_BITS - 1}" for n in numbers]
     return [
         f"{keyword:<8} " + " ".join(names[at:at + 6])
@@ -890,8 +912,8 @@ def _switch_rule(config: ControllerConfig, sid: str) -> list[str]:
     )
     if not mine(point):
         return [title, f"// Block {point} is another wayside's, so a train "
-                       "on the points cannot be", "// seen: held where it "
-                       "stands."] + held
+                "on the points cannot be", "// seen: held where it "
+                "stands."] + held
     if not after(point):
         return [title, "// The layout gives no direction of travel: held "
                        "where it stands."] + held
@@ -907,9 +929,12 @@ def _switch_rule(config: ControllerConfig, sid: str) -> list[str]:
     wants: dict[bool, list[str]] = {False: [], True: []}
     unseen: set[bool] = set()
     # A train on the fixed side is only known to be coming to the points
-    # where the layout runs that block one way, into the points. Where it
-    # runs both ways (a bidirectional section, as at switch 76 with 78), a
-    # train there may be heading away, and setting the switch for it would
+    # where the layout runs that block one way, into the points. Where
+    # it
+    # runs both ways (a bidirectional section, as at switch 76 with 78),
+    # a
+    # train there may be heading away, and setting the switch for it
+    # would
     # throw it behind an outbound train. There the CTC Office's route
     # request sets the switch; the program does not guess.
     facing_one_way = point in after(fixed) and fixed not in after(point)
@@ -971,7 +996,8 @@ def _switch_rule(config: ControllerConfig, sid: str) -> list[str]:
 
 
 def _count_lines(guard: CountGuard) -> list[str]:
-    """``FULL_g``: more than ``limit`` of the guard's blocks are occupied.
+    """``FULL_g``: more than ``limit`` of the guard's blocks are
+    occupied.
 
     A program has no numbers, so it counts along the blocks:
     ``CNT_n_k`` is 1 when at least ``k`` of them up to block ``n`` are
@@ -1004,8 +1030,9 @@ def _count_lines(guard: CountGuard) -> list[str]:
 
 def _guard_lines(guard: LoopGuard) -> list[str]:
     """``DRAIN_g``: a train is in the loop's first blocks while another
-    approaches the two-way section it drains through; the approach blocks
-    are then held. ``SET_g``: ``DRAIN_g`` and the section clear; the
+    approaches the two-way section it drains through; the approach
+    blocks are then held. ``SET_g``: ``DRAIN_g`` and the section clear;
+    the
     switches are then set for the way out."""
     def occupied(blocks: tuple[str, ...]) -> str:
         return " OR ".join(f"OCC_{b}" for b in blocks)
@@ -1029,14 +1056,15 @@ def _guard_lines(guard: LoopGuard) -> list[str]:
 
 
 def _ctc_first(config: ControllerConfig, sid: str, own: str) -> str:
-    """What drives switch ``sid``, in order: the CTC Office's maintenance
+    """What drives switch ``sid``, in order: the CTC Office's
+    maintenance
     command, then a loop guard draining its loop (``SET_g``), then the
     CTC Office's route request, then ``own``, the starter's rule.
 
     A train on the points locks the switch first of all, but that is the
-    vital code's, not the program's. A request is skipped when the leg it
-    asks for is closed (``CLOSED_n``); a leg this wayside does not read
-    is taken as open.
+    vital code's, not the program's. A request is skipped when the leg
+    it asks for is closed (``CLOSED_n``); a leg this wayside does not
+    read is taken as open.
     """
     _, normal_end, reverse_end = config.switches[sid]
 
@@ -1175,10 +1203,13 @@ def default_program_source(controller: TrackController) -> str:
     # travel. A block with no train that still has a suggestion is the
     # next block of the train beside it, preloaded by the CTC Office so
     # the train finds its values there as it enters (truth
-    # signals/track-signal, suggested-speed). Holding on the block behind
+    # signals/track-signal, suggested-speed). Holding on the block
+    # behind
     # would stall every train that is followed closely: each holds the
-    # next, and none can move. Where the layout joins two blocks both ways
-    # (a bidirectional section) the direction is not known to the program,
+    # next, and none can move. Where the layout joins two blocks both
+    # ways
+    # (a bidirectional section) the direction is not known to the
+    # program,
     # so each holds for the other.
     lines += [
         "",

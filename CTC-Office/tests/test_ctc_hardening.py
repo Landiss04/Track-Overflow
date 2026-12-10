@@ -46,7 +46,9 @@ def _occupancy(*blocks: Any) -> CtcInputs:
 
 class NumberTest(unittest.TestCase):
 
+    """Exercise number."""
     def test_huge_numbers_are_rejected(self) -> None:
+        """Check huge numbers are rejected."""
         ctc = ready_office()
         with self.assertRaises(InvalidTimeStepError):
             ctc.step(HUGE, CtcInputs())
@@ -56,6 +58,7 @@ class NumberTest(unittest.TestCase):
                 "destination_block_id": "5", "arrival_s": HUGE})
 
     def test_elapsed_time_stays_finite(self) -> None:
+        """Check elapsed time stays finite."""
         ctc = ready_office()
         ctc.step(1e308, CtcInputs())
         with self.assertRaises(InvalidTimeStepError):
@@ -63,6 +66,7 @@ class NumberTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().elapsed_s, 1e308)
 
     def test_ticket_sales_are_bounded(self) -> None:
+        """Check ticket sales are bounded."""
         ctc = ready_office()
         for tickets in (MAX_TICKETS + 1, 2**63, -1):
             with self.subTest(tickets=tickets), \
@@ -78,6 +82,7 @@ class ShapeTest(unittest.TestCase):
     are read, and change nothing."""
 
     def test_wrong_types_are_rejected(self) -> None:
+        """Check wrong types are rejected."""
         ctc = ready_office()
         before = ctc.snapshot()
         for bad in (None, {}, _occupancy(None), _occupancy("abc"),
@@ -93,6 +98,7 @@ class ShapeTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot(), before)
 
     def test_lists_are_taken_as_tuples(self) -> None:
+        """Check lists are taken as tuples."""
         ctc = ready_office()
         listed = [BlockOccupancy("Green", "5", True)]
         ctc.step(DT_S, CtcInputs(track_controller=TrackControllerInputs(
@@ -104,7 +110,9 @@ class ShapeTest(unittest.TestCase):
 
 class ReportTest(unittest.TestCase):
 
+    """Exercise report."""
     def test_train_ids(self) -> None:
+        """Check train IDs."""
         ctc = ready_office()
         for bad in ("T\n1", "T\x001", "T" * (MAX_TRAIN_ID_LENGTH + 1)):
             with self.subTest(train_id=bad):
@@ -119,6 +127,7 @@ class ReportTest(unittest.TestCase):
 
 class ScheduleTest(unittest.TestCase):
 
+    """Exercise schedule."""
     def _parse(self, lines: Any) -> None:
         parse_schedule({"time_unit": "s", "lines": lines})
 
@@ -128,6 +137,7 @@ class ScheduleTest(unittest.TestCase):
                 "stops": [{"block_id": "5", "arrival_s": t} for t in times]}
 
     def test_malformed_files_are_schedule_errors(self) -> None:
+        """Check malformed files are schedule errors."""
         for lines in ([None], "abc", [{"line": "Green", "trains": None}],
                       [{"line": "Green", "trains": [None]}],
                       [{"line": "Green", "trains": [
@@ -137,6 +147,7 @@ class ScheduleTest(unittest.TestCase):
                 self._parse(lines)
 
     def test_duplicate_trains_and_backward_times(self) -> None:
+        """Check duplicate trains and backward times."""
         with self.assertRaisesRegex(ScheduleError, "listed twice"):
             self._parse([{"line": "Green", "trains": [
                 self._train("1", 0), self._train("1", 60)]}])
@@ -145,6 +156,7 @@ class ScheduleTest(unittest.TestCase):
                 self._train("1", 60, 30)]}])
 
     def test_module_refuses_a_run_with_no_stops(self) -> None:
+        """Check module refuses a run with no stops."""
         ctc = ready_office()
         with self.assertRaisesRegex(InvalidInputError, "no stops"):
             ctc.load_schedule(Schedule("x", (

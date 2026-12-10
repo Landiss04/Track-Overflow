@@ -29,10 +29,11 @@ been assigned this scan yields ``False`` and raises a warning: an
 undefined read must not be able to produce a permissive output.
 
 Each statement is compiled twice, by different algorithms, as on the
-hardware variant. Channel A (``Program.scan``) parses by recursive descent
-into a tree. Channel B (``Program.scan_b``) parses with the shunting-yard
-algorithm into postfix code and runs that on a stack. The wayside runs both
-on every scan, and holds every output fail-safe when they disagree.
+hardware variant. Channel A (``Program.scan``) parses by recursive
+descent into a tree. Channel B (``Program.scan_b``) parses with the
+shunting-yard algorithm into postfix code and runs that on a stack. The
+wayside runs both on every scan, and holds every output fail-safe when
+they disagree.
 """
 
 from __future__ import annotations
@@ -72,7 +73,9 @@ class Diagnostic:
 
     def format(self) -> str:
         """Render as a single terminal line."""
-        return f"{self.severity.upper():<7} line {self.line:>3}  {self.message}"
+        return (
+            f"{self.severity.upper():<7} line {self.line:>3}  {self.message}"
+        )
 
 
 # --- expression tree -------------------------------------------------
@@ -230,7 +233,7 @@ def _python(node: Expression) -> str:
     return "(" + joiner.join(_python(each) for each in reversed(terms)) + ")"
 
 
-# --- channel B: postfix code, run on a stack ---------------------------
+# --- channel B: postfix code, run on a stack --------------------------
 
 #: ``("push", "1")`` pushes a constant, ``("load", NAME)`` a value, and
 #: ``("op", OPERATOR)`` applies an operator to the top of the stack.
@@ -339,7 +342,8 @@ class Program:
     number: int = 0
     file_name: str = ""
     committed_at: str = ""
-    #: Channel B's code for each assignment: ``(target, code)``, in order.
+    #: Channel B's code for each assignment: ``(target, code)``, in
+    #: order.
     postfix: tuple[tuple[str, tuple[Instruction, ...]], ...] = ()
 
     @property
@@ -380,8 +384,8 @@ class Program:
     def scan_b(self, inputs: Mapping[str, bool]) -> dict[str, bool]:
         """Channel B: the same scan on separately compiled code.
 
-        Returns the declared outputs, which are what the wayside compares
-        with channel A's.
+        Returns the declared outputs, which are what the wayside
+        compares with channel A's.
         """
         values = {name: inputs.get(name, False) for name in self.inputs}
         self._stack_run(values)
@@ -400,7 +404,8 @@ class Program:
         return scope["run"]
 
     def prepare(self) -> None:
-        """Make both channels' code now, rather than on the first scan."""
+        """Make both channels' code now, rather than on the first scan.
+        """
         self._flat, self._stack_run
 
     @cached_property
@@ -598,7 +603,8 @@ def _expand_range(start: str, end: str, line: int) -> list[str]:
         return [f"{prefix}{value}" for value in range(low, high + 1)]
 
     # Letters keep their case, and both ends must be the same case: the
-    # language is shared with the HW variant, which reads it the same way.
+    # language is shared with the HW variant, which reads it the same
+    # way.
     if (
         len(first) == 1 and len(tail) == 1
         and first.isalpha() and tail.isalpha()
@@ -609,7 +615,8 @@ def _expand_range(start: str, end: str, line: int) -> list[str]:
             raise PlcSyntaxError(line, f"range {start}..{end} runs backwards")
         return [f"{prefix}{chr(value)}" for value in range(low, high + 1)]
 
-    raise PlcSyntaxError(line, f"range {start}..{end} is not letters or digits")
+    raise PlcSyntaxError(
+        line, f"range {start}..{end} is not letters or digits")
 
 
 def compile_program(source: str) -> Program:
@@ -620,7 +627,8 @@ def compile_program(source: str) -> Program:
     assigned on an earlier line is reported here, statically, so it is
     caught whatever the inputs happen to be. A program with any
     diagnostic, warning or error, must not be committed
-    (``blocks_commit``); a program with any error-severity diagnostic must
+    (``blocks_commit``); a program with any error-severity diagnostic
+    must
     not be committed; ``has_errors`` reports that.
     """
     inputs: list[str] = []
@@ -769,7 +777,7 @@ def has_errors(diagnostics: tuple[Diagnostic, ...]) -> bool:
     return any(item.severity == SEVERITY_ERROR for item in diagnostics)
 
 
-# --- program checksums ------------------------------------------------------
+# --- program checksums ------------------------------------------------
 
 #: The fewest hex digits of a SHA-256 an expected checksum may give: the
 #: 12 of the fingerprint every report and window shows.
@@ -789,7 +797,8 @@ def source_checksum(source: str) -> str:
 def checksum_problem(source: str, expected: str) -> str:
     """Why ``source`` does not have the checksum ``expected``, or "".
 
-    ``expected`` is the sender's SHA-256 of the program, whole or its first
+    ``expected`` is the sender's SHA-256 of the program, whole or its
+    first
     12 or more hex digits. A program that arrives changed, by a fault on
     the way or an edit after it was run or approved, does not match, and
     must not be installed.

@@ -1,4 +1,5 @@
-"""Install Paperbird's module artwork or the shared Track Overflow logo."""
+"""Install Paperbird's module artwork or the shared Track Overflow logo.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ _APP_ID_PREFIX = "TrackOverflow"
 
 
 def module_icon(module: str | None = None) -> QIcon:
-    """Load a module's icon, with the Track Overflow logo as a fallback."""
+    """Load a module's icon, with the Track Overflow logo as a fallback.
+    """
     if module is not None:
         path = ICON_DIR / f"{module}.png"
         if path.is_file():

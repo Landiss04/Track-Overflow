@@ -18,7 +18,6 @@ from track_model.interface import (
 from track_model.model import IDLE_NO_SUPPLY_S, MAX_WAITING, TrackModel
 from tests.helpers import (
     DT_S,
-    LAYOUT_PATHS,
     OVERSHOOT_M,
     make_inputs,
     make_model,
@@ -35,7 +34,8 @@ def cmd(**kwargs: object) -> TrackControllerCommands:
 def drive(model: TrackModel, train_id: str, block_id: str,
           offset_m: float | None = None,
           controller: TrackControllerCommands | None = None) -> str:
-    """Report ``offset_m`` in ``block_id``; return the train's new block.
+    """Report ``offset_m`` in ``block_id``; return the train's new
+    block.
 
     With no offset, report one that just crosses the block's end.
     """
@@ -47,9 +47,9 @@ def drive(model: TrackModel, train_id: str, block_id: str,
     return out.train_feeds[train_id].track_info.block_id
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Commands become states
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_commands_become_states() -> None:
     """Check every Track Controller command against its read-back."""
@@ -62,7 +62,8 @@ def test_commands_become_states() -> None:
     assert out.switch_states["BLUE A-5"] is SwitchPosition.REVERSE
     assert out.crossing_states["BLUE A-3"] is True
     assert out.signal_states["BLUE A-5"] is SignalAspect.GREEN
-    # Heaters are the Track Model's own (D026): see test_heaters_and_failures.
+    # Heaters are the Track Model's own (D026): see
+    # test_heaters_and_failures.
 
 
 def test_absent_commands_keep_their_last_value() -> None:
@@ -83,9 +84,9 @@ def test_devices_start_at_safe_defaults() -> None:
     assert set(out.failure_status.values()) == {TrackFailure.NONE}
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Per-train feed
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_feed_carries_the_block_and_track_circuit() -> None:
     """Check Track Info, commanded speed, authority and beacon."""
@@ -106,7 +107,8 @@ def test_feed_carries_the_block_and_track_circuit() -> None:
 
 
 def test_speed_and_authority_come_from_the_occupied_block() -> None:
-    """Check both change as the train enters a block with other values."""
+    """Check both change as the train enters a block with other values.
+    """
     model = make_model()
     commands = cmd(
         commanded_speed_mps={"BLUE A-3": 10, "BLUE A-4": 5},
@@ -150,7 +152,8 @@ def test_speed_and_authority_last_one_tick() -> None:
 
 def test_a_value_for_an_empty_block_is_not_kept_for_a_later_train() -> (
         None):
-    """Check a block commanded before its train arrives keeps nothing."""
+    """Check a block commanded before its train arrives keeps nothing.
+    """
     model = make_model()
     model.step(DT_S, make_inputs(controller=cmd(
         commanded_speed_mps={"GREEN A-3": 9.0},
@@ -172,7 +175,8 @@ def test_two_trains_in_one_block_get_the_same_signal() -> None:
 
 
 def test_uncommanded_block_sends_zero_and_no_authority() -> None:
-    """Check a block with no command yet carries 0 m/s and no authority."""
+    """Check a block with no command yet carries 0 m/s and no authority.
+    """
     out = make_model().step(DT_S, make_inputs({"T1": report("BLUE A-2")}))
     signal = out.train_feeds["T1"].track_signal
     assert signal.commanded_speed_mps == 0
@@ -186,9 +190,9 @@ def test_no_beacon_away_from_stations() -> None:
     assert out.train_feeds["T1"].beacon is None
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Occupancy and block movement
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_offset_inside_the_block_does_not_move_the_train() -> None:
     """Check occupancy and position for an offset short of the end."""
@@ -200,7 +204,8 @@ def test_offset_inside_the_block_does_not_move_the_train() -> None:
 
 
 def test_offset_past_the_end_advances_and_flips_polarity() -> None:
-    """Check that occupancy moves and polarity reverses at a boundary."""
+    """Check that occupancy moves and polarity reverses at a boundary.
+    """
     model = make_model()
     first = model.step(DT_S, make_inputs({"T1": report("BLUE A-3", 1.0)}))
     end = past_end(model, "BLUE A-3")
@@ -261,7 +266,8 @@ def test_slow_rollback_stays_in_the_block_it_rolled_into() -> None:
 
 
 def test_forward_overshoot_is_carried_into_the_next_block() -> None:
-    """Check the distance past a block's end counts in the next block."""
+    """Check the distance past a block's end counts in the next block.
+    """
     model = make_model()
     drive(model, "T1", "BLUE A-3", 1.0)
     assert drive(model, "T1", "BLUE A-3", 52.0) == "BLUE A-4"
@@ -300,7 +306,8 @@ def test_rollback_through_a_switch_follows_its_position() -> None:
 def test_train_takes_the_commanded_leg(
     position: SwitchPosition, expected: str
 ) -> None:
-    """Check that a train follows the switch the Track Controller set."""
+    """Check that a train follows the switch the Track Controller set.
+    """
     model = make_model()
     switch = cmd(switch_commands={"BLUE A-5": position})
     drive(model, "T1", "BLUE A-4", 1.0, switch)
@@ -347,12 +354,13 @@ def test_block_changed_is_recorded_not_used() -> None:
     assert out.train_feeds["T1"].track_info.block_id == "BLUE A-3"
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Signal seen on entry
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_signal_seen_every_tick_and_a_change_reaches_it() -> None:
-    """Check the light ahead is sent every tick, so a change to it reaches
+    """Check the light ahead is sent every tick, so a change to it
+    reaches
     the train while it is still in the block (TM-2, B1)."""
     model = make_model()
     yellow = cmd(signal_commands={"BLUE A-5": SignalAspect.YELLOW})
@@ -379,9 +387,9 @@ def test_an_ordinary_block_still_sees_the_light_ahead() -> None:
     assert out.signal_seen["T1"] is SignalAspect.RED
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Tickets and boarding
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def _one_each(model: TrackModel) -> dict[str, int]:
     # One ticket for every station, pooled by name.
@@ -392,7 +400,9 @@ def _one_each(model: TrackModel) -> dict[str, int]:
 
 
 def test_ticket_sales_go_to_the_ctc_office() -> None:
-    """Check one sale per station per tick, by station, at probability 1."""
+    """Check one sale per station per tick, by station, at probability
+    1.
+    """
     model = make_model(tickets_per_minute=600.0)
     out = model.step(DT_S, make_inputs())
     assert dict(out.ctc.tickets_sold_now) == _one_each(model)
@@ -430,11 +440,14 @@ def test_ticket_sales_are_reproducible_with_a_seed() -> None:
 
 
 def test_ticket_rate_holds_at_any_tick_length() -> None:
-    """Check sales are time-based: 12 a minute per station
-    holds whether the tick is 0.1 s or 0.5 s (TM-1). Measured over the
-    first minute, before the wait at a station changes the rate."""
+    """Check the ticket rate stays constant across tick lengths.
+
+    Measure the first minute, before station wait changes the configured
+    rate of 12 tickets per station per minute (TM-1).
+    """
+    tickets_per_station_per_minute = 12.0
     for dt in (0.1, 0.5):
-        model = make_model(12.0, seed=3)
+        model = make_model(tickets_per_station_per_minute, seed=3)
         sold: dict[str, int] = {}
         for _ in range(round(60 / dt)):
             for station, count in model.step(
@@ -445,7 +458,8 @@ def test_ticket_rate_holds_at_any_tick_length() -> None:
 
 
 def _total_sales(trains: dict, ticks: int = 300) -> int:
-    # Same seed every run, so the dice are the same and only the rate differs.
+    # Same seed every run, so the dice are the same and only the rate
+    # differs.
     model = make_model(tickets_per_minute=30.0, seed=3)
     return sum(
         sum(model.step(DT_S, make_inputs(trains))
@@ -479,7 +493,8 @@ def test_faster_trains_raise_sales_more_than_stopped_ones() -> None:
 
 
 def test_no_tickets_sell_until_a_train_is_on_the_line() -> None:
-    """Check demand starts only once a train has appeared on the line."""
+    """Check demand starts only once a train has appeared on the line.
+    """
     model = make_model(tickets_per_minute=600.0, demand_open=False)
     for _ in range(20):
         out = model.step(DT_S, make_inputs())
@@ -488,7 +503,9 @@ def test_no_tickets_sell_until_a_train_is_on_the_line() -> None:
 
 
 def test_demand_opens_per_line_and_stays_open() -> None:
-    """Check a BLUE train opens BLUE only, and demand survives its leaving."""
+    """Check a BLUE train opens BLUE only, and demand survives its
+    leaving.
+    """
     model = make_model(tickets_per_minute=600.0, demand_open=False)
     out = model.step(DT_S, make_inputs(
         {"T1": report("BLUE B-10", 1.0, speed_mps=5.0)}))
@@ -499,7 +516,8 @@ def test_demand_opens_per_line_and_stays_open() -> None:
 
 
 def test_the_wait_is_timed_from_when_demand_opens() -> None:
-    """Check a late first train does not start with a long-wait penalty."""
+    """Check a late first train does not start with a long-wait penalty.
+    """
     model = make_model(demand_open=False)
     for _ in range(int(1000 / DT_S)):
         model.step(DT_S, make_inputs())
@@ -508,7 +526,9 @@ def test_the_wait_is_timed_from_when_demand_opens() -> None:
 
 
 def test_a_train_idle_for_two_minutes_adds_no_demand() -> None:
-    """Check a stuck train stops counting, and counts again once it moves."""
+    """Check a stuck train stops counting, and counts again once it
+    moves.
+    """
     model = make_model(tickets_per_minute=30.0)
     stuck = {"T1": report("BLUE B-10", 1.0, speed_mps=0.0, capacity=200)}
     model.step(DT_S, make_inputs(stuck))
@@ -537,7 +557,8 @@ def test_the_queue_at_a_station_is_capped() -> None:
 
 
 def test_a_long_wait_makes_people_give_up() -> None:
-    """Check the rate rises while a crowd builds, then falls below base."""
+    """Check the rate rises while a crowd builds, then falls below base.
+    """
     model = make_model()
     model._elapsed_s = 30.0
     assert model._wait_factor("B") == 1.0
@@ -568,7 +589,8 @@ def test_moving_train_does_not_board() -> None:
 
 
 def test_closed_doors_board_nobody_and_keep_the_queue() -> None:
-    """Check a stopped train with doors shut takes no one off the queue."""
+    """Check a stopped train with doors shut takes no one off the queue.
+    """
     model = make_model(tickets_per_minute=600.0)
     out = model.step(DT_S, make_inputs(
         {"T1": report("BLUE B-10", 1.0, speed_mps=0.0)}))
@@ -576,9 +598,9 @@ def test_closed_doors_board_nobody_and_keep_the_queue() -> None:
     assert model.snapshot().waiting_passengers["B"] == 1
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Integration with the Train Model
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_report_with_no_block_yet_is_ignored() -> None:
     """Check a train reporting block "" is skipped, not a rejected tick.
@@ -600,12 +622,13 @@ def test_train_reporting_no_block_leaves_the_track() -> None:
     assert not out.controller.block_occupancy["GREEN A-1"]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Failures, environment and test-only commands
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_failure_reaches_the_outputs_between_steps() -> None:
-    """Check that an injected failure is reported before the next step."""
+    """Check that an injected failure is reported before the next step.
+    """
     model = make_model()
     model.step(DT_S, make_inputs())
     model.set_block_failure("GREEN A-1", TrackFailure.BROKEN_RAIL)
@@ -643,9 +666,9 @@ def test_reset_clears_trains_and_commands() -> None:
         SwitchPosition.NORMAL)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Rejected input
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("bad_inputs", [
     make_inputs({"T1": report("NOWHERE 1")}),

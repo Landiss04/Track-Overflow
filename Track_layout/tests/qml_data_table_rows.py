@@ -1,7 +1,8 @@
 """``ui/DataTable.qml`` keeps its row widgets when the row count drops.
 
 Run by ``test_data_table_rows.py`` in a process of its own: the other
-tests start a ``QCoreApplication``, and a GUI application cannot follow it.
+tests start a ``QCoreApplication``, and a GUI application cannot follow
+it.
 
 Switching the Track Model between lines changes the table from 150 rows
 to 76 and back. Destroying and re-creating the dropped rows (a button

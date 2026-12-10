@@ -1,10 +1,11 @@
 """The Green line, end to end through the module.
 
 The Green line is the main line in use, so its layout, devices and the
-whole course route are checked here explicitly. Expected values come from
+whole course route are checked here explicitly. Expected values come
+from
 ``green_line.json`` and the course route: out of the yard at 63, up to
-100, back through 85 to 77, out along 101 to 150, down from 28 to 1, back
-up from 13 to 57, and into the yard.
+100, back through 85 to 77, out along 101 to 150, down from 28 to 1,
+back up from 13 to 57, and into the yard.
 """
 
 from __future__ import annotations
@@ -91,9 +92,9 @@ def run_route(
     return path, history
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Layout
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_green_has_150_blocks_in_order(green: Layout) -> None:
     """Check the block count, numbering and total length."""
@@ -163,7 +164,9 @@ def test_green_station_list(green: Layout) -> None:
 def test_green_station(
     green: Layout, block_id: str, name: str, side: str, underground: bool,
 ) -> None:
-    """Check one Green station's name, platform side and underground flag."""
+    """Check one Green station's name, platform side and underground
+    flag.
+    """
     block = green.blocks[block_id]
     assert (block.station_name, block.platform_side, block.underground) == (
         name, side, underground)
@@ -173,7 +176,8 @@ def test_green_station(
 def test_green_station_neighbours_carry_its_beacon(
     green: Layout, station_block: str,
 ) -> None:
-    """Check each neighbour of a station block broadcasts that station."""
+    """Check each neighbour of a station block broadcasts that station.
+    """
     station = green.blocks[station_block]
     for neighbour in green.neighbours[station_block]:
         if green.blocks[neighbour].station_name is not None:
@@ -232,12 +236,13 @@ def test_green_unjoined_ends(green: Layout, a: int, b: int) -> None:
     assert gid(green, b) not in green.neighbours[gid(green, a)]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The course route
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_full_green_loop_follows_the_course_route() -> None:
-    """Drive yard -> 63 ... 57 -> yard with the route's switch settings."""
+    """Drive yard -> 63 ... 57 -> yard with the route's switch settings.
+    """
     model = make_model()
     path, _ = run_route(
         model, "GREEN K-63",
@@ -260,7 +265,9 @@ def test_occupancy_follows_the_train_round_the_loop() -> None:
 
 
 def test_polarity_flips_at_every_green_block_change() -> None:
-    """Check polarity alternates, including across 1 -> 13 and 150 -> 28."""
+    """Check polarity alternates, including across 1 -> 13 and 150 ->
+    28.
+    """
     model = make_model()
     _, history = run_route(
         model, "GREEN K-63",
@@ -291,7 +298,8 @@ def test_57_normal_stays_on_the_line_and_rejoins_at_63() -> None:
 
 
 def test_77_normal_sends_the_return_trip_to_76() -> None:
-    """Check the other leg of 77 when the Track Controller sets NORMAL."""
+    """Check the other leg of 77 when the Track Controller sets NORMAL.
+    """
     model = make_model()
     commands = TrackControllerCommands(switch_commands={"GREEN N-77": NORMAL})
     path, _ = run_route(model, "GREEN K-63", commands, max_ticks=60)
@@ -316,9 +324,9 @@ def test_train_out_of_the_yard_does_not_roll_back_into_it() -> None:
     assert out.train_feeds["T1"].track_info.block_id == "GREEN K-63"
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Track circuit, signals and stations along the route
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_per_block_speed_and_authority_round_the_loop(green: Layout) -> None:
     """Command every Green block differently; check what the train gets.
@@ -380,7 +388,8 @@ def test_light_ahead_every_tick_round_the_loop(green: Layout) -> None:
     ("GREEN P-96", "CASTLE SHANNON"),
 ])
 def test_boarding_at_green_stations(block_id: str, station: str) -> None:
-    """Check a stopped train boards at a Green station, up to capacity."""
+    """Check a stopped train boards at a Green station, up to capacity.
+    """
     model = make_model(tickets_per_minute=600.0)
     for _ in range(5):
         model.step(DT_S, make_inputs())

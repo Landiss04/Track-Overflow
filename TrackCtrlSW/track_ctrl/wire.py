@@ -214,7 +214,8 @@ def inputs_to_wire(inputs: TrackControllerInputs) -> dict[str, Any]:
 def inputs_from_wire(value: Any) -> TrackControllerInputs:
     """Read one tick of inputs, rejecting anything not exactly right."""
     top = _object(value, "inputs", {"time_s", "ctc", "track_model"})
-    # ``route_requests`` is accepted when sent and defaults to none when a
+    # ``route_requests`` is accepted when sent and defaults to none when
+    # a
     # sender that predates it leaves it out; every other key is exact.
     ctc_keys = {"closed_blocks", "switch_commands", "suggestions"}
     if isinstance(top["ctc"], dict) and "route_requests" in top["ctc"]:
@@ -348,7 +349,8 @@ def outputs_to_wire(outputs: TrackControllerOutputs) -> dict[str, Any]:
 
 
 def outputs_from_wire(value: Any) -> TrackControllerOutputs:
-    """Read one tick of outputs, rejecting anything not exactly right."""
+    """Read one tick of outputs, rejecting anything not exactly right.
+    """
     top = _object(value, "outputs", {"track_model", "ctc_reports"})
     model = _object(
         top["track_model"], "outputs.track_model",

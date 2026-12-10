@@ -9,9 +9,11 @@ Edges:
 
 - Track Controller -> Track Model    ``track_controller_to_track_model``
 - Train Model      -> Track Model    ``train_model_to_track_model``
-- Track Model      -> Track Controller ``track_model_to_track_controller``
+- Track Model      -> Track Controller
+                   ``track_model_to_track_controller``
 - Track Model      -> Train Model    ``track_model_to_train_model``
-- Track Model      -> Train Controller ``track_model_to_train_controller``
+- Track Model      -> Train Controller
+                   ``track_model_to_train_controller``
 - Track Model      -> CTC Office     ``track_model_to_ctc_office``
 
 The CTC Office reads occupancy and device state through the Track
@@ -55,9 +57,9 @@ _FAILURES: dict[TrackFailure, FailureMode] = {
 }
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Into the Track Model
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def track_controller_to_track_model(
     commands: WaysideCommands,
@@ -114,9 +116,9 @@ def build_track_model_inputs(
     )
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Out of the Track Model
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def track_model_to_track_controller(
     outputs: TrackModelOutputs,
@@ -139,7 +141,9 @@ def track_model_to_track_controller(
 
 
 def track_model_to_ctc_office(outputs: TrackModelOutputs) -> TicketSales:
-    """Map the ticket sales the Track Model sends the CTC Office directly."""
+    """Map the ticket sales the Track Model sends the CTC Office
+    directly.
+    """
     ctc = outputs.ctc
     return TicketSales(
         sold_now=_pairs(ctc.tickets_sold_now),
@@ -189,7 +193,8 @@ def track_model_to_train_controller(
 
 
 def _beacon(beacon: Beacon | None) -> CatalogBeacon | None:
-    # Check the logical payload at the edge without sharing boundary types.
+    # Check the logical payload at the edge without sharing boundary
+    # types.
     if beacon is None:
         return None
     encode_beacon(

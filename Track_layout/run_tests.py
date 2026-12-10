@@ -39,7 +39,8 @@ AREAS: dict[str, str] = {
 
 
 class _Report:
-    """pytest plugin that records each test's description and outcome."""
+    """pytest plugin that records each test's description and outcome.
+    """
 
     def __init__(self) -> None:
         self.docs: dict[str, str] = {}

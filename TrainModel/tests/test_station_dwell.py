@@ -43,7 +43,7 @@ def make_harness() -> tuple[TrainModelState, Any]:
 def send(harness: Any, **rows: Any) -> None:
     """Stage ``rows`` and send them as one tick."""
     for name, value in rows.items():
-        harness.setInput(name, value)
+        harness.set_input(name, value)
     assert harness.sendInputs(), harness.inputError
 
 
@@ -143,7 +143,7 @@ def test_a_rejected_step_leaves_the_dwell_as_it_was() -> None:
     send(harness, left_door_command=True)
     harness.advanceTick()
     left = harness.dwellLeft
-    harness.setInput("power_command", -1.0)
+    harness.set_input("power_command", -1.0)
     assert not harness.sendInputs()
     assert harness.dwellLeft == left
 

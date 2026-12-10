@@ -1,4 +1,5 @@
-"""The wayside PLC language: Boolean-only programs, compiled and scanned.
+"""The wayside PLC language: Boolean-only programs, compiled and
+scanned.
 
 The language is the one the software Track Controller defined, so one
 program file runs on either variant (REQ-INTF-009). This implementation
@@ -93,6 +94,7 @@ class _Token:
 
     @property
     def is_bit(self) -> bool:
+        """Check whether an address names a PLC bit."""
         return self.kind == "number" and self.text in ("0", "1")
 
 
@@ -121,21 +123,25 @@ def _tokenize(text: str, line: int) -> list[_Token]:
 
 @dataclass(frozen=True)
 class Constant:
+    """Represent a constant Boolean value in a PLC expression."""
     value: bool
 
 
 @dataclass(frozen=True)
 class Read:
+    """Represent a read from a PLC bit address."""
     name: str
 
 
 @dataclass(frozen=True)
 class Negate:
+    """Represent logical negation of a PLC expression."""
     operand: Node
 
 
 @dataclass(frozen=True)
 class Combine:
+    """Combine PLC expressions with a Boolean operator."""
     operator: str
     left: Node
     right: Node
@@ -151,6 +157,9 @@ class _TreeParser:
         self._at = 0
 
     def parse(self) -> Node:
+        """Parse PLC source into its expression and statement
+        representation.
+        """
         node = self._binary(0)
         if self._at < len(self._tokens):
             raise _SyntaxProblem(
@@ -268,7 +277,8 @@ def _expression(
 
 
 def _flat_walker(node: Node) -> Walker:
-    # One function per statement instead of one per tree node. A tree too
+    # One function per statement instead of one per tree node. A tree
+    # too
     # deep to compile keeps the nested functions of _walker.
     try:
         return eval("lambda v: " + _expression(node), {})
@@ -353,9 +363,12 @@ def _stack_code(
     target: str, code: tuple[Instruction, ...], defined: set[str]
 ) -> list[str]:
     # One statement's postfix code as Python lines, one an instruction:
-    # several times faster than looking each instruction up on every scan.
-    # _check_stack proved the stack's depth before each, so every place on
-    # it is a local, s0 the bottom. A read of a name that has no value yet
+    # several times faster than looking each instruction up on every
+    # scan.
+    # _check_stack proved the stack's depth before each, so every place
+    # on
+    # it is a local, s0 the bottom. A read of a name that has no value
+    # yet
     # is 0; the compiler has warned about it.
     lines = []
     depth = 0
@@ -431,7 +444,8 @@ class Program:
     @cached_property
     def checksum(self) -> str:
         """The first 12 hex digits of the source text's SHA-256, as the
-        software Track Controller shows it: the same program has the same
+        software Track Controller shows it: the same program has the
+        same
         checksum on both."""
         return hashlib.sha256(self.source.encode("utf-8")).hexdigest()[:12]
 
@@ -445,7 +459,8 @@ class Program:
 
     @cached_property
     def _stack_run(self) -> Callable[[dict[str, bool]], None]:
-        # Channel B's stack code as one function, made on the first scan.
+        # Channel B's stack code as one function, made on the first
+        # scan.
         lines = ["def run(values):", "    pass"]
         defined = set(self.inputs)
         for statement in self.statements:
@@ -456,7 +471,8 @@ class Program:
         return scope["run"]
 
     def prepare(self) -> None:
-        """Make both channels' functions now, not on the first scan: that
+        """Make both channels' functions now, not on the first scan:
+        that
         takes far longer than a tick, above all on a Raspberry Pi."""
         if self._tree_run is None:
             self._walkers
@@ -518,7 +534,8 @@ class Program:
 
 
 def compile_program(source: str) -> Program:
-    """Compile PLC source, collecting every problem rather than stopping.
+    """Compile PLC source, collecting every problem rather than
+    stopping.
 
     The result always exists; a program whose ``errors`` is not empty
     must not be loaded.
@@ -669,7 +686,7 @@ def _usage_warnings(
     return warnings
 
 
-# --- program checksums ------------------------------------------------------
+# --- program checksums ------------------------------------------------
 
 #: The fewest hex digits of a SHA-256 an expected checksum may give: the
 #: 12 of the fingerprint every report and window shows.
@@ -689,7 +706,8 @@ def source_checksum(source: str) -> str:
 def checksum_problem(source: str, expected: str) -> str:
     """Why ``source`` does not have the checksum ``expected``, or "".
 
-    ``expected`` is the sender's SHA-256 of the program, whole or its first
+    ``expected`` is the sender's SHA-256 of the program, whole or its
+    first
     12 or more hex digits. A program that arrives changed, by a fault on
     the way or an edit after it was run or approved, does not match, and
     must not be installed.

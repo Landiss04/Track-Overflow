@@ -27,12 +27,14 @@ APPLY = "APPLY EMERGENCY BRAKE"
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def main():
+    """Check the passenger emergency brake button."""
     app = QGuiApplication([])
     name = f"ebrake-check-{uuid.uuid4().hex}"
     fleet = TrainModelFleet()
@@ -121,7 +123,8 @@ def main():
         assert_offered()
         assert "emergency brake released" in texts()
 
-        # 1. The test UI commands the emergency brake (the reported bug).
+        # 1. The test UI commands the emergency brake (the reported
+        # bug).
         drive("toggle", name="emergency_brake_command", value="True")
         drive("send")
         assert state.snapshot["emergency_brake"]

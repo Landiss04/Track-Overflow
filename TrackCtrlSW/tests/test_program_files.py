@@ -1,8 +1,8 @@
 """The shared wayside programs (``programs/`` at the repository root).
 
-Both Track Controllers commit the same file on each wayside, so they must
-all load here, and the Green ones must still be the generated starter
-under their header.
+Both Track Controllers commit the same file on each wayside, so they
+must all load here, and the Green ones must still be the generated
+starter under their header.
 """
 
 from __future__ import annotations
@@ -42,7 +42,9 @@ def _places(module: SwTrackController) -> list[tuple[str, int, str]]:
 
 
 class SharedPrograms(unittest.TestCase):
+    """Exercise shared programs."""
     def test_every_wayside_has_a_file_naming_it(self) -> None:
+        """Check every wayside has a file naming it."""
         module = _both()
         self.assertEqual(len(_places(module)), 6)
         for line, number, wayside_id in _places(module):
@@ -53,6 +55,7 @@ class SharedPrograms(unittest.TestCase):
             self.assertIn(f"Wayside {line}-{number} ({wayside_id} ", head)
 
     def test_the_green_files_are_the_generated_starter(self) -> None:
+        """Check the green files are the generated starter."""
         module = _both()
         for line, number, wayside_id in _places(module):
             if line != "Green":
@@ -65,6 +68,7 @@ class SharedPrograms(unittest.TestCase):
             )
 
     def test_loading_every_file_makes_both_lines_ready(self) -> None:
+        """Check loading every file makes both lines ready."""
         module = _both()
         for line, number, wayside_id in _places(module):
             path = program_path(line, number)

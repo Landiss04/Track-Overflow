@@ -79,7 +79,8 @@ def wire_inputs(**changes: Any) -> dict[str, Any]:
 
 
 def wait_for(condition: Callable[[], bool], timeout_s: float = 3.0) -> bool:
-    """Spin the event loop until ``condition`` holds or time runs out."""
+    """Spin the event loop until ``condition`` holds or time runs out.
+    """
     deadline = time.monotonic() + timeout_s
     while not condition() and time.monotonic() < deadline:
         _APP.processEvents()
@@ -119,6 +120,8 @@ class ProcessTest(unittest.TestCase):
     def test_it_runs_both_lines_on_the_programs_both_variants_share(
         self,
     ) -> None:
+        """Check it runs both lines on the programs both variants share.
+        """
         state = TrackControllerState(lines=(green_line(), red_line()))
         self.addCleanup(state.deleteLater)
         system = state.system
@@ -142,6 +145,7 @@ class ProcessTest(unittest.TestCase):
                 hashlib.sha256(source.encode("utf-8")).hexdigest()[:12])
 
     def test_not_ready_until_a_person_loads_the_programs(self) -> None:
+        """Check not ready until a person loads the programs."""
         outputs = self.step()
         decoded = outputs_from_wire(outputs)
         self.assertFalse(decoded.ready)
@@ -154,7 +158,8 @@ class ProcessTest(unittest.TestCase):
                          {"63": (0, 0), "64": (0, 0)})
 
     def test_started_up_it_passes_the_suggestions_on(self) -> None:
-        self.state.loadStarterPrograms()
+        """Check started up it passes the suggestions on."""
+        self.state.load_starter_programs()
         outputs = self.step()
         self.assertTrue(outputs_from_wire(outputs).ready)
         # Block 64 is the next block, preloaded for G1 in 63.
@@ -162,6 +167,7 @@ class ProcessTest(unittest.TestCase):
                          {"63": (12, 2), "64": (12, 1)})
 
     def test_the_steps_time_is_the_modules(self) -> None:
+        """Check the steps time is the modules."""
         self.step(tick=3)
         self.assertAlmostEqual(self.state.system.time_s or 0.0,
                                FIVE_AM_S + 0.3)
@@ -174,7 +180,8 @@ class ProcessTest(unittest.TestCase):
     def test_a_bad_input_refuses_the_tick_and_changes_nothing(
         self,
     ) -> None:
-        self.state.loadStarterPrograms()
+        """Check a bad input refuses the tick and changes nothing."""
+        self.state.load_starter_programs()
         self.step()
         before = self.state.system.snapshot()
         fractional = wire_inputs()
@@ -194,6 +201,7 @@ class ProcessTest(unittest.TestCase):
     def test_the_header_shows_the_clock_running_while_steps_come(
         self,
     ) -> None:
+        """Check the header shows the clock running while steps come."""
         self.assertTrue(self.state.property("clockPaused"))
         self.step()
         self.assertFalse(self.state.property("clockPaused"))

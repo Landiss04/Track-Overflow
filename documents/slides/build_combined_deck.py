@@ -7,10 +7,12 @@ deployment, concepts and decisions, then for each module its overview,
 use case diagrams, use case descriptions, architecture (component view),
 class diagrams and one sequence diagram per use case.
 
-Tall diagrams are split across slides at the emptiest row (Deck.diagram).
+Tall diagrams are split across slides at the emptiest row
+(Deck.diagram).
 Every slide of a module names its presenter in the speaker notes.
 
-Run from the repository root:  python documents/slides/build_combined_deck.py
+Run from the repository root:  python
+                               documents/slides/build_combined_deck.py
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "sdd"))
 
 import build_sdd  # noqa: E402
-from build_decks import (INK, MUTED, NAVY, PAPER, SPLIT, WHITE,  # noqa: E402
+from build_decks import (INK, NAVY, PAPER, SPLIT, WHITE,  # noqa: E402
                          Deck, FONT)
 
 OUT = HERE / "design_review_combined.pptx"
@@ -121,11 +123,13 @@ OVERVIEW = {
 
 @dataclass
 class UseCase:
+    """Hold a use case extracted from the design document."""
     number: int
     title: str
     rows: list[tuple[str, str]] = field(default_factory=list)
 
     def field(self, *names: str) -> str:
+        """Extract a named field from the use case text."""
         for key, value in self.rows:
             if key.lower().rstrip(":") in names:
                 return value
@@ -133,6 +137,7 @@ class UseCase:
 
 
 def chapters(text: str) -> dict[str, list[str]]:
+    """Collect chapter material for the combined slide deck."""
     out: dict[str, list[str]] = {}
     current = None
     for line in text.split("\n"):
@@ -148,6 +153,7 @@ def chapters(text: str) -> dict[str, list[str]]:
 
 
 def table_rows(lines: list[str]) -> list[list[str]]:
+    """Extract rows from a Markdown table."""
     rows = []
     for line in lines:
         s = line.strip()
@@ -159,6 +165,7 @@ def table_rows(lines: list[str]) -> list[list[str]]:
 
 
 def use_cases(lines: list[str]) -> list[UseCase]:
+    """Extract the use cases in a chapter."""
     found: list[UseCase] = []
     i = 0
     while i < len(lines):
@@ -177,8 +184,12 @@ def use_cases(lines: list[str]) -> list[UseCase]:
         if rows:
             uc.rows = [(k, v) for k, v in rows if k]
         else:
-            text = " ".join(l.strip() for l in body
-                            if l.strip() and not l.lstrip().startswith(("![", "*Figure")))
+            text = " ".join(
+                body_line.strip()
+                for body_line in body
+                if body_line.strip()
+                and not body_line.lstrip().startswith(("![", "*Figure"))
+            )
             parts = re.split(r"\*\*([^*]+?):\*\*", text)
             uc.rows = [(parts[k].strip(), build_sdd.plain(parts[k + 1]))
                        for k in range(1, len(parts) - 1, 2)]
@@ -204,6 +215,7 @@ def use_cases(lines: list[str]) -> list[UseCase]:
 
 
 def uc_of(fig: dict) -> int | None:
+    """Return the use case for the requested identifier."""
     name = Path(fig["path"]).name
     if name in SD_FOR_UC:
         return SD_FOR_UC[name]
@@ -222,6 +234,7 @@ SIDES = ((0, 0, 0.53, 1), (0.47, 0, 1, 1))
 
 
 class CombinedDeck(Deck):
+    """Build slides for the combined system and module presentation."""
     def use_case(self, uc: UseCase, label: str, section: str, notes: str):
         """A two-column description table, split over slides if long."""
         rows = [(k, v.replace("**", "")) for k, v in uc.rows if v]
@@ -321,12 +334,15 @@ class CombinedDeck(Deck):
 
     def whole(self, fig: dict, title: str, section: str, notes: str,
               full: bool = True):
+        """Check whether a line belongs to the full use case block."""
         self.diagram(title, build_sdd.DOCS / fig["path"], section=section,
                      notes=notes, full=full, parts=1)
 
     def zoom(self, fig: dict, title: str, section: str, notes: str,
              regions: tuple = QUADRANTS):
-        """The figure in close-up: one slide per region, in reading order."""
+        """The figure in close-up: one slide per region, in reading
+        order.
+        """
         path = build_sdd.DOCS / fig["path"]
         for k, region in enumerate(regions, 1):
             self.diagram(f"{title} (detail {k} of {len(regions)})", path,
@@ -335,6 +351,7 @@ class CombinedDeck(Deck):
 
 
 def system_part(deck: CombinedDeck, figs: list[dict]) -> None:
+    """Add the system-level slides to the deck."""
     by_section = {}
     for f in figs:
         by_section.setdefault(f["section"], []).append(f)
@@ -342,55 +359,55 @@ def system_part(deck: CombinedDeck, figs: list[dict]) -> None:
                  "interaction, deployment and the concepts every module "
                  "relies on")
     deck.whole(by_section["3.1"][0], "System architecture", "System",
-                "Presenter: Ivan. Five modules; the Track Controller and Train "
-                "Controller each have a SW variant (Green Line) and a HW "
-                "variant on a Raspberry Pi (Red Line). Commands go down from "
-                "the CTC Office through the waysides and the track to the "
-                "train; status comes back up. The Track Model also sends the "
-                "signal ahead to the Train Controller and ticket sales to the "
-                "CTC Office. In the running system every arrow passes through "
-                "the central harness (D005).")
+               "Presenter: Ivan. Five modules; the Track Controller and Train "
+               "Controller each have a SW variant (Green Line) and a HW "
+               "variant on a Raspberry Pi (Red Line). Commands go down from "
+               "the CTC Office through the waysides and the track to the "
+               "train; status comes back up. The Track Model also sends the "
+               "signal ahead to the Train Controller and ticket sales to the "
+               "CTC Office. In the running system every arrow passes through "
+               "the central harness (D005).")
     deck.zoom(by_section["3.1"][0], "System architecture", "System",
               "Close-up of the system architecture, in reading order.")
     one, two = by_section["3.2"]
     deck.whole(one, "Software architecture (1 of 2): harness and processes",
-                "System", "Presenter: Braden. One executable: with no "
-                "arguments it is the central harness; with --module it is one "
-                "module process. The harness supervises the seven module "
-                "processes, paces the ticks, maps every edge (SystemEdges) and "
-                "keeps the roster of trains. Each module process holds its "
-                "module and a ModuleLink to the harness: newline JSON over a "
-                "local socket.", full=True)
+               "System", "Presenter: Braden. One executable: with no "
+               "arguments it is the central harness; with --module it is one "
+               "module process. The harness supervises the seven module "
+               "processes, paces the ticks, maps every edge (SystemEdges) and "
+               "keeps the roster of trains. Each module process holds its "
+               "module and a ModuleLink to the harness: newline JSON over a "
+               "local socket.", full=True)
     deck.zoom(one, "Software architecture (1 of 2)", "System",
               "Close-up: the harness above, the module processes below.",
               HALVES)
     deck.whole(two, "Software architecture (2 of 2): contracts and "
-                "implementations", "System", "Presenter: Braden. Each module "
-                "owns its boundary types and its Protocol; each variant "
-                "implements it. The HW hosts hold a remote proxy that relays "
-                "the harness's steps over USB to the module's core on the Pi, "
-                "behind PiLinkServer. No module imports another's types: the "
-                "harness's edge functions translate.", full=True)
+               "implementations", "System", "Presenter: Braden. Each module "
+               "owns its boundary types and its Protocol; each variant "
+               "implements it. The HW hosts hold a remote proxy that relays "
+               "the harness's steps over USB to the module's core on the Pi, "
+               "behind PiLinkServer. No module imports another's types: the "
+               "harness's edge functions translate.", full=True)
     deck.zoom(two, "Software architecture (2 of 2)", "System",
               "Close-up of the module contracts and their implementations.",
               HALVES)
     deck.whole(by_section["3.5"][0], "Representative interaction: movement "
-                "authority", "System", "Presenter: Braden. Ticks k to k+5. "
-                "Every module steps on the outputs of the tick before, so the "
-                "CTC Office's suggestion reaches the wayside on the next tick, "
-                "the track circuit on the one after, and the train controller "
-                "a few ticks after the decision. The harness waits for every "
-                "reply before the next tick (D017).", full=True)
+               "authority", "System", "Presenter: Braden. Ticks k to k+5. "
+               "Every module steps on the outputs of the tick before, so the "
+               "CTC Office's suggestion reaches the wayside on the next tick, "
+               "the track circuit on the one after, and the train controller "
+               "a few ticks after the decision. The harness waits for every "
+               "reply before the next tick (D017).", full=True)
     deck.zoom(by_section["3.5"][0], "Representative interaction", "System",
               "Close-up: the first ticks, then the last.", HALVES)
     deck.whole(by_section["3.6"][0], "Deployment", "System",
-                "Presenter: Braden. One Windows 11 PC runs the executable as "
-                "the harness and once per module. Data files: the line "
-                "layouts, the schedule, the wayside databases and PLC "
-                "programs, the event log. Two Raspberry Pi 5 boards, one per "
-                "HW variant, each linked to its host process by one USB cable "
-                "as a USB serial device, found by its product name (D027).",
-                full=True)
+               "Presenter: Braden. One Windows 11 PC runs the executable as "
+               "the harness and once per module. Data files: the line "
+               "layouts, the schedule, the wayside databases and PLC "
+               "programs, the event log. Two Raspberry Pi 5 boards, one per "
+               "HW variant, each linked to its host process by one USB cable "
+               "as a USB serial device, found by its product name (D027).",
+               full=True)
     deck.zoom(by_section["3.6"][0], "Deployment", "System",
               "Close-up of the deployment, in reading order.")
 
@@ -423,20 +440,46 @@ def system_part(deck: CombinedDeck, figs: list[dict]) -> None:
         ("A drop to 0 from 2 or more blocks reads as a signal pickup "
          "failure", 1),
     ], section="System concepts")
-    deck.table("Distribution of wayside controllers", ["Line", "Variant",
-                                                      "Runs on", "Waysides"], [
-        ["Green", "Track Controller SW", "Host PC",
-         "6 by default; 2 up to one per block"],
-        ["Red", "Track Controller HW", "Raspberry Pi 5 over USB",
-         "3 proposed: 1\u201324 + 73\u201376, 25\u201345 + 67\u201372, "
-         "46\u201366"],
-        ["Rule", "A wayside owns a contiguous run of blocks and its devices",
-         "", "A switch stays inside one wayside"],
-        ["Rule", "A line runs only when every wayside on it is ready", "",
-         "Otherwise the line holds fail-safe"],
-        ["Rule", "No other module depends on the split", "",
-         "Every I/O is keyed by block"],
-    ], [1.2, 5.0, 2.6, 3.6], section="System concepts", size=15)
+    deck.table(
+        "Distribution of wayside controllers",
+        ["Line", "Variant", "Runs on", "Waysides"],
+        [
+            [
+                "Green",
+                "Track Controller SW",
+                "Host PC",
+                "6 by default; 2 up to one per block",
+            ],
+            [
+                "Red",
+                "Track Controller HW",
+                "Raspberry Pi 5 over USB",
+                "3 proposed: 1\u201324 + 73\u201376, 25\u201345 + 67\u201372, "
+                "46\u201366",
+            ],
+            [
+                "Rule",
+                "A wayside owns a contiguous run of blocks and its devices",
+                "",
+                "A switch stays inside one wayside",
+            ],
+            [
+                "Rule",
+                "A line runs only when every wayside on it is ready",
+                "",
+                "Otherwise the line holds fail-safe",
+            ],
+            [
+                "Rule",
+                "No other module depends on the split",
+                "",
+                "Every I/O is keyed by block",
+            ],
+        ],
+        [1.2, 5.0, 2.6, 3.6],
+        section="System concepts",
+        size=15,
+    )
     deck.bullets("Simulation timing", [
         "One clock, in the harness (D017); time from 05:00:00, unwrapped",
         "Fixed dt = 0.1 s (D006): 1x = 10 ticks/s, 10x = 100 ticks/s, same "
@@ -519,6 +562,7 @@ def uc_label(module: str, number: int) -> str:
 
 def module_part(deck: CombinedDeck, chapter: dict, figs: list[dict],
                 ucs: list[UseCase]) -> None:
+    """Add a module's slides to the deck."""
     title, owner = chapter["title"], chapter["owner"]
     presenter = f"Presenter: {owner}. "
     deck.section(title, f"{owner} \u00b7 SDD Section {chapter['number']}")
@@ -547,9 +591,13 @@ def module_part(deck: CombinedDeck, chapter: dict, figs: list[dict],
             deck.figure(f, f["caption"], f"{title} \u00b7 Class diagrams",
                         presenter + (f["note"] or f["caption"] + "."))
     sds = [f for f in figs if f["viewpoint"] == "Interaction"]
-    mapped = sorted((f for f in sds if uc_of(f) is not None),
-                    key=lambda f: (uc_of(f), f["number"] if Path(f["path"]).name
-                                   not in SD_FOR_UC else 0))
+    mapped = sorted(
+        (f for f in sds if uc_of(f) is not None),
+        key=lambda f: (
+            uc_of(f),
+            f["number"] if Path(f["path"]).name not in SD_FOR_UC else 0,
+        ),
+    )
     for f in mapped + [f for f in sds if uc_of(f) is None]:
         n = uc_of(f)
         uc = descriptions.get(n) if n is not None else None
@@ -559,13 +607,23 @@ def module_part(deck: CombinedDeck, chapter: dict, figs: list[dict],
             name = f"{uc_label(title, n)} {uc.title}"
             if what.lower() not in uc.title.lower():
                 name += f": {what}"
-        notes = presenter + (f"Use case: {uc.title}. "
-                             + uc.field("description", "main success scenario")
-                             if uc else "") + (" " + f["note"] if f["note"] else "")
-        deck.figure(f, name, f"{title} \u00b7 Sequence diagrams", notes.strip())
+        notes = (
+            presenter
+            + (
+                f"Use case: {uc.title}. "
+                + uc.field("description", "main success scenario")
+                if uc
+                else ""
+            )
+            + (" " + f["note"] if f["note"] else "")
+        )
+        deck.figure(
+            f, name, f"{title} \u00b7 Sequence diagrams", notes.strip()
+        )
 
 
 def main() -> int:
+    """Build the combined presentation from its source documents."""
     built = build_sdd.build()
     figs = [{"number": f.number, "caption": f.caption,
              "path": build_sdd.doc_rel(f.path), "chapter": f.chapter,

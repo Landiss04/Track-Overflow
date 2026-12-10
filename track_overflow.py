@@ -60,7 +60,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     from utils.process_speed import keep_full_speed
 
-    # The harness, every module and a frozen build's Pi agents start here.
+    # The harness, every module and a frozen build's Pi agents start
+    # here.
     keep_full_speed()
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--module")
@@ -69,7 +70,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if known.pi_agent:
         from common.hw_link import agent
 
-        # The agent owns --module too; preserve it after internal routing.
+        # The agent owns --module too; preserve it after internal
+        # routing.
         return agent.main(["--module", known.module, *rest])
     # Every window draws without waiting for the display's refresh. With
     # vsync, resizing a window blocks its thread, which also answers the

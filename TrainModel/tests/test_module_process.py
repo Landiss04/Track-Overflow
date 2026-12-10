@@ -156,6 +156,8 @@ def test_controller_brake_going_off_clears_a_passenger_pull() -> None:
 
 
 def test_overlength_beacon_rejects_only_its_train_before_mutation() -> None:
+    """Check overlength beacon rejects only its train before mutation.
+    """
     process, fleet = make_process()
     process.step(1, DT_S, SIM_TIME_S, {"trains": {
         "G1": wire_inputs(), "G2": wire_inputs(),

@@ -1,4 +1,6 @@
-"""Pi diagnostics remain visible before the all-module readiness barrier."""
+"""Pi diagnostics remain visible before the all-module readiness
+barrier.
+"""
 
 import subprocess
 import sys
@@ -13,8 +15,10 @@ from utils.harness_protocol import encode, ready_message, state_message
 
 
 def test_diagnostics_do_not_make_a_module_ready():
+    """Check diagnostics do not make a module ready."""
     supervisor = ModuleSupervisor(stub_specs())
-    # Listen without spawning children, so this peer owns the HW connection.
+    # Listen without spawning children, so this peer owns the HW
+    # connection.
     assert supervisor._server.listen(supervisor.server_name)
     messages, errors = [], []
     supervisor.diagnosticReceived.connect(lambda *args: messages.append(args))
@@ -42,11 +46,13 @@ def test_diagnostics_do_not_make_a_module_ready():
 
 
 def test_system_measure_with_explicit_process_pis():
+    """Check system measure with explicit process pis."""
     result = subprocess.run([
         sys.executable, "-m", "common.harness.measure", "--system",
         "--test-pi", "process", "--speed", "1", "--seconds", "1",
     ], capture_output=True, text=True, timeout=80)
-    # A slow CI machine may miss its budget; it must still measure and stop.
+    # A slow CI machine may miss its budget; it must still measure and
+    # stop.
     assert result.returncode in (0, 1), result.stderr
     assert "The system as wired" in result.stdout, result.stderr
     assert "ticks:" in result.stdout and "round trip (ms):" in result.stdout
@@ -56,6 +62,7 @@ def test_system_measure_with_explicit_process_pis():
 @pytest.mark.parametrize("args", [["--test-pi", "process"],
                                   ["--system", "--test-pi", "automatic"]])
 def test_measure_rejects_implicit_simulation(args):
+    """Check measure rejects implicit simulation."""
     from common.harness.measure import _parse_args
 
     with pytest.raises(SystemExit):
@@ -71,6 +78,7 @@ def test_measure_rejects_implicit_simulation(args):
      "pi_event": {"event": "bad event", "detail": ""}},
 ])
 def test_invalid_diagnostic_never_releases_readiness(state):
+    """Check invalid diagnostic never releases readiness."""
     supervisor = ModuleSupervisor(stub_specs())
     assert supervisor._server.listen(supervisor.server_name)
     errors, events = [], []
@@ -90,6 +98,7 @@ def test_invalid_diagnostic_never_releases_readiness(state):
 
 
 def test_diagnostic_identity_cannot_rebind_at_ready():
+    """Check diagnostic identity cannot rebind at ready."""
     supervisor = ModuleSupervisor(stub_specs())
     assert supervisor._server.listen(supervisor.server_name)
     errors, events = [], []

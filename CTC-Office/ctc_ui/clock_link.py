@@ -181,8 +181,8 @@ class ClockLinkClient(QObject):
     ``speed`` and calls ``pause()``, ``resume()`` and ``setSpeed()``.
     """
 
-    connectedChanged = Signal()
-    stateChanged = Signal()
+    connectedChanged = Signal()  # noqa: N815
+    stateChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -229,7 +229,7 @@ class ClockLinkClient(QObject):
         return self._speed
 
     connected = Property(bool, _get_connected, notify=connectedChanged)
-    timeText = Property(str, _get_time_text, notify=stateChanged)
+    timeText = Property(str, _get_time_text, notify=stateChanged)  # noqa: N815
     paused = Property(bool, _get_paused, notify=stateChanged)
     speed = Property(int, _get_speed, notify=stateChanged)
 
@@ -256,6 +256,7 @@ class ClockLinkClient(QObject):
         self._send({"type": "resume"})
 
     @Slot(int)
+    # pylint: disable-next=invalid-name
     def setSpeed(self, speed: int) -> None:  # noqa: N802
         """Ask the CTC Office to run its clock at 1x or 10x."""
         self._send({"type": "set_speed", "speed": speed})

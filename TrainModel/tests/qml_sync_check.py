@@ -1,4 +1,6 @@
-"""Native QML synchronization regression, isolated from QCoreApplication."""
+"""Native QML synchronization regression, isolated from
+QCoreApplication.
+"""
 
 from pathlib import Path
 import sys
@@ -19,12 +21,14 @@ from ui.theme import build_theme  # noqa: E402
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def main():
+    """Check synchronization between QML and the harness."""
     app = QGuiApplication([])
     fleet = TrainModelFleet()
     state = fleet.add("T-1", "Blue")
@@ -68,7 +72,8 @@ def main():
         QTest.keyClick(test_window, Qt.Key_Return)
 
     def send_from_qml():
-        # Run control is below the viewport: exercise its QML click handler.
+        # Run control is below the viewport: exercise its QML click
+        # handler.
         button = next(x for x in items()
                       if x.property("text") == "Send inputs to train model"
                       and hasattr(x, "clicked"))
@@ -96,8 +101,9 @@ def main():
     assert row("emergency_brake_command").property("value") is False
     assert not row("emergency_brake_command").property("pending")
 
-    # Live updates must neither recreate the editor nor destroy raw text.
-    harness.setInput("power_command", 100000)
+    # Live updates must neither recreate the editor nor destroy raw
+    # text.
+    harness.set_input("power_command", 100000)
     harness.sendInputs()
     power_row = row("power_command")
     editor = next(x for x in walk(power_row)

@@ -52,6 +52,7 @@ class WindowRedrawTest(unittest.TestCase):
         cls.redraws = _probe(_PROBE)["redraws"]
 
     def test_train_cars_are_drawn_where_the_map_places_them(self) -> None:
+        """Check train cars are drawn where the map places them."""
         for number, shown in enumerate(self.redraws):
             self.assertEqual(sorted(shown["cars"]), ["T1", "T2"])
             for train, car in shown["cars"].items():
@@ -60,6 +61,7 @@ class WindowRedrawTest(unittest.TestCase):
                                      car["expected"])
 
     def test_train_cars_move_in_place(self) -> None:
+        """Check train cars move in place."""
         first, *later = self.redraws
         # Each moved, and is the same item it was.
         self.assertNotEqual(later[0]["cars"]["T1"]["y"],
@@ -75,6 +77,7 @@ class WindowRedrawTest(unittest.TestCase):
             self) -> None:
         # Agreed with the Track Model 2026-10-28: the light stands at
         # the switch's points (common/harness/track_devices.py).
+        """Check each light is drawn at its points not its switch."""
         points = {"Green-12": "13", "Green-28": "28", "Green-58": "57",
                   "Green-62": "63", "Green-76": "77", "Green-85": "85",
                   "Red-9": "9", "Red-15": "16", "Red-27": "27",
@@ -88,6 +91,7 @@ class WindowRedrawTest(unittest.TestCase):
                                 for light in shown["lights"].values()))
 
     def test_a_light_not_reported_is_hollow(self) -> None:
+        """Check a light not reported is hollow."""
         first, second, _ = self.redraws
         for name, light in first["lights"].items():
             self.assertEqual(light["shapes"], ["hollow"], name)
@@ -96,6 +100,7 @@ class WindowRedrawTest(unittest.TestCase):
 
     def test_each_aspect_has_its_own_shape(self) -> None:
         # Readable without colour: the shape alone tells the aspect.
+        """Check each aspect has its own shape."""
         _, second, third = self.redraws
         self.assertEqual(
             {name: (light["aspect"], light["shapes"])
@@ -108,6 +113,7 @@ class WindowRedrawTest(unittest.TestCase):
         self.assertEqual(third["lights"]["Green-12"]["shapes"], ["circle"])
 
     def test_markers_change_in_place_and_keep_their_size(self) -> None:
+        """Check markers change in place and keep their size."""
         first, *later = self.redraws
         for shown in later:
             for name, light in shown["lights"].items():
@@ -121,6 +127,7 @@ class WindowRedrawTest(unittest.TestCase):
     def test_the_signals_panels_show_the_same_aspects(self) -> None:
         # One Signals panel per mode's view: Automatic, Manual,
         # Maintenance.
+        """Check the signals panels show the same aspects."""
         for shown in self.redraws:
             self.assertEqual(sorted(shown["rows"]),
                              sorted(shown["lights"]))
@@ -148,12 +155,14 @@ class StopListWindowTest(unittest.TestCase):
         return [" ".join(card[:2]) for card in self.steps[action]["cards"]]
 
     def test_the_button_says_dispatch_then_queue(self) -> None:
+        """Check the button says dispatch then queue."""
         self.assertEqual(self.steps["picked"]["button"], "Dispatch train")
         self.assertEqual(self.steps["picked"]["cards"], [])
         for action in ("dispatched 65", "queued 73", "dragged 3 to 1"):
             self.assertEqual(self.steps[action]["button"], "Queue stop")
 
     def test_adding_stops_lists_a_card_each(self) -> None:
+        """Check adding stops lists a card each."""
         self.assertEqual(self._names("dispatched 65"), ["1 Glenbury"])
         self.assertEqual(self._names("queued 73"),
                          ["1 Glenbury", "2 Dormont"])
@@ -166,6 +175,7 @@ class StopListWindowTest(unittest.TestCase):
                          ["65", "73", "70"])
 
     def test_arrows_and_remove_change_the_stops(self) -> None:
+        """Check arrows and remove change the stops."""
         expected = {
             "moved 1 down": ["73", "65", "70"],
             "removed 2": ["73", "70"],
@@ -181,6 +191,7 @@ class StopListWindowTest(unittest.TestCase):
                          ["1 Dormont", "2 Block 70"])
 
     def test_dragging_a_card_moves_its_stop(self) -> None:
+        """Check dragging a card moves its stop."""
         step = self.steps["dragged 3 to 1"]
         self.assertEqual(step["stops"], ["77", "70", "73"])
         self.assertEqual(self._names("dragged 3 to 1"),
@@ -188,12 +199,14 @@ class StopListWindowTest(unittest.TestCase):
         self.assertEqual(step["message"], "G1's stops reordered.")
 
     def test_a_drag_survives_another_trains_stops_changing(self) -> None:
+        """Check a drag survives another trains stops changing."""
         step = self.steps["dragged 3 to 1 while G2 dispatched"]
         self.assertEqual(step["stops"], ["73", "77", "70"])
         self.assertFalse(step["dragging"])
 
     def test_a_drag_dropped_by_its_own_stops_changing_lets_go(
             self) -> None:
+        """Check a drag dropped by its own stops changing lets go."""
         step = self.steps["dragged while a stop was queued"]
         self.assertEqual(step["stops"], ["73", "77", "70", "65"])
         self.assertFalse(step["dragging"])

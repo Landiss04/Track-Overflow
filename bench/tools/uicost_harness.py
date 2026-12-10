@@ -1,9 +1,11 @@
-"""What the harness window costs the GUI thread, per refresh and per input.
+"""What the harness window costs the GUI thread, per refresh and per
+input.
 
 The harness runs the tick clock on the same thread as its window (a Qt
 timer), so what the window does on that thread delays every tick. This
 loads the real window (``common/harness/ui/Main.qml``) and the real
-``HarnessConsole`` over a stand-in harness that has the modules' state, a
+``HarnessConsole`` over a stand-in harness that has the modules' state,
+a
 clock and some events, offscreen with software rendering, and times what
 a refresh and synthetic mouse input cost. Absolute times differ from the
 laptop's: use it to compare two versions of the window, or two actions.
@@ -13,8 +15,8 @@ laptop's: use it to compare two versions of the window, or two actions.
 
 ROOT is a checkout of the repository (default: this one); give it a copy
 of an older revision to compare. ``--events`` is how many events arrive
-per refresh (the real rate in a stress run is not measured; the default is
-a quiet run, and 40 is a noisy one).
+per refresh (the real rate in a stress run is not measured; the default
+is a quiet run, and 40 is a noisy one).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 
 def main() -> int:
+    """Measure the harness UI update cost."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("root", nargs="?", type=Path,
                         default=Path(__file__).resolve().parents[2])
@@ -55,18 +58,21 @@ def main() -> int:
     from common.harness.window import HarnessWindow
 
     class Clock:
+        """Provide the clock interface used by the benchmark UI."""
         tick_count = 0
         speed = 10
         is_paused = False
 
         def format_time_of_day(self) -> str:
+            """Return the displayed simulation time."""
             seconds = self.tick_count // 10
             return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}" \
                    f":{seconds % 60:02d}"
 
     class FakeHarness(QObject):
-        eventLogged = Signal(str, str, str)
-        tickCompleted = Signal(int, float)
+        """Supply the harness state used by the benchmark UI."""
+        eventLogged = Signal(str, str, str)  # noqa: N815
+        tickCompleted = Signal(int, float)  # noqa: N815
         clock = Clock()
         actual_speed = 9.9
         lag_s = 0.0
@@ -82,10 +88,13 @@ def main() -> int:
 
         @property
         def module_statuses(self) -> list[dict]:
+            """Return the module status rows displayed by the benchmark.
+            """
             return [{"name": n, "pid": 1000 + i, "exit": "",
                      "state": "READY"} for i, n in enumerate(self.names)]
 
         def show_window(self, module: str) -> bool:
+            """Open a module window through the benchmark interface."""
             return True
 
     harness = FakeHarness()

@@ -1,6 +1,7 @@
 """The Track Controller SW's Green Line, stepped one tick at a time.
 
-A seeding helper for owner-boundary diagnostics (``test_green_follower``):
+A seeding helper for owner-boundary diagnostics
+(``test_green_follower``):
 the module with its generated starter programs, fed occupancy, CTC
 suggestions and switch commands, with the Track Model's switch read-back
 following the last tick's commands.

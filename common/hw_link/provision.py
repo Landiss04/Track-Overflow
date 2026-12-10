@@ -1,4 +1,6 @@
-"""Generate one offline Pi agent bundle parameterized by hardware module."""
+"""Generate one offline Pi agent bundle parameterized by hardware
+module.
+"""
 
 from __future__ import annotations
 
@@ -56,12 +58,15 @@ set -- /sys/class/udc/*
 [ "$#" -eq 1 ] && [ -e "$1" ]
 printf '%s' "${1##*/}" > UDC
 """
-GADGET_UNIT = """[Unit]
+GADGET_UNIT = (
+    """[Unit]
 Description=Track Overflow CDC-ACM gadget
 # Early boot: needs only configfs and the USB controller, not basic.target.
 DefaultDependencies=no
-After=systemd-modules-load.service sys-kernel-config.mount systemd-udev-trigger.service
-Wants=sys-kernel-config.mount
+"""
+    "After=systemd-modules-load.service sys-kernel-config.mount "
+    "systemd-udev-trigger.service\n"
+    """Wants=sys-kernel-config.mount
 Before=track-overflow-agent.service shutdown.target
 Conflicts=shutdown.target
 
@@ -74,7 +79,9 @@ TimeoutStartSec=15
 [Install]
 WantedBy=multi-user.target
 """
-AGENT_UNIT = """[Unit]
+)
+AGENT_UNIT = (
+    """[Unit]
 Description=Track Overflow @MODULE@ core
 # Early boot: start once the gadget is bound and /var/lib is writable.
 DefaultDependencies=no
@@ -97,8 +104,11 @@ Nice=-10
 # No frequency ramp-up between ticks. "-" tolerates a Pi without cpufreq;
 # "+" runs it as root, since the agent does not. No CPUAffinity: pinning is
 # an A/B test on the Pi (10x-log.md), not a default.
-ExecStartPre=-+/bin/sh -c 'for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$$f"; done'
-ExecStart=/usr/bin/python3 -m common.hw_link.agent \\
+"""
+    "ExecStartPre=-+/bin/sh -c 'for f in "
+    "/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; "
+    'do echo performance > "$$f"; done\'\n'
+    """ExecStart=/usr/bin/python3 -m common.hw_link.agent \\
  --module @MODULE@ --device /dev/ttyGS0 \\
  --journal /var/lib/track-overflow/session.json \\
  --log /var/lib/track-overflow/agent.log
@@ -108,6 +118,7 @@ RestartSec=1
 [Install]
 WantedBy=multi-user.target
 """
+)
 INSTALL = """#!/bin/sh
 set -eu
 [ "$(id -u)" = 0 ] || { echo 'Run sudo ./install.sh' >&2; exit 1; }
@@ -206,6 +217,8 @@ def build(module: str, output: Path) -> dict[str, str]:
 
 
 def main() -> None:
+    """Build or install a hardware agent bundle from the command line.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--module", required=True, choices=MODULES)
     parser.add_argument("--output", required=True, type=Path)

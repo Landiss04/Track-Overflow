@@ -47,6 +47,7 @@ class YardTest(unittest.TestCase):
     there on a later step."""
 
     def test_leaves_into_the_exit_block(self) -> None:
+        """Check leaves into the exit block."""
         for line, exit_block, destination in (("Green", "63", "70"),
                                               ("Red", "9", "7")):
             with self.subTest(line=line):
@@ -59,6 +60,7 @@ class YardTest(unittest.TestCase):
                     TrackedTrain("T1", line, (exit_block,)),))
 
     def test_the_train_most_behind_schedule_leaves_first(self) -> None:
+        """Check the train most behind schedule leaves first."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         ctc.dispatch("T2", "Green", "70", arrival_s=9 * 3600)
@@ -69,6 +71,7 @@ class YardTest(unittest.TestCase):
         self.assertEqual(_where(ctc), {"T3": ("63",)})
 
     def test_with_no_arrival_times_by_train_id(self) -> None:
+        """Check with no arrival times by train ID."""
         ctc = ready_office()
         ctc.dispatch("T2", "Green", "70")
         ctc.dispatch("T1", "Green", "70")
@@ -77,6 +80,7 @@ class YardTest(unittest.TestCase):
         self.assertEqual(_where(ctc), {"T1": ("63",)})
 
     def test_with_no_train_waiting_it_is_a_failure(self) -> None:
+        """Check with no train waiting it is a failure."""
         ctc = ready_office()
         _occupied(ctc, "63")
         # Ordered afterwards: 63 is not newly occupied, so T1 is still
@@ -92,6 +96,7 @@ class YardTest(unittest.TestCase):
     def test_a_train_that_ran_into_the_yard_may_leave_again(self) -> None:
         # Green 57 runs into the yard: a train whose blocks clear there
         # has gone back in, and is not lost.
+        """Check a train that ran into the yard may leave again."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "57")
         ctc.place_train("T1", "Green", "57")
@@ -116,6 +121,7 @@ class MovingTest(unittest.TestCase):
         return ctc
 
     def test_holds_both_blocks_while_crossing(self) -> None:
+        """Check holds both blocks while crossing."""
         ctc = self._out_of_the_yard()
         _occupied(ctc, "63", steps=10)
         _occupied(ctc, "63", "64")
@@ -133,6 +139,7 @@ class MovingTest(unittest.TestCase):
     def test_too_early_is_a_failure(self) -> None:
         # One second after leaving the yard T1 cannot have crossed 63:
         # 64 is a failure, which it waits behind.
+        """Check too early is a failure."""
         ctc = self._out_of_the_yard()
         _occupied(ctc, "63", "64")
         self.assertEqual(_where(ctc), {"T1": ("63",)})
@@ -150,6 +157,7 @@ class MovingTest(unittest.TestCase):
     def test_no_authority_into_the_next_block_is_a_failure(self) -> None:
         # T1 is at its destination: it may not go on, however long ago
         # it got there.
+        """Check no authority into the next block is a failure."""
         ctc = self._out_of_the_yard()
         ctc.dispatch("T1", "Green", "63")
         _occupied(ctc, "63", steps=30)
@@ -169,6 +177,7 @@ class MovingTest(unittest.TestCase):
         return ctc
 
     def test_a_train_too_late_to_stop_is_followed_on(self) -> None:
+        """Check a train too late to stop is followed on."""
         ctc = self._running_into_a_closure()
         # Nothing says it is T1 until T1's own block clears.
         _occupied(ctc, "30", "31")
@@ -184,6 +193,7 @@ class MovingTest(unittest.TestCase):
     def test_a_failure_ahead_of_a_standing_train_stays_a_failure(
             self) -> None:
         # T1 stays in 30, so what is in 31 is not T1.
+        """Check a failure ahead of a standing train stays a failure."""
         ctc = self._running_into_a_closure()
         _occupied(ctc, "30", "31", steps=60)
         self.assertEqual(_where(ctc), {"T1": ("30",)})
@@ -191,6 +201,7 @@ class MovingTest(unittest.TestCase):
 
     def test_a_train_past_its_destination_is_followed_on(self) -> None:
         # T1 stops at 31, but does not manage it and runs on into 32.
+        """Check a train past its destination is followed on."""
         ctc = ready_office()
         ctc.place_train("T1", "Green", "30")
         ctc.dispatch("T1", "Green", "31")
@@ -203,6 +214,7 @@ class MovingTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().lost_trains, ())
 
     def test_unexplained_occupancy_is_a_failure(self) -> None:
+        """Check unexplained occupancy is a failure."""
         ctc = self._out_of_the_yard()
         _occupied(ctc, "63", "67")
         self.assertEqual(_where(ctc), {"T1": ("63",)})
@@ -216,6 +228,7 @@ class MovingTest(unittest.TestCase):
         # occupied a second later: 3 s in, too soon at 11 m/s (it would
         # need 4.5 s for half of 63's 100 m), but T1 may well have gone
         # 47 m by then. That is T1, not a failure.
+        """Check a faster past counts."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "80")
         ctc.place_train("T1", "Green", "63")
@@ -245,6 +258,7 @@ class OverrunAtASwitchTest(unittest.TestCase):
     def test_trailing_through_the_points(self) -> None:
         # R3 of 2026-11-09: in by 15 to its stop at 16, and on into 17.
         # Block 1 joins 16 at the end the train came in by.
+        """Check trailing through the points."""
         ctc = ready_office()
         ctc.place_train("T1", "Red", "15")
         ctc.dispatch("T1", "Red", "16")
@@ -260,6 +274,7 @@ class OverrunAtASwitchTest(unittest.TestCase):
             self) -> None:
         # In by 17 to 16, facing switch 15: on to 15 when it reports
         # normal, to 1 when it reports reverse.
+        """Check facing the points it goes where the switch is set."""
         for position, onward in (("normal", "15"), ("reverse", "1")):
             with self.subTest(position=position):
                 ctc = ready_office()
@@ -282,6 +297,7 @@ class OverrunAtASwitchTest(unittest.TestCase):
     def test_facing_the_points_with_no_position_reported(self) -> None:
         # SCRUM-139: switch 15 not reported at all. The train is
         # followed into whichever of 15 and 1 alone comes up occupied.
+        """Check facing the points with no position reported."""
         for onward in ("15", "1"):
             with self.subTest(onward=onward):
                 ctc = ready_office()
@@ -298,6 +314,7 @@ class OverrunAtASwitchTest(unittest.TestCase):
     def test_not_followed_when_both_ways_come_up(self) -> None:
         # Both choices occupied and no position reported: nothing says
         # which is the train, so it is not guessed.
+        """Check not followed when both ways come up."""
         ctc = ready_office()
         ctc.place_train("T1", "Red", "17")
         ctc.dispatch("T1", "Red", "16")
@@ -315,6 +332,7 @@ class LostTest(unittest.TestCase):
     quietly; its order stays."""
 
     def test_dropped_quietly(self) -> None:
+        """Check dropped quietly."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "37")
         ctc.place_train("T1", "Green", "30")
@@ -329,6 +347,7 @@ class LostTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().trains, ())
 
     def test_found_again_by_placing_it(self) -> None:
+        """Check found again by placing it."""
         ctc = ready_office()
         ctc.place_train("T1", "Green", "30")
         _occupied(ctc, "30")

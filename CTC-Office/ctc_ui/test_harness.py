@@ -287,10 +287,10 @@ class CtcTestHarness(QObject):
     taken in the CTC window; their effect shows in the outputs.
     """
 
-    inputsChanged = Signal()
-    outputsChanged = Signal()
-    statusChanged = Signal()
-    connectedChanged = Signal()
+    inputsChanged = Signal()  # noqa: N815
+    outputsChanged = Signal()  # noqa: N815
+    statusChanged = Signal()  # noqa: N815
+    connectedChanged = Signal()  # noqa: N815
 
     def __init__(self, link: CtcLink | None = None,
                  layout: Mapping[str, Line] | None = None,
@@ -334,11 +334,13 @@ class CtcTestHarness(QObject):
         return self._rows(INPUT_DEFAULTS)
 
     @Property(list, constant=True)
+    # pylint: disable-next=invalid-name
     def lineNames(self) -> list[str]:  # noqa: N802
         """The lines of the loaded layout, by name."""
         return list(self._layout)
 
     @Property(dict, constant=True)
+    # pylint: disable-next=invalid-name
     def layoutOptions(self) -> dict[str, Any]:  # noqa: N802
         """Options for block, switch and crossing fields, per line."""
         return self._options
@@ -359,6 +361,7 @@ class CtcTestHarness(QObject):
         return self._status
 
     @Property(bool, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def statusIsError(self) -> bool:  # noqa: N802
         """Whether the status line reports an error."""
         return self._status_error
@@ -372,6 +375,7 @@ class CtcTestHarness(QObject):
     # typed text.
 
     @Slot(str, "QVariant")
+    # pylint: disable-next=invalid-name
     def setInput(self, name: str, value: Any) -> None:  # noqa: N802
         """Stage an edit to a scalar row; applied on Send."""
         kind = self._kind(name)
@@ -382,6 +386,7 @@ class CtcTestHarness(QObject):
             self.inputsChanged.emit()
 
     @Slot(str, str)
+    # pylint: disable-next=invalid-name
     def setInputChoice(self, name: str,  # noqa: N802
                        choice: str) -> None:
         """Pick a row's choice, from ``INPUT_CHOICES``."""
@@ -390,6 +395,7 @@ class CtcTestHarness(QObject):
             self.inputsChanged.emit()
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def addEntry(self, name: str) -> None:  # noqa: N802
         """Add an entry to a list row, filled with the first options."""
         if self._kind(name) != "list":
@@ -400,6 +406,7 @@ class CtcTestHarness(QObject):
         self.inputsChanged.emit()
 
     @Slot(str, int)
+    # pylint: disable-next=invalid-name
     def removeEntry(self, name: str, index: int) -> None:  # noqa: N802
         """Remove entry ``index`` of list input ``name``."""
         if self._kind(name) != "list":
@@ -410,6 +417,7 @@ class CtcTestHarness(QObject):
             self.inputsChanged.emit()
 
     @Slot(str, int, str, "QVariant")
+    # pylint: disable-next=invalid-name
     def setEntryField(self, name: str, index: int,  # noqa: N802
                       key: str, value: Any) -> None:
         """Change one field of one entry of a list row."""
@@ -432,6 +440,7 @@ class CtcTestHarness(QObject):
             self.inputsChanged.emit()
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def resetInputs(self) -> None:  # noqa: N802
         """Restore every row to its default."""
         self._reset_values()

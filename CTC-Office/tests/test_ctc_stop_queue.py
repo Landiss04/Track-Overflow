@@ -84,6 +84,8 @@ class QueueStopTest(unittest.TestCase):
 
     def test_a_train_with_no_order_is_dispatched_to_its_first_stop(
             self) -> None:
+        """Check a train with no order is dispatched to its first stop.
+        """
         ctc = ready_office()
         ctc.queue_stop("G1", "Green", "65", 5 * 3600 + 600)
         self.assertEqual(ctc.snapshot().orders, (DispatchOrder(
@@ -92,6 +94,7 @@ class QueueStopTest(unittest.TestCase):
 
     def test_later_stops_queue_after_the_last_with_their_arrival(
             self) -> None:
+        """Check later stops queue after the last with their arrival."""
         ctc = _three_stops()
         self.assertEqual(_stops(ctc), ["65", "73", "77"])
         self.assertEqual(
@@ -100,11 +103,13 @@ class QueueStopTest(unittest.TestCase):
             [("73", 5 * 3600 + 1200), ("77", None)])
 
     def test_a_stop_may_be_any_block_of_the_line(self) -> None:
+        """Check a stop may be any block of the line."""
         ctc = _three_stops()
         ctc.queue_stop("T1", "Green", "70")      # not a station
         self.assertEqual(_stops(ctc), ["65", "73", "77", "70"])
 
     def test_refused_like_a_dispatch(self) -> None:
+        """Check refused like a dispatch."""
         ctc = _three_stops()
         ctc.set_maintenance_mode(True)
         ctc.set_block_closed("Green", "100", True)
@@ -119,6 +124,7 @@ class QueueStopTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["65", "73", "77"])
 
     def test_not_on_another_line_than_its_order_in_the_yard(self) -> None:
+        """Check not on another line than its order in the yard."""
         ctc = ready_office()
         ctc.queue_stop("G1", "Green", "65")      # waiting in the yard
         with self.assertRaisesRegex(UnsafeActionError, "Green line"):
@@ -126,11 +132,13 @@ class QueueStopTest(unittest.TestCase):
         self.assertEqual(_stops(ctc, "G1"), ["65"])
 
     def test_the_same_block_as_the_last_stop_is_refused(self) -> None:
+        """Check the same block as the last stop is refused."""
         ctc = _three_stops()
         with self.assertRaisesRegex(InvalidInputError, "last stop"):
             ctc.queue_stop("T1", "Green", "77")
 
     def test_at_most_max_stops(self) -> None:
+        """Check at most max stops."""
         ctc = ready_office()
         blocks = [str(b) for b in range(64, 64 + MAX_STOPS)]
         for block in blocks:
@@ -140,6 +148,7 @@ class QueueStopTest(unittest.TestCase):
             ctc.queue_stop("T1", "Green", "100")
 
     def test_not_for_a_run_of_the_loaded_schedule(self) -> None:
+        """Check not for a run of the loaded schedule."""
         ctc = ready_office()
         ctc.load_schedule(load_schedule(_SCHEDULE))
         ctc.set_automatic_mode(True)
@@ -153,6 +162,7 @@ class AdvanceTest(unittest.TestCase):
     """A train dwells at each stop, then heads for the next."""
 
     def test_dwells_at_each_stop_then_heads_for_the_next(self) -> None:
+        """Check dwells at each stop then heads for the next."""
         ctc = _three_stops()
         # Not there yet: no dwell counts.
         _wait(ctc, 2 * DWELL_S, at("T1", "64"))
@@ -171,6 +181,7 @@ class AdvanceTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["77"])
 
     def test_stays_at_its_last_stop(self) -> None:
+        """Check stays at its last stop."""
         ctc = _three_stops()
         for block in ("65", "73", "77"):
             _stop(ctc, "T1", block)
@@ -181,6 +192,7 @@ class AdvanceTest(unittest.TestCase):
         self.assertEqual((limit.blocks, limit.reason), (0, "destination"))
 
     def test_a_block_stop_is_dwelt_at_as_well(self) -> None:
+        """Check a block stop is dwelt at as well."""
         ctc = ready_office()
         step_at(ctc, at("T1", "68"))
         ctc.queue_stop("T1", "Green", "70")
@@ -192,6 +204,7 @@ class AdvanceTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["73"])
 
     def test_a_train_in_the_yard_does_not_move_on(self) -> None:
+        """Check a train in the yard does not move on."""
         ctc = ready_office()
         ctc.queue_stop("G1", "Green", "65")
         ctc.queue_stop("G1", "Green", "73")
@@ -200,6 +213,7 @@ class AdvanceTest(unittest.TestCase):
         self.assertEqual(_stops(ctc, "G1"), ["65", "73"])
 
     def test_a_lost_train_does_not_move_on(self) -> None:
+        """Check a lost train does not move on."""
         ctc = _three_stops()
         step_at(ctc, at("T1", "65"))
         # Its block clears outside the yard: lost.
@@ -209,6 +223,7 @@ class AdvanceTest(unittest.TestCase):
 
     def test_moves_on_in_automatic_mode_too_and_keeps_its_stops(
             self) -> None:
+        """Check moves on in automatic mode too and keeps its stops."""
         ctc = _three_stops()
         ctc.set_automatic_mode(True)
         _stop(ctc, "T1", "65")
@@ -218,6 +233,7 @@ class AdvanceTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["73", "77"])
 
     def test_waits_for_a_line_not_ready(self) -> None:
+        """Check waits for a line not ready."""
         ctc = _three_stops()
         _stop(ctc, "T1", "65")
         _wait(ctc, DWELL_S - 1, at("T1", "65"))
@@ -232,11 +248,13 @@ class RemoveStopTest(unittest.TestCase):
     """Removing a stop."""
 
     def test_a_queued_stop(self) -> None:
+        """Check a queued stop."""
         ctc = _three_stops()
         ctc.remove_stop("T1", 1)
         self.assertEqual(_stops(ctc), ["65", "77"])
 
     def test_the_stop_it_heads_for_sends_it_on_to_the_next(self) -> None:
+        """Check the stop it heads for sends it on to the next."""
         ctc = _three_stops()
         step_at(ctc, at("T1", "63"))
         ctc.remove_stop("T1", 0)
@@ -249,6 +267,8 @@ class RemoveStopTest(unittest.TestCase):
 
     def test_retargeting_never_gives_authority_past_another_train(
             self) -> None:
+        """Check retargeting never gives authority past another train.
+        """
         ctc = _three_stops()
         step_at(ctc, at("T1", "64"), at("T2", "68"))
         ctc.remove_stop("T1", 0)
@@ -260,6 +280,7 @@ class RemoveStopTest(unittest.TestCase):
         self.assertNotIn("68", limit.route[1:limit.blocks + 1])
 
     def test_its_only_stop_is_refused(self) -> None:
+        """Check its only stop is refused."""
         ctc = ready_office()
         ctc.queue_stop("T1", "Green", "65")
         with self.assertRaisesRegex(InvalidInputError, "only stop"):
@@ -267,6 +288,7 @@ class RemoveStopTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["65"])
 
     def test_a_stop_that_is_not_there_is_refused(self) -> None:
+        """Check a stop that is not there is refused."""
         ctc = _three_stops()
         for index in (3, -1, True, "1", 1.0):
             with self.subTest(index=index), \
@@ -278,6 +300,8 @@ class RemoveStopTest(unittest.TestCase):
 
     def test_refused_and_unchanged_if_the_next_cannot_be_dispatched(
             self) -> None:
+        """Check refused and unchanged if the next cannot be dispatched.
+        """
         ctc = _three_stops()
         ctc.stage_inputs(reports(at("T1", "62"), ready=False))
         with self.assertRaisesRegex(UnsafeActionError, "not ready"):
@@ -291,12 +315,14 @@ class MoveStopTest(unittest.TestCase):
     """Reordering stops."""
 
     def test_queued_stops(self) -> None:
+        """Check queued stops."""
         ctc = _three_stops()
         ctc.move_stop("T1", 2, 1)
         self.assertEqual(_stops(ctc), ["65", "77", "73"])
 
     def test_a_new_first_stop_is_the_one_it_heads_for_at_once(
             self) -> None:
+        """Check a new first stop is the one it heads for at once."""
         ctc = _three_stops()
         ctc.move_stop("T1", 1, 0)
         self.assertEqual(_stops(ctc), ["73", "65", "77"])
@@ -307,11 +333,13 @@ class MoveStopTest(unittest.TestCase):
         self.assertEqual(limit.route[-1], "73")
 
     def test_moving_the_first_down_retargets_it(self) -> None:
+        """Check moving the first down retargets it."""
         ctc = _three_stops()
         ctc.move_stop("T1", 0, 2)
         self.assertEqual(_stops(ctc), ["73", "77", "65"])
 
     def test_a_dwell_under_way_restarts_with_a_new_first_stop(self) -> None:
+        """Check a dwell under way restarts with a new first stop."""
         ctc = _three_stops()
         _stop(ctc, "T1", "65")
         _wait(ctc, DWELL_S - 2, at("T1", "65"))
@@ -320,6 +348,7 @@ class MoveStopTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["77", "73"])
 
     def test_out_of_range_is_refused(self) -> None:
+        """Check out of range is refused."""
         ctc = _three_stops()
         with self.assertRaises(InvalidInputError):
             ctc.move_stop("T1", 0, 3)
@@ -327,6 +356,9 @@ class MoveStopTest(unittest.TestCase):
 
     def test_refused_and_unchanged_if_the_new_first_cannot_be_dispatched(
             self) -> None:
+        """Check refused and unchanged if the new first cannot be
+        dispatched.
+        """
         ctc = _three_stops()
         ctc.stage_inputs(reports(at("T1", "62"), ready=False))
         with self.assertRaises(UnsafeActionError):
@@ -340,11 +372,13 @@ class StaleListTest(unittest.TestCase):
     names another stop."""
 
     def test_remove_with_the_stops_shown(self) -> None:
+        """Check remove with the stops shown."""
         ctc = _three_stops()
         ctc.remove_stop("T1", 1, ["65", "73", "77"])
         self.assertEqual(_stops(ctc), ["65", "77"])
 
     def test_remove_after_the_train_moved_on_is_refused(self) -> None:
+        """Check remove after the train moved on is refused."""
         ctc = _three_stops()
         shown = _stops(ctc)                 # 65, 73, 77
         _stop(ctc, "T1", "65")
@@ -356,6 +390,7 @@ class StaleListTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["73", "77"])
 
     def test_move_after_the_train_moved_on_is_refused(self) -> None:
+        """Check move after the train moved on is refused."""
         ctc = _three_stops()
         shown = _stops(ctc)
         _stop(ctc, "T1", "65")
@@ -366,6 +401,7 @@ class StaleListTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["73", "77"])
 
     def test_expected_must_be_block_ids(self) -> None:
+        """Check expected must be block IDs."""
         ctc = _three_stops()
         for expected in ("65", [65, 73, 77]):
             with self.subTest(expected=expected), \
@@ -378,6 +414,7 @@ class RejectedStepTest(unittest.TestCase):
     """A refused step changes nothing: not the stops, nor a dwell."""
 
     def test_the_stops_and_the_dwell_stand(self) -> None:
+        """Check the stops and the dwell stand."""
         ctc = _three_stops()
         _stop(ctc, "T1", "65")
         _wait(ctc, DWELL_S - 2, at("T1", "65"))
@@ -406,11 +443,13 @@ class CanStopTest(unittest.TestCase):
         return ctc
 
     def test_a_stop_further_on_is_taken(self) -> None:
+        """Check a stop further on is taken."""
         ctc = self._moving()
         ctc.remove_stop("T1", 0)
         self.assertEqual(_stops(ctc), ["73", "77", "64"])
 
     def test_the_block_it_is_running_through_is_refused(self) -> None:
+        """Check the block it is running through is refused."""
         ctc = self._moving()
         (limit,) = ctc.snapshot().authorities
         self.assertGreater(limit.blocks, 0)
@@ -419,6 +458,7 @@ class CanStopTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["65", "73", "77", "64"])
 
     def test_a_standing_train_can_be_sent_anywhere(self) -> None:
+        """Check a standing train can be sent anywhere."""
         ctc = _three_stops()
         ctc.queue_stop("T1", "Green", "62")
         # At a stand at Glenbury, before its dwell is up.
@@ -433,6 +473,8 @@ class ScheduleTest(unittest.TestCase):
 
     def test_loading_drops_the_queue_of_a_train_the_schedule_runs(
             self) -> None:
+        """Check loading drops the queue of a train the schedule runs.
+        """
         ctc = ready_office()
         step_at(ctc, at("G1", "62"))
         for block in ("65", "70", "73"):
@@ -446,6 +488,7 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(_stops(ctc, "G9"), ["65", "70"])
 
     def test_a_run_is_never_sent_on_by_a_queue(self) -> None:
+        """Check a run is never sent on by a queue."""
         ctc = ready_office()
         ctc.load_schedule(load_schedule(_SCHEDULE))
         ctc.set_automatic_mode(True)
@@ -462,6 +505,7 @@ class OtherActionsTest(unittest.TestCase):
     """Dispatch, return to yard, closures and retirement."""
 
     def test_a_reroute_replaces_the_stop_it_heads_for_only(self) -> None:
+        """Check a reroute replaces the stop it heads for only."""
         ctc = _three_stops()
         ctc.dispatch("T1", "Green", "70")
         self.assertEqual(_stops(ctc), ["70", "73", "77"])
@@ -469,6 +513,7 @@ class OtherActionsTest(unittest.TestCase):
     def test_return_to_yard_queues_the_yard_last(self) -> None:
         # The yard (57) goes after the stops it has, which it still
         # makes (Landis 2026-11-16).
+        """Check return to yard queues the yard last."""
         ctc = _three_stops()
         ctc.return_to_yard("T1")
         self.assertEqual(_stops(ctc), ["65", "73", "77", "57"])
@@ -479,6 +524,7 @@ class OtherActionsTest(unittest.TestCase):
             ctc.return_to_yard("T1")
 
     def test_the_yard_stays_last(self) -> None:
+        """Check the yard stays last."""
         ctc = _three_stops()
         ctc.return_to_yard("T1")
         # A stop queued now goes before the yard.
@@ -496,6 +542,7 @@ class OtherActionsTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["65", "70", "73", "77", "57"])
 
     def test_it_goes_back_once_the_yard_is_next(self) -> None:
+        """Check it goes back once the yard is next."""
         ctc = _three_stops()
         ctc.return_to_yard("T1")
         for _ in range(3):
@@ -513,6 +560,7 @@ class OtherActionsTest(unittest.TestCase):
                          ((), ("T1",)))
 
     def test_removing_the_yard_withdraws_the_return(self) -> None:
+        """Check removing the yard withdraws the return."""
         ctc = _three_stops()
         ctc.return_to_yard("T1")
         ctc.remove_stop("T1", 3)
@@ -523,6 +571,7 @@ class OtherActionsTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), ["65", "73", "77", "57"])
 
     def test_after_its_last_dwell_it_heads_for_the_yard(self) -> None:
+        """Check after its last dwell it heads for the yard."""
         ctc = ready_office()
         step_at(ctc, at("T1", "62"))
         ctc.queue_stop("T1", "Green", "65")
@@ -533,6 +582,7 @@ class OtherActionsTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().returning_trains, ("T1",))
 
     def test_closing_the_stop_it_heads_for_sends_it_on(self) -> None:
+        """Check closing the stop it heads for sends it on."""
         ctc = _three_stops()
         ctc.set_maintenance_mode(True)
         ctc.set_block_closed("Green", "65", True)
@@ -542,6 +592,7 @@ class OtherActionsTest(unittest.TestCase):
              for c in ctc.snapshot().cancelled_orders], [("T1", "65")])
 
     def test_closing_a_queued_stop_drops_it(self) -> None:
+        """Check closing a queued stop drops it."""
         ctc = _three_stops()
         ctc.set_maintenance_mode(True)
         ctc.set_block_closed("Green", "73", True)
@@ -549,6 +600,7 @@ class OtherActionsTest(unittest.TestCase):
         self.assertEqual(len(ctc.snapshot().cancelled_orders), 1)
 
     def test_closing_every_stop_drops_the_order(self) -> None:
+        """Check closing every stop drops the order."""
         ctc = ready_office()
         ctc.queue_stop("T1", "Green", "65")
         ctc.set_maintenance_mode(True)
@@ -556,6 +608,7 @@ class OtherActionsTest(unittest.TestCase):
         self.assertEqual(_stops(ctc), [])
 
     def test_retirement_drops_its_stops(self) -> None:
+        """Check retirement drops its stops."""
         ctc = ready_office()
         step_at(ctc, at("T1", "56"))
         # With no stops, it goes back at once.
@@ -616,6 +669,7 @@ class RealisticRailwayTest(unittest.TestCase):
 
     def test_green_visits_its_stops_in_order_and_dwells_at_each(
             self) -> None:
+        """Check green visits its stops in order and dwells at each."""
         events = _drive("Green", ["65", "73", "77"])
         stopped = [(t, b) for t, kind, b in events if kind == "stopped"]
         self.assertEqual([b for _, b in stopped], ["65", "73", "77"])
@@ -641,6 +695,8 @@ class RealisticRailwayTest(unittest.TestCase):
         # and it runs on to 77 first. (Not 67 from 66: since SCRUM-141 a
         # train is already down to 67's 11 m/s limit in 66, and could
         # stop there.)
+        """Check a stop it cannot stop for is refused and never overrun.
+        """
         ctc = ready_office()
         railway = RealisticRailway(ctc, "Green")
         ctc.queue_stop("G1", "Green", "77")
@@ -665,6 +721,7 @@ class RealisticRailwayTest(unittest.TestCase):
 
     def test_red_reordered_on_its_way_takes_the_new_next_stop(
             self) -> None:
+        """Check red reordered on its way takes the new next stop."""
         events = _drive("Red", ["16", "21", "25"], reorder=True)
         self.assertEqual(
             [b for _, kind, b in events if kind == "stopped"],

@@ -1,4 +1,6 @@
-"""Pure encoding of the bounded logical beacon, independent of wire types."""
+"""Pure encoding of the bounded logical beacon, independent of wire
+types.
+"""
 
 from __future__ import annotations
 
@@ -10,8 +12,9 @@ MAX_BEACON_CHARS = 128
 def encode_beacon(name: object, side: object, underground: object) -> str:
     """Validate and encode the complete payload; never truncate a name.
 
-    Module-owned Beacon objects and outer transport envelopes stay intact.
-    ASCII escaping makes this character limit also a UTF-8 byte limit.
+    Module-owned Beacon objects and outer transport envelopes stay
+    intact. ASCII escaping makes this character limit also a UTF-8 byte
+    limit.
     """
     if not isinstance(name, str):
         raise ValueError("beacon station_name must be text")

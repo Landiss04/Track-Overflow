@@ -1,4 +1,5 @@
-"""A stable gadget pathname survives a real raw-tty disconnect/reopen."""
+"""A stable gadget pathname survives a real raw-tty disconnect/reopen.
+"""
 
 import os
 import select
@@ -14,6 +15,7 @@ from utils.harness_protocol import LineBuffer
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux raw tty")
 def test_raw_device_reopens_same_session_without_traceback(tmp_path):
+    """Check raw device reopens same session without traceback."""
     import pty
     import tty
 

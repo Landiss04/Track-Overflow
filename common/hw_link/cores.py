@@ -27,11 +27,12 @@ class TrackCore:
     def __getstate__(self) -> dict[str, Any]:
         """A checkpoint holds what changes, not what a load made.
 
-        The compiled PLC programs are 93% of the pickle and never change after
-        a load (the vital one is built from the territory, the other from its
-        source text). Keep the source text, leave the compiled form out, and
-        rebuild it in ``__setstate__``. Shallow copies keep the live core as it
-        is, and nothing in track_ctrl_hw is touched.
+        The compiled PLC programs are 93% of the pickle and never change
+        after a load (the vital one is built from the territory, the
+        other from its source text). Keep the source text, leave the
+        compiled form out, and rebuild it in ``__setstate__``. Shallow
+        copies keep the live core as it is, and nothing in track_ctrl_hw
+        is touched.
         """
         import copy
 
@@ -61,11 +62,15 @@ class TrackCore:
             wayside._vital = compile_program(vital_source(wayside._territory))
             wayside._vital.prepare()
             source = sources[wayside_id]
-            wayside._program = None if source is None else compile_program(source)
+            wayside._program = None if source is None else compile_program(
+                source)
             if wayside._program is not None:
                 wayside._program.prepare()
 
     def step(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Apply a wire step request to the controller and return its
+        outputs.
+        """
         from track_ctrl_hw.wire import inputs_from_wire, outputs_to_wire
 
         inputs = dict(request["inputs"], time_s=request["sim_time_s"])
@@ -74,6 +79,7 @@ class TrackCore:
         )
 
     def action(self, name: str, args: dict[str, Any]) -> Any:
+        """Dispatch a named action to the controller core."""
         from track_ctrl_hw.wire import territory_from_wire
 
         if name == "load_territory":
@@ -98,13 +104,17 @@ class TrackCore:
         raise ValueError(f"unknown Track action {name!r}")
 
     def view(self) -> dict[str, Any]:
+        """Collect the controller state for the host display."""
         return {"snapshot": pack(self.controller.snapshot())}
 
     def view_part_count(self) -> int:
+        """Return the number of waysides in the current view."""
         return len(self.controller._waysides)
 
     def view_part(self, index: int) -> dict[str, Any]:
-        """One wayside of the display snapshot; ``part`` is [index, count]."""
+        """One wayside of the display snapshot; ``part`` is [index,
+        count].
+        """
         return {
             "snapshot": pack(self.controller.snapshot_part(index)),
             "part": [index, self.view_part_count()],
@@ -147,6 +157,9 @@ class TrainCore:
         self.engineer_gains: tuple[float, float] | None = None
 
     def step(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Apply a wire step request to the controller and return its
+        outputs.
+        """
         trains = request["inputs"].get("trains")
         if not isinstance(trains, dict) or not all(
             isinstance(entry, dict) and isinstance(entry.get("inputs"), dict)
@@ -155,10 +168,12 @@ class TrainCore:
             raise ValueError(
                 "inputs must hold a trains object, with inputs per train"
             )
-        # step_all reads every train's inputs before any train steps, so an
+        # step_all reads every train's inputs before any train steps, so
+        # an
         # input it refuses leaves each core untouched. Only the roster
         # change made first needs undoing, which copying the fleet every
-        # tick (the old approach) did at a cost proportional to its size.
+        # tick (the old approach) did at a cost proportional to its
+        # size.
         fleet = self.fleet
         order = fleet.ids()
         kept = dict(fleet._cores)
@@ -188,6 +203,7 @@ class TrainCore:
         }
 
     def action(self, name: str, args: dict[str, Any]) -> Any:
+        """Dispatch a named action to the controller core."""
         if name == "test_engineer_gains":
             self.engineer_gains = (
                 max(0.0, float(args["kp"])),
@@ -195,7 +211,8 @@ class TrainCore:
             )
             return None
         if name == "recovery_gains":
-            # A reboot while paused must wait for the engineer (K11/D024).
+            # A reboot while paused must wait for the engineer
+            # (K11/D024).
             for core in self.fleet:
                 core.armed = False
             for key, gains in args.get("trains", {}).items():
@@ -216,6 +233,7 @@ class TrainCore:
         raise ValueError(f"unknown Train action {name!r}")
 
     def view(self) -> dict[str, Any]:
+        """Collect the controller state for the host display."""
         return {
             "time_s": self.fleet.time_s,
             "trains": {

@@ -35,7 +35,8 @@ def program_source(number: int) -> str:
 
 
 def complete(source: str, wayside: Territory) -> str:
-    """``source`` with every output it does not drive held at 0: a program
+    """``source`` with every output it does not drive held at 0: a
+    program
     that leaves one undriven is refused."""
     missing = sorted(
         output_names(wayside) - set(compile_program(source).outputs))

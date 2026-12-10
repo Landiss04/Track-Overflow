@@ -6,10 +6,11 @@ Run from the repository root with the Train Model virtual environment:
     python ui/gallery/gallery.py --check         offscreen self-test
     python ui/gallery/gallery.py --check --shots DIR
 
-The self-test renders the whole gallery, clicks every control, types into
-every text field, confirms and cancels the safety prompt, and checks that
-the int field keeps a typed decimal point ("2.5" stays "2.5"); it exits
-non-zero if any QML warning appears or a disabled control fires.
+The self-test renders the whole gallery, clicks every control, types
+into every text field, confirms and cancels the safety prompt, and
+checks that the int field keeps a typed decimal point ("2.5" stays
+"2.5"); it exits non-zero if any QML warning appears or a disabled
+control fires.
 """
 
 from __future__ import annotations
@@ -174,7 +175,8 @@ def run_check(window, log: WarningLog, shots: Path | None) -> int:
         if item.isVisible():  # An earlier click may have hidden it.
             _click(window, item, wait_ms=5)
 
-    # Later clicks in the sweep moved focus off the safety prompt it opened,
+    # Later clicks in the sweep moved focus off the safety prompt it
+    # opened,
     # which cancels it: arm again, confirm, re-arm, cancel.
     _click(window, _find_button(window, "APPLY EMERGENCY BRAKE"))
     _click(window, _find_button(window, "CONFIRM"))
@@ -188,20 +190,24 @@ def run_check(window, log: WarningLog, shots: Path | None) -> int:
             QTest.keyClick(window, Qt.Key_Down)
             QTest.qWait(20)
 
-    # Regression: with an IntValidator a typed decimal point was silently
-    # dropped ("2.5" showed as "25"), so the old setProperty-based typing
+    # Regression: with an IntValidator a typed decimal point was
+    # silently
+    # dropped ("2.5" showed as "25"), so the old setProperty-based
+    # typing
     # never caught it. Keystrokes through the real path must keep it.
     int_field = next(
         i for i in _walk(window.contentItem())
         if i.property("label") == "Integer (IntField)"
     )
-    int_editor = next(i for i in _walk(int_field) if i.objectName() == "valueEditor")
+    int_editor = next(i for i in _walk(int_field)
+                      if i.objectName() == "valueEditor")
     int_editor.forceActiveFocus()
     QTest.keyClick(window, Qt.Key_A, Qt.ControlModifier)
     for ch in "2.5":
         QTest.keyClick(window, ch)
     decimal_kept = str(int_editor.property("text")) == "2.5"
-    # Restore the field so the typing sweep and later steps are unaffected.
+    # Restore the field so the typing sweep and later steps are
+    # unaffected.
     QTest.keyClick(window, Qt.Key_A, Qt.ControlModifier)
     for ch in "42":
         QTest.keyClick(window, ch)

@@ -145,15 +145,15 @@ class Harness(QObject):
 
     #: A tick is over: its number, and real seconds from the first
     #: ``STEP`` sent to the last reply.
-    tickCompleted = Signal(int, float)
+    tickCompleted = Signal(int, float)  # noqa: N815
     #: Modules that have not replied in time.
-    modulesLate = Signal(object)
+    modulesLate = Signal(object)  # noqa: N815
     #: A module ended or dropped its link.
-    moduleDown = Signal(str)
+    moduleDown = Signal(str)  # noqa: N815
     #: Every module said ``READY``.
-    allReady = Signal()
+    allReady = Signal()  # noqa: N815
     #: An event was logged: source, event, detail.
-    eventLogged = Signal(str, str, str)
+    eventLogged = Signal(str, str, str)  # noqa: N815
 
     def __init__(
         self,
@@ -317,7 +317,8 @@ class Harness(QObject):
 
     @property
     def lag_s(self) -> float:
-        """Real seconds the run is behind real time, owed not dropped."""
+        """Real seconds the run is behind real time, owed not dropped.
+        """
         return self._pacer.lag_s
 
     @property
@@ -334,7 +335,8 @@ class Harness(QObject):
     def track_controllers_text(self) -> str:
         """Whether the two Track Controllers agree, in a few words.
 
-        Empty until both have replied to one tick, and in a run of stubs.
+        Empty until both have replied to one tick, and in a run of
+        stubs.
         """
         sync = getattr(self._edges, "sync", None)
         if sync is None or not sync.compared:

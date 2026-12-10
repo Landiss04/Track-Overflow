@@ -22,7 +22,9 @@ from tests.support import inputs, keys, loaded, territory
 
 
 class Wire(unittest.TestCase):
+    """Exercise wire."""
     def test_round_trips_through_json(self) -> None:
+        """Check round trips through JSON."""
         controller = loaded(1, 2, 3)
         sent = inputs(
             controller, occupied=["4", "19", "80"], closed=["30"],
@@ -58,11 +60,13 @@ class Wire(unittest.TestCase):
 
     def test_route_requests_are_optional_on_the_wire(self) -> None:
         # A sender from before route requests still decodes.
+        """Check route requests are optional on the wire."""
         wire = json.loads(json.dumps(inputs_to_wire(inputs(loaded(1)))))
         del wire["ctc"]["route_requests"]
         self.assertEqual(inputs_from_wire(wire).ctc.route_requests, {})
 
     def test_rejects_malformed_messages(self) -> None:
+        """Check rejects malformed messages."""
         good = inputs_to_wire(inputs(
             loaded(1), suggestions={"4": (12, 3)},
             switch_commands={"12": "reverse"},
@@ -99,7 +103,9 @@ class Wire(unittest.TestCase):
 
 
 class Schematic(unittest.TestCase):
+    """Exercise schematic."""
     def test_loop_back_to_a_block_of_the_wayside(self) -> None:
+        """Check loop back to a block of the wayside."""
         geometry = layout(territory(1))
         self.assertEqual((geometry["columns"], geometry["rowCount"]), (20, 1))
         (switch,) = geometry["switches"]
@@ -112,6 +118,7 @@ class Schematic(unittest.TestCase):
         self.assertEqual(crossing["col"], 18.5)
 
     def test_legs_that_leave_the_wayside_are_stubs(self) -> None:
+        """Check legs that leave the wayside are stubs."""
         first, second = layout(territory(3))["switches"]
         self.assertEqual(first["reverse"],
                          {"kind": "stub", "direction": -1, "label": "TO 101"})
@@ -119,6 +126,7 @@ class Schematic(unittest.TestCase):
                          {"kind": "stub", "direction": 1, "label": "TO 100"})
 
     def test_a_y_branch_gets_its_own_row(self) -> None:
+        """Check a y branch gets its own row."""
         blue = parse_territory({
             "line": "Blue", "wayside": "1",
             "blocks": [
@@ -143,7 +151,9 @@ class Schematic(unittest.TestCase):
 
 
 class Display(unittest.TestCase):
+    """Exercise display."""
     def test_conversions_use_the_convention_factors(self) -> None:
+        """Check conversions use the convention factors."""
         self.assertEqual(display.mph(12), "27 mph")       # 26.84
         self.assertEqual(display.mph(19.444444), "43 mph")
         self.assertEqual(display.feet(100), "328 ft")     # 328.08
@@ -152,13 +162,16 @@ class Display(unittest.TestCase):
         self.assertEqual(display.blocks(0), "0 blocks")
 
     def test_clock(self) -> None:
+        """Check clock."""
         self.assertEqual(display.clock(None), "--:--:--")
         self.assertEqual(display.clock(14 * 3600 + 32 * 60 + 7.9), "14:32:07")
         self.assertEqual(display.clock(86400 + 5), "00:00:05")
 
 
 class Views(unittest.TestCase):
+    """Exercise views."""
     def test_rows_show_display_units_and_states(self) -> None:
+        """Check rows show display units and states."""
         controller = loaded(1)
         controller.step(0.1, inputs(
             controller, occupied=["4", "9"], closed=["7"],
@@ -188,6 +201,7 @@ class Views(unittest.TestCase):
         self.assertEqual(report[11]["signal"], "Green")
 
     def test_summary(self) -> None:
+        """Check summary."""
         wayside = loaded(3, programs=False).snapshot().waysides[0]
         self.assertEqual(views.territory_summary(wayside),
                          "Sections M\u2013O \u00b7 Blocks 74\u201388")

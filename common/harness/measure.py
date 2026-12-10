@@ -12,8 +12,8 @@ that.
 
 With ``--system`` the wired modules run as themselves, with their
 windows and both HW host relays. Hardware uses the assigned USB Pis
-unless ``--test-pi process|pty`` explicitly selects local agents. The Track
-Controller loads its starter programs
+unless ``--test-pi process|pty`` explicitly selects local agents. The
+Track Controller loads its starter programs
 (``--load-starters``), the CTC Office presses Run (and 10x) and
 dispatches G1 from the yard to DORMONT (``--dispatch``), and the Train
 Controller plays the engineer (``--engineer-gains``), so the train is
@@ -168,7 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         failed.
     """
     # The launcher opts every process out of Windows power throttling. A
-    # measurement that did not would slip more with its window behind others.
+    # measurement that did not would slip more with its window behind
+    # others.
     keep_full_speed()
     options = _parse_args(argv)
     physical = sorted(
@@ -202,9 +203,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             if name not in WIRED_MODULES
         }
         module_options[CTC_OFFICE] = ["--run-on-ready"]
-        # A schedule dispatches its own trains in automatic mode (D020), so
+        # A schedule dispatches its own trains in automatic mode (D020),
+        # so
         # the default single train is only for a run without one.
-        for spec in options.dispatch or ([] if options.schedule else [DISPATCH]):
+        for spec in options.dispatch or (
+            [] if options.schedule else [DISPATCH]
+        ):
             module_options[CTC_OFFICE] += ["--dispatch", spec]
         if options.schedule:
             module_options[CTC_OFFICE] += [
@@ -219,7 +223,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "--waysides",
             ",".join(driven_by(options.assignment, TRACK_CONTROLLER_HW)),
         ]
-        # The engineer's gains go to both Train Controllers, as the launcher
+        # The engineer's gains go to both Train Controllers, as the
+        # launcher
         # does, so a Red train released to the hardware controller runs
         # instead of waiting for them (D024).
         module_options[TRAIN_CONTROLLER_HW] = [
@@ -470,14 +475,16 @@ def _workload(options: argparse.Namespace) -> str:
 
 
 def _pi_args(options: argparse.Namespace) -> dict[str, list[str]]:
-    # What each hardware module is started with: nothing for a physical Pi
+    # What each hardware module is started with: nothing for a physical
+    # Pi
     # (it waits for its USB device), --test-pi MODE for a simulated one.
     log_dir = options.pi_log_dir
     return {
         name: [
             "--test-pi", mode,
             # The module runs from the repository, so the folder is made
-            # absolute here, relative to where the measurement was started.
+            # absolute here, relative to where the measurement was
+            # started.
             *(
                 ["--pi-log", str(log_dir.resolve() / f"{name}.log")]
                 if log_dir is not None

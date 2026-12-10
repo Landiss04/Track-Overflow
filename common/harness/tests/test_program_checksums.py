@@ -1,4 +1,6 @@
-"""The shared programs are committed only as approved (programs/checksums.json)."""
+"""The shared programs are committed only as approved
+(programs/checksums.json).
+"""
 
 from __future__ import annotations
 
@@ -15,16 +17,22 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class Approved(unittest.TestCase):
+    """Exercise approved."""
     def test_the_six_in_the_repository_are_the_approved_ones(self) -> None:
+        """Check the six in the repository are the approved ones."""
         self.assertEqual(programs.check(), [])
         names = json.loads(programs.MANIFEST.read_text(encoding="utf-8"))
         self.assertEqual(
             sorted(names),
-            sorted(f"{line}-{n}" for line in ("Green", "Red") for n in (1, 2, 3)))
+            sorted(
+                f"{line}-{n}" for line in ("Green", "Red") for n in (1, 2, 3)
+            ),
+        )
 
 
 class Copy(unittest.TestCase):
-    """A copy of programs/ to change, as a hand edit or a fault would."""
+    """A copy of programs/ to change, as a hand edit or a fault would.
+    """
 
     def setUp(self) -> None:
         folder = Path(tempfile.mkdtemp())
@@ -40,12 +48,13 @@ class Copy(unittest.TestCase):
         self.red_2 = folder / "programs" / "red" / "red-2.plc"
 
     def test_a_changed_program_is_refused_until_it_is_approved(self) -> None:
+        """Check a changed program is refused until it is approved."""
         self.red_2.write_text(
             self.red_2.read_text(encoding="utf-8") + "// edited\n",
             encoding="utf-8")
         with self.assertRaisesRegex(
-            programs.ProgramChecksumError,
-            "red-2.plc is not the approved program for Red-2"):
+                programs.ProgramChecksumError,
+                "red-2.plc is not the approved program for Red-2"):
             programs.starter_program("Red", 2)
         self.assertEqual(len(programs.check()), 1)
         programs.approve()
@@ -54,6 +63,7 @@ class Copy(unittest.TestCase):
         self.assertEqual(programs.check(), [])
 
     def test_a_wayside_with_no_approval_is_refused(self) -> None:
+        """Check a wayside with no approval is refused."""
         entries = json.loads(programs.MANIFEST.read_text(encoding="utf-8"))
         del entries["Green-3"]
         programs.MANIFEST.write_text(json.dumps(entries), encoding="utf-8")
@@ -62,6 +72,7 @@ class Copy(unittest.TestCase):
             programs.starter_program("Green", 3)
 
     def test_an_unreadable_manifest_is_refused(self) -> None:
+        """Check an unreadable manifest is refused."""
         programs.MANIFEST.write_text("{", encoding="utf-8")
         with self.assertRaisesRegex(
                 programs.ProgramChecksumError, "cannot read"):

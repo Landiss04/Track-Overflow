@@ -12,9 +12,9 @@ Each clock tick it builds the module's boundary inputs from the world,
 sends them as one ``step``, and feeds the outputs that come back to the
 world as the Track Model's read-back. That is the call the central
 harness will make, so the test UI exercises the module the way the
-harness will. A step is sent only after the last was answered; ticks that
-fall due meanwhile are owed and sent as soon as the link is free, so a
-slow controller is never buried in requests.
+harness will. A step is sent only after the last was answered; ticks
+that fall due meanwhile are owed and sent as soon as the link is free,
+so a slow controller is never buried in requests.
 
 Inputs are split the way the test UI splits them:
 
@@ -78,12 +78,12 @@ class TestClientState(QObject):
     # Not a test case, despite the name pytest and unittest look for.
     __test__ = False
 
-    connectionChanged = Signal()
-    snapshotChanged = Signal()
-    topologyChanged = Signal()
-    targetChanged = Signal()
-    uiTopologyChanged = Signal()
-    replyChanged = Signal()
+    connectionChanged = Signal()  # noqa: N815
+    snapshotChanged = Signal()  # noqa: N815
+    topologyChanged = Signal()  # noqa: N815
+    targetChanged = Signal()  # noqa: N815
+    uiTopologyChanged = Signal()  # noqa: N815
+    replyChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -132,7 +132,10 @@ class TestClientState(QObject):
     # --- connection ---------------------------------------------------
 
     def _try_connect(self) -> None:
-        if self._socket.state() == QLocalSocket.LocalSocketState.UnconnectedState:
+        if (
+            self._socket.state()
+            == QLocalSocket.LocalSocketState.UnconnectedState
+        ):
             self._socket.connectToServer(self._server_name)
 
     def _on_connected(self) -> None:
@@ -272,7 +275,10 @@ class TestClientState(QObject):
     # --- sending ------------------------------------------------------
 
     def _send(self, payload: dict[str, Any]) -> bool:
-        if self._socket.state() != QLocalSocket.LocalSocketState.ConnectedState:
+        if (
+            self._socket.state()
+            != QLocalSocket.LocalSocketState.ConnectedState
+        ):
             self._set_reply("Not connected to a Track Controller.", True)
             return False
         payload["id"] = self._next_id
@@ -362,13 +368,15 @@ class TestClientState(QObject):
     def _user(self, op: str, **fields: Any) -> None:
         self._send({"type": "user", "op": op, **fields})
 
-    # --- connection state for the views ---------------------------------
+    # --- connection state for the views -------------------------------
 
     @Property(bool, notify=connectionChanged)
     def connected(self) -> bool:
-        """Whether a Track Controller is on the other end of the link."""
+        """Whether a Track Controller is on the other end of the link.
+        """
         return (
-            self._socket.state() == QLocalSocket.LocalSocketState.ConnectedState
+            self._socket.state()
+            == QLocalSocket.LocalSocketState.ConnectedState
         )
 
     @Property(str, notify=replyChanged)
@@ -377,7 +385,8 @@ class TestClientState(QObject):
         return self._reply
 
     @Property(bool, notify=replyChanged)
-    def replyIsError(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def replyIsError(self) -> bool:  # noqa: N802
         """Whether :attr:`reply` is a refusal."""
         return self._reply_is_error
 
@@ -387,37 +396,43 @@ class TestClientState(QObject):
         return self._clock.format_time_of_day()
 
     @Property(bool, notify=snapshotChanged)
-    def clockPaused(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def clockPaused(self) -> bool:  # noqa: N802
         """Whether the clock is held."""
         return self._clock.is_paused
 
     @Property(int, notify=snapshotChanged)
-    def clockSpeed(self) -> int:
+    # pylint: disable-next=invalid-name
+    def clockSpeed(self) -> int:  # noqa: N802
         """The clock's speed, 1 or 10."""
         return self._clock.speed
 
     @Property(bool, notify=snapshotChanged)
-    def controllerReady(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def controllerReady(self) -> bool:  # noqa: N802
         """Whether the controller has said it is started up.
 
         The stand-in CTC sends no suggestion until it has.
         """
         return self._world.controller_ready
 
-    # --- stable lists ---------------------------------------------------
+    # --- stable lists -------------------------------------------------
 
     @Property("QStringList", notify=topologyChanged)
-    def controllerIds(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def controllerIds(self) -> list[str]:  # noqa: N802
         """Every controller id, in line order."""
         return list(self._controller_ids)
 
     @Property("QStringList", notify=topologyChanged)
-    def controllerLabels(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def controllerLabels(self) -> list[str]:  # noqa: N802
         """Controller ids with their block span, for a picker."""
         return list(self._controller_labels)
 
     @Property("QStringList", notify=topologyChanged)
-    def lineNames(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def lineNames(self) -> list[str]:  # noqa: N802
         """Every line name."""
         return list(self._line_names)
 
@@ -427,26 +442,30 @@ class TestClientState(QObject):
         return self._target
 
     @Property("QStringList", notify=targetChanged)
-    def blockIds(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def blockIds(self) -> list[str]:  # noqa: N802
         """Block ids owned by the target controller."""
         return list(self._block_ids)
 
     @Property("QStringList", notify=targetChanged)
-    def blockLabels(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def blockLabels(self) -> list[str]:  # noqa: N802
         """Block labels owned by the target controller."""
         return list(self._block_labels)
 
     @Property("QStringList", notify=targetChanged)
-    def switchIds(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def switchIds(self) -> list[str]:  # noqa: N802
         """Switch ids on the target controller."""
         return list(self._switch_ids)
 
     @Property("QStringList", notify=uiTopologyChanged)
-    def uiSwitchIds(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def uiSwitchIds(self) -> list[str]:  # noqa: N802
         """Switch ids on the controller the programmer has selected."""
         return list(self._ui_switch_ids)
 
-    # --- the target controller, refreshed every snapshot ----------------
+    # --- the target controller, refreshed every snapshot --------------
 
     def _blocks(self) -> list[dict[str, Any]]:
         return list(self._controller(self._target).get("blocks", []))
@@ -472,8 +491,10 @@ class TestClientState(QObject):
         }
 
     @Property("QVariantMap", notify=snapshotChanged)
-    def switchMoving(self) -> dict[str, Any]:
-        """Switch id -> machine held stuck, for the target controller."""
+    # pylint: disable-next=invalid-name
+    def switchMoving(self) -> dict[str, Any]:  # noqa: N802
+        """Switch id -> machine held stuck, for the target controller.
+        """
         return {
             item["id"]: self._key(item["block_id"])
             in self._world.stuck_switches
@@ -481,7 +502,8 @@ class TestClientState(QObject):
         }
 
     @Property("QVariantMap", notify=snapshotChanged)
-    def suggestedMph(self) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def suggestedMph(self) -> dict[str, Any]:  # noqa: N802
         """Block id -> suggested speed in mph, -1 where none is sent."""
         found: dict[str, Any] = {}
         for block in self._blocks():
@@ -493,7 +515,8 @@ class TestClientState(QObject):
         return found
 
     @Property("QVariantMap", notify=snapshotChanged)
-    def suggestedBlocks(self) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def suggestedBlocks(self) -> dict[str, Any]:  # noqa: N802
         """Block id -> suggested authority in blocks, -1 where none."""
         found: dict[str, Any] = {}
         for block in self._blocks():
@@ -504,7 +527,8 @@ class TestClientState(QObject):
         return found
 
     @Property("QVariantMap", notify=snapshotChanged)
-    def ctcCommand(self) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def ctcCommand(self) -> dict[str, Any]:  # noqa: N802
         """Switch id -> the CTC's command: normal, reverse or none."""
         return {
             item["id"]: self._world.switch_commands.get(
@@ -514,7 +538,8 @@ class TestClientState(QObject):
         }
 
     @Property("QVariantMap", notify=snapshotChanged)
-    def switchForBlock(self) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def switchForBlock(self) -> dict[str, Any]:  # noqa: N802
         """Block id -> the switch on that block, where one exists."""
         return {
             item["block_id"]: item["id"]
@@ -527,8 +552,11 @@ class TestClientState(QObject):
         return self._world.maintenance
 
     @Slot(float, result=int)
-    def wholeMps(self, mph: float) -> int:
-        """What a typed speed becomes on the wire: whole m/s, rounded down."""
+    # pylint: disable-next=invalid-name
+    def wholeMps(self, mph: float) -> int:  # noqa: N802
+        """What a typed speed becomes on the wire: whole m/s, rounded
+        down.
+        """
         return whole_mps_from_mph(mph)
 
     @list_property(snapshotChanged)
@@ -543,12 +571,14 @@ class TestClientState(QObject):
 
     @Property(str, notify=snapshotChanged)
     def presence(self) -> str:
-        """Occupied blocks on the target, as reported back to the CTC."""
+        """Occupied blocks on the target, as reported back to the CTC.
+        """
         blocks = self._controller(self._target).get("presence", [])
         return ", ".join(blocks) if blocks else "none"
 
     @Property("QVariantMap", notify=snapshotChanged)
-    def targetInfo(self) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def targetInfo(self) -> dict[str, Any]:  # noqa: N802
         """Mode, iteration and file of the target controller."""
         entry = self._controller(self._target)
         return {
@@ -564,7 +594,8 @@ class TestClientState(QObject):
         return dict(self._snapshot.get("ui", {}))
 
     @Property("QStringList", notify=snapshotChanged)
-    def historyLabels(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def historyLabels(self) -> list[str]:  # noqa: N802
         """Committed iterations the programmer's UI can open."""
         return [
             f"#{item['number']}  ·  {item['file']}"
@@ -572,17 +603,19 @@ class TestClientState(QObject):
         ]
 
     @list_property(snapshotChanged)
-    def historyNumbers(self) -> list[Any]:
+    # pylint: disable-next=invalid-name
+    def historyNumbers(self) -> list[Any]:  # noqa: N802
         """Iteration numbers matching :attr:`historyLabels`."""
         return [
             item["number"]
             for item in self._snapshot.get("ui", {}).get("history", [])
         ]
 
-    # --- choosing the target --------------------------------------------
+    # --- choosing the target ------------------------------------------
 
     @Slot(str)
-    def selectTarget(self, controller_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectTarget(self, controller_id: str) -> None:  # noqa: N802
         """Aim the physical inputs at another controller."""
         if controller_id == self._target or controller_id not in (
             self._controller_ids
@@ -593,10 +626,13 @@ class TestClientState(QObject):
         self.targetChanged.emit()
         self.snapshotChanged.emit()
 
-    # --- physical inputs --------------------------------------------------
+    # --- physical inputs ----------------------------------------------
 
     @Slot(str, bool)
-    def setOccupancy(self, block_id: str, occupied: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setOccupancy(  # noqa: N802
+        self, block_id: str, occupied: bool,
+    ) -> None:
         """Put a train on, or take it off, one block."""
         self._edit(
             lambda: self._world.set_occupancy(self._key(block_id), occupied),
@@ -604,7 +640,8 @@ class TestClientState(QObject):
         )
 
     @Slot()
-    def clearOccupancy(self) -> None:
+    # pylint: disable-next=invalid-name
+    def clearOccupancy(self) -> None:  # noqa: N802
         """Clear every block on the target controller."""
         keys = [self._key(block["id"]) for block in self._blocks()]
         self._edit(
@@ -613,7 +650,10 @@ class TestClientState(QObject):
         )
 
     @Slot(str, bool)
-    def setBlockClosed(self, block_id: str, closed: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setBlockClosed(  # noqa: N802
+        self, block_id: str, closed: bool,
+    ) -> None:
         """Close or reopen one block, as the CTC would."""
         self._edit(
             lambda: self._world.set_closed(self._key(block_id), closed),
@@ -621,7 +661,10 @@ class TestClientState(QObject):
         )
 
     @Slot(str, bool)
-    def setSwitchMoving(self, switch_id: str, moving: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setSwitchMoving(  # noqa: N802
+        self, switch_id: str, moving: bool,
+    ) -> None:
         """Hold a switch machine where it is, so it does not follow."""
         block_id = self._switch_block(switch_id)
         self._edit(
@@ -638,7 +681,10 @@ class TestClientState(QObject):
         return switch_id
 
     @Slot(str, float)
-    def setSuggestedSpeed(self, block_id: str, mph: float) -> None:
+    # pylint: disable-next=invalid-name
+    def setSuggestedSpeed(  # noqa: N802
+        self, block_id: str, mph: float,
+    ) -> None:
         """Suggest a speed for one block, typed in mph."""
         mps = whole_mps_from_mph(mph)
         self._edit(
@@ -649,7 +695,10 @@ class TestClientState(QObject):
         )
 
     @Slot(str, float)
-    def setSuggestedAuthority(self, block_id: str, blocks: float) -> None:
+    # pylint: disable-next=invalid-name
+    def setSuggestedAuthority(  # noqa: N802
+        self, block_id: str, blocks: float,
+    ) -> None:
         """Suggest an authority, in blocks, for one block."""
         self._edit(
             lambda: self._world.set_suggestion(
@@ -659,7 +708,10 @@ class TestClientState(QObject):
         )
 
     @Slot(float, float)
-    def setAllSuggestions(self, mph: float, blocks: float) -> None:
+    # pylint: disable-next=invalid-name
+    def setAllSuggestions(  # noqa: N802
+        self, mph: float, blocks: float,
+    ) -> None:
         """Suggest the same speed and authority for every block."""
         keys = [self._key(block["id"]) for block in self._blocks()]
         mps = whole_mps_from_mph(mph)
@@ -669,7 +721,8 @@ class TestClientState(QObject):
         )
 
     @Slot(str)
-    def clearSuggestion(self, block_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def clearSuggestion(self, block_id: str) -> None:  # noqa: N802
         """Send nothing for one block."""
         self._edit(
             lambda: self._world.clear_suggestion(self._key(block_id)),
@@ -677,16 +730,24 @@ class TestClientState(QObject):
         )
 
     @Slot(bool)
-    def setMaintenance(self, active: bool) -> None:
-        """Turn the CTC Office's maintenance mode on or off, system-wide."""
+    # pylint: disable-next=invalid-name
+    def setMaintenance(self, active: bool) -> None:  # noqa: N802
+        """Turn the CTC Office's maintenance mode on or off,
+        system-wide.
+        """
         self._edit(
             lambda: self._world.set_maintenance(active),
             f"CTC maintenance mode = {int(active)}",
         )
 
     @Slot(str, str)
-    def setSwitchCommand(self, switch_id: str, position: str) -> None:
-        """Command a switch normal or reverse; any other value withdraws."""
+    # pylint: disable-next=invalid-name
+    def setSwitchCommand(  # noqa: N802
+        self, switch_id: str, position: str,
+    ) -> None:
+        """Command a switch normal or reverse; any other value
+        withdraws.
+        """
         chosen = position if position in ("normal", "reverse") else None
         self._edit(
             lambda: self._world.set_switch_command(
@@ -695,47 +756,57 @@ class TestClientState(QObject):
             f"CTC commands switch {switch_id} {chosen or 'withdrawn'}",
         )
 
-    # --- the clock (the harness's, played by the test UI) --------------------
+    # --- the clock (the harness's, played by the test UI) -------------
 
     @Slot()
-    def pauseClock(self) -> None:
+    # pylint: disable-next=invalid-name
+    def pauseClock(self) -> None:  # noqa: N802
         """Hold the clock."""
         self._clock.pause()
 
     @Slot()
-    def resumeClock(self) -> None:
+    # pylint: disable-next=invalid-name
+    def resumeClock(self) -> None:  # noqa: N802
         """Run the clock."""
         self._clock.resume()
 
     @Slot(int)
-    def setClockSpeed(self, speed: int) -> None:
+    # pylint: disable-next=invalid-name
+    def setClockSpeed(self, speed: int) -> None:  # noqa: N802
         """Set the clock to 1x or 10x."""
         self._clock.set_speed(speed)
 
-    # --- user inputs --------------------------------------------------------
+    # --- user inputs --------------------------------------------------
 
     @Slot(str)
-    def selectLine(self, name: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectLine(self, name: str) -> None:  # noqa: N802
         """Select a line in the programmer's UI."""
         self._user("select_line", name=name)
 
     @Slot(str)
-    def selectController(self, name: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectController(self, name: str) -> None:  # noqa: N802
         """Select a controller in the programmer's UI."""
         self._user("select_controller", name=name)
 
     @Slot(int)
-    def setTab(self, index: int) -> None:
+    # pylint: disable-next=invalid-name
+    def setTab(self, index: int) -> None:  # noqa: N802
         """Show the Program (0) or View (1) tab."""
         self._user("set_tab", index=index)
 
     @Slot(str, bool)
-    def setSwitchByHand(self, switch_id: str, reverse: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setSwitchByHand(  # noqa: N802
+        self, switch_id: str, reverse: bool,
+    ) -> None:
         """Apply the manual-switch dialog."""
         self._user("set_switch", switch=switch_id, reverse=reverse)
 
     @Slot(str)
-    def releaseSwitch(self, switch_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def releaseSwitch(self, switch_id: str) -> None:  # noqa: N802
         """Release a hand-set switch back to the program."""
         self._user("release_switch", switch=switch_id)
 
@@ -750,21 +821,27 @@ class TestClientState(QObject):
         self._user("commit")
 
     @Slot()
-    def newFile(self) -> None:
+    # pylint: disable-next=invalid-name
+    def newFile(self) -> None:  # noqa: N802
         """Press NEW."""
         self._user("new_file")
 
     @Slot(int)
-    def openIteration(self, number: int) -> None:
-        """Open a committed iteration; zero returns to the live buffer."""
+    # pylint: disable-next=invalid-name
+    def openIteration(self, number: int) -> None:  # noqa: N802
+        """Open a committed iteration; zero returns to the live buffer.
+        """
         self._user("open_file", iteration=number)
 
     @Slot()
-    def editBuffer(self) -> None:
-        """Type into the editor, so the buffer no longer matches a run."""
+    # pylint: disable-next=invalid-name
+    def editBuffer(self) -> None:  # noqa: N802
+        """Type into the editor, so the buffer no longer matches a run.
+        """
         self._user("append_buffer", text=EDIT_MARKER)
 
     @Slot(str)
-    def loadProgram(self, path: str) -> None:
+    # pylint: disable-next=invalid-name
+    def loadProgram(self, path: str) -> None:  # noqa: N802
         """Load a .plc file from disk into the editor."""
         self._user("load_program", path=path)

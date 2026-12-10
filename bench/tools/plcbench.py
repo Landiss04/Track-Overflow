@@ -1,19 +1,26 @@
-"""PLC benchmark: several sessions of one recording in one process, no USB.
+"""PLC benchmark: several sessions of one recording in one process, no
+USB.
 
 Run on the Pi from /opt/track-overflow, as the service does:
 
     cd /opt/track-overflow
-    PYTHONOPTIMIZE=1 PYTHONDONTWRITEBYTECODE=1 python3 ~/plcbench.py ~/Downloads/track-red-4k.jsonl --sessions 4
+    PYTHONOPTIMIZE=1 PYTHONDONTWRITEBYTECODE=1 python3 ~/plcbench.py
+    ~/Downloads/track-red-4k.jsonl --sessions 4
     ... --variant collect      (gc.collect() before every new session)
-    ... --variant flat         (channel A run as one generated expression per statement)
-    ... --variant flat --verify --sessions 1   (checks flat gives the same answers)
+    ... --variant flat
+    ... --variant flat --verify --sessions 1
 
-Each session is a new HELLO session id, so the agent builds a new core exactly
-as it does when the host starts a run. It prints, per session, the Pi core step
-(as the agent measures it) and how long channel A (the closure tree) and
-channel B (the postfix code) take per step. Nothing in the repository or the
-service is changed; the flat variant is a patch made in this process only.
+The flat variant runs channel A as one generated expression per
+statement. The verify option checks that the flat evaluator gives the
+same answers.
+
+Each HELLO session ID makes the agent build a new core as it does when
+the host starts a run. The benchmark reports the Pi core step time and
+the individual times for channel A (the closure tree) and channel B
+(the postfix code). The flat variant patches only the benchmark
+process.
 """
+
 import argparse
 import gc
 import json
@@ -29,12 +36,14 @@ from pathlib import Path
 sys.path.insert(0, os.getcwd())
 
 from common.hw_link import agent as a  # noqa: E402
-from common.hw_link import cores  # noqa: E402,F401  (puts track_ctrl_hw on the path)
+# Import the cores to put track_ctrl_hw on the module search path.
+from common.hw_link import cores  # noqa: E402,F401
 from common.hw_link import protocol as p  # noqa: E402
 from track_ctrl_hw import plc  # noqa: E402
 
 
 def recording(path):
+    """Load the inputs used in the PLC timing test."""
     frames = []
     with open(path) as stream:
         for line in stream:
@@ -47,7 +56,9 @@ def recording(path):
 
 
 def expression(node):
-    """The same logic as plc._walker, as the text of one Python expression."""
+    """The same logic as plc._walker, as the text of one Python
+    expression.
+    """
     if isinstance(node, plc.Constant):
         return repr(node.value)
     if isinstance(node, plc.Read):
@@ -63,12 +74,23 @@ def expression(node):
 
 
 def main():
+    """Benchmark PLC scan times for a recorded workload."""
     ap = argparse.ArgumentParser()
     ap.add_argument("recording")
     ap.add_argument("--sessions", type=int, default=4)
-    ap.add_argument("--variant", choices=("baseline", "collect", "flat"), default="baseline")
-    ap.add_argument("--verify", action="store_true",
-                    help="with --variant flat: compare every channel A answer with the closure tree's (timings then mean nothing)")
+    ap.add_argument(
+        "--variant",
+        choices=("baseline", "collect", "flat"),
+        default="baseline",
+    )
+    ap.add_argument(
+        "--verify",
+        action="store_true",
+        help=(
+            "with --variant flat: compare every channel A answer with the "
+            "closure tree's (timings then mean nothing)"
+        ),
+    )
     opts = ap.parse_args()
     if opts.verify and opts.variant != "flat":
         ap.error("--verify needs --variant flat")
@@ -91,9 +113,16 @@ def main():
             built = []
             for statement in self.statements:
                 try:
-                    built.append((statement.target, eval("lambda v: " + expression(statement.tree))))
+                    built.append(
+                        (
+                            statement.target,
+                            eval("lambda v: " + expression(statement.tree)),
+                        )
+                    )
                 except (SyntaxError, RecursionError, MemoryError):
-                    built.append((statement.target, plc._walker(statement.tree)))
+                    built.append(
+                        (statement.target, plc._walker(statement.tree))
+                    )
             return tuple(built)
 
         flat = cached_property(flat_walkers)
@@ -122,22 +151,38 @@ def main():
     plc.Program.scan_a, plc.Program.scan_b = timed_a, timed_b
 
     srv = a.PiLinkServer(
-        "track-controller-hw", Path(tempfile.mkdtemp()) / "j.json", durable=False
+        "track-controller-hw",
+        Path(tempfile.mkdtemp()) / "j.json",
+        durable=False,
     )
 
     def feed(message):
         return list(srv._replies(p.frame(p.encode(message)) + b"\n"))
 
-    print(f"python {sys.version.split()[0]}  variant {opts.variant}  frames {len(frames)} "
-          f"({steps} steps)  PYTHONOPTIMIZE={os.environ.get('PYTHONOPTIMIZE', '')}")
-    print(f"{'session':>8}{'core ms':>9}{'p99':>8}{'chan A':>9}{'chan B':>9}{'rest':>8}   (ms per step)")
+    print(
+        f"python {sys.version.split()[0]}  variant {opts.variant}  frames "
+        f"{len(frames)} "
+        f"({steps} steps)  PYTHONOPTIMIZE="
+        f"{os.environ.get('PYTHONOPTIMIZE', '')}"
+    )
+    print(
+        f"{'session':>8}{'core ms':>9}{'p99':>8}{'chan A':>9}{'chan B':>9}"
+        f"{'rest':>8}   (ms per step)"
+    )
     for n in range(1, opts.sessions + 1):
         if opts.variant == "collect":
             gc.collect()
         clock.update(a=0.0, b=0.0)
-        feed(p.message(p.HELLO, protocol=p.VERSION, module="track-controller-hw",
-                       session=uuid.uuid4().hex, agent_version="1",
-                       agent_hash=a.AGENT_HASH))
+        feed(
+            p.message(
+                p.HELLO,
+                protocol=p.VERSION,
+                module="track-controller-hw",
+                session=uuid.uuid4().hex,
+                agent_version="1",
+                agent_hash=a.AGENT_HASH,
+            )
+        )
         core = []
         for frame in frames:
             for reply, _ in srv._replies(p.frame(p.encode(frame)) + b"\n"):
@@ -146,9 +191,16 @@ def main():
         mean = statistics.mean(core)
         p99 = sorted(core)[int(0.99 * len(core))]
         ca, cb = clock["a"] * 1000 / len(core), clock["b"] * 1000 / len(core)
-        print(f"{n:>8}{mean:>9.3f}{p99:>8.2f}{ca:>9.3f}{cb:>9.3f}{mean - ca - cb:>8.3f}", flush=True)
+        print(
+            f"{n:>8}{mean:>9.3f}{p99:>8.2f}{ca:>9.3f}{cb:>9.3f}"
+            f"{mean - ca - cb:>8.3f}",
+            flush=True,
+        )
     if opts.verify:
-        print(f"verify: {clock['checked']} channel A scans compared, {clock['mismatch']} differed")
+        print(
+            f"verify: {clock['checked']} channel A scans compared, "
+            f"{clock['mismatch']} differed"
+        )
 
 
 if __name__ == "__main__":

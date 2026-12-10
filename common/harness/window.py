@@ -16,7 +16,8 @@ from ui.aspect_lock import install_window_scaling
 from ui.theme import build_theme
 
 
-# How often, and for how long after ALL_READY, the harness window is raised
+# How often, and for how long after ALL_READY, the harness window is
+# raised
 # over the module windows (see ``raise_when_ready``).
 RAISE_EVERY_MS = 1000
 RAISE_FOR_S = 30
@@ -62,9 +63,10 @@ class HarnessWindow:
     def raise_when_ready(self, harness: QObject) -> None:
         """Keep this window above the module windows while they come up.
 
-        Every module opens its own window, and the CTC Office, which opens
-        last and not at a fixed moment, ends up on top. The harness window
-        shows the ticks and slips, so from ALL_READY it is raised every
+        Every module opens its own window, and the CTC Office, which
+        opens last and not at a fixed moment, ends up on top. The
+        harness window shows the ticks and slips, so from ALL_READY it
+        is raised every
         ``RAISE_EVERY_MS`` for ``RAISE_FOR_S``, then left alone.
         """
         self._raises_left = 0

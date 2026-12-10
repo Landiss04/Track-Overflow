@@ -1,9 +1,10 @@
-"""A Track checkpoint holds what changes; the compiled programs are rebuilt."""
+"""A Track checkpoint holds what changes; the compiled programs are
+rebuilt.
+"""
 
 import pickle
 from pathlib import Path
 
-import pytest
 from common.hw_link import agent, protocol as p
 from common.hw_link.agent import PiLinkServer
 from common.hw_link.cores import TrackCore
@@ -17,10 +18,13 @@ WAYSIDES = sorted((DATA / "waysides").glob("red*.json"))
 
 
 def loaded(with_programs=True):
+    """Return the controller fixture with its program loaded."""
     core = TrackCore()
     for path in WAYSIDES:
         territory = load_territory_file(path)
-        core.action("load_territory", {"territory": territory_to_wire(territory)})
+        core.action(
+            "load_territory", {"territory": territory_to_wire(territory)}
+        )
         if with_programs:
             program = DATA / "plc" / (path.stem + ".plc")
             core.action(
@@ -54,11 +58,16 @@ def inputs(tick):
 
 
 def step(core, tick):
-    return core.step({"dt": 0.1, "sim_time_s": 18000 + tick / 10, "inputs": inputs(tick)})
+    """Advance the fixture by one step."""
+    return core.step(
+        {"dt": 0.1, "sim_time_s": 18000 + tick / 10, "inputs": inputs(tick)}
+    )
 
 
 def settled(view):
-    """The view without the scan's wall-clock duration, which is never equal."""
+    """The view without the scan's wall-clock duration, which is never
+    equal.
+    """
     if isinstance(view, dict):
         return {
             key: settled(value)
@@ -71,6 +80,7 @@ def settled(view):
 
 
 def test_checkpoint_leaves_out_the_compiled_programs():
+    """Check checkpoint leaves out the compiled programs."""
     core = loaded()
     for tick in range(1, 60):
         step(core, tick)
@@ -81,6 +91,7 @@ def test_checkpoint_leaves_out_the_compiled_programs():
 
 
 def test_pickling_leaves_the_live_core_as_it_was():
+    """Check pickling leaves the live core as it was."""
     core = loaded()
     for tick in range(1, 30):
         step(core, tick)
@@ -93,6 +104,7 @@ def test_pickling_leaves_the_live_core_as_it_was():
 
 
 def test_restored_core_steps_exactly_like_the_original():
+    """Check restored core steps exactly like the original."""
     core = loaded()
     for tick in range(1, 120):
         step(core, tick)
@@ -108,6 +120,7 @@ def test_restored_core_steps_exactly_like_the_original():
 
 
 def test_a_wayside_with_no_program_loaded_round_trips():
+    """Check a wayside with no program loaded round trips."""
     core = loaded(with_programs=False)
     for tick in range(1, 20):
         step(core, tick)
@@ -119,6 +132,8 @@ def test_a_wayside_with_no_program_loaded_round_trips():
 
 
 def test_a_checkpoint_in_the_older_whole_core_form_still_restores():
+    """Check a checkpoint in the older whole core form still restores.
+    """
     core = loaded()
     for tick in range(1, 20):
         step(core, tick)
@@ -131,6 +146,7 @@ def test_a_checkpoint_in_the_older_whole_core_form_still_restores():
 def test_agent_restart_from_a_lean_checkpoint_continues_the_run(
     tmp_path, monkeypatch
 ):
+    """Check agent restart from a lean checkpoint continues the run."""
     monkeypatch.setattr(agent, "CHECKPOINT_TICKS", 20)
     journal = tmp_path / "j.jsonl"
     module = "track-controller-hw"
@@ -166,14 +182,17 @@ def test_agent_restart_from_a_lean_checkpoint_continues_the_run(
     for tick in range(1, 71):
         request_id += 1
         server.handle(
-            step_message(request_id, tick, 0.1, 18000 + tick / 10, inputs(tick))
+            step_message(
+                request_id, tick, 0.1, 18000 + tick / 10, inputs(tick)
+            )
         )
     server.settle()
     server.wait_durable()
     server.close()
 
     restored = PiLinkServer(module, journal)
-    # The checkpoint is the lean form, and the restart rebuilt the programs.
+    # The checkpoint is the lean form, and the restart rebuilt the
+    # programs.
     assert restored._checkpoint_seq >= 1
     assert restored.core.controller._waysides
     for wayside in restored.core.controller._waysides.values():

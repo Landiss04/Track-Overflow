@@ -1,4 +1,6 @@
-"""The wayside assignment, the mask and the check of the two controllers."""
+"""The wayside assignment, the mask and the check of the two
+controllers.
+"""
 
 from __future__ import annotations
 
@@ -55,7 +57,9 @@ class Both:
     """The two real modules on both lines, fed the same wire inputs."""
 
     def __init__(self, skip: tuple[tuple[str, str], ...] = ()) -> None:
-        """Load both; ``skip`` names programs, (module, wayside), to leave."""
+        """Load both; ``skip`` names programs, (module, wayside), to
+        leave.
+        """
         self.sw, self.hw = SwTrackController(), HwTrackController()
         for line in build_default_system():
             self.sw.load_track(line)
@@ -70,6 +74,9 @@ class Both:
                     self.load(module, name)
 
     def load(self, module: str, name: str, extra: str = "") -> None:
+        """Load the input data or controller configuration for the
+        fixture.
+        """
         line, number = name.split("-")
         source, file_name = starter_program(line, int(number))
         target = self.sw if module == SW else self.hw
@@ -136,6 +143,7 @@ class Both:
         return {"suggestions": {ref: (5, 2) for ref in self.sections}}
 
     def random_case(self, rng: random.Random) -> dict[str, Any]:
+        """Generate randomized inputs for one test case."""
         blocks = list(self.sections)
         switches = [
             (wayside.line, switch)
@@ -170,12 +178,16 @@ class Configuration(unittest.TestCase):
     """The file names every wayside of both lines exactly once."""
 
     def load(self, text: str) -> dict[str, str]:
+        """Load the input data or controller configuration for the
+        fixture.
+        """
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "waysides.json"
             path.write_text(text, encoding="utf-8")
             return load_assignment(path)
 
     def test_the_example_file(self) -> None:
+        """Check the example file."""
         assigned = _mixed()
         self.assertEqual(list(assigned), list(WAYSIDES))
         self.assertEqual(assigned["Green-1"], SW)
@@ -187,11 +199,13 @@ class Configuration(unittest.TestCase):
                  if name.startswith(line)}, {SW, HW})
 
     def test_without_a_file_it_is_one_variant_per_line(self) -> None:
+        """Check without a file it is one variant per line."""
         self.assertEqual(
             assignment_text(DEFAULT_ASSIGNMENT),
             "SW: Green-1, Green-2, Green-3; HW: Red-1, Red-2, Red-3")
 
     def test_anything_else_is_refused(self) -> None:
+        """Check anything else is refused."""
         good = {name: "SW" for name in WAYSIDES}
         missing = dict(good)
         del missing["Red-2"]
@@ -219,6 +233,7 @@ class Mask(unittest.TestCase):
     def test_the_result_is_whole_and_comes_from_the_assigned_one(
         self,
     ) -> None:
+        """Check the result is whole and comes from the assigned one."""
         both = Both()
         outputs = both.step(both.all_suggested())
         # Mark whose each value is: the speeds are never over 20.
@@ -247,6 +262,9 @@ class Mask(unittest.TestCase):
     def test_with_everything_on_one_variant_the_other_changes_nothing(
         self,
     ) -> None:
+        """Check with everything on one variant the other changes
+        nothing.
+        """
         both = Both()
         outputs = both.step(both.random_case(random.Random(2)))
         for module, other in ((SW, HW), (HW, SW)):
@@ -260,8 +278,10 @@ class Mask(unittest.TestCase):
                              outputs[module]["track_model"])
 
     def test_a_wayside_held_by_the_other_variant_is_not_ready(self) -> None:
-        # HW has no program on Green-1, which SW drives. HW holds its whole
+        # HW has no program on Green-1, which SW drives. HW holds its
+        # whole
         # Green Line, so Green-2, which it does drive, stands still.
+        """Check a wayside held by the other variant is not ready."""
         both = Both(skip=((HW, "Green-1"),))
         result = combine(both.step(), _mixed())
         ready = {report["wayside_id"]: report["ready"]
@@ -276,6 +296,7 @@ class Mask(unittest.TestCase):
         self.assertTrue(all(r["ready"] for r in result["ctc_reports"]))
 
     def test_a_wayside_its_variant_has_not_loaded_is_not_ready(self) -> None:
+        """Check a wayside its variant has not loaded is not ready."""
         both = Both()
         outputs = both.step()
         reports = outputs[HW]["ctc_reports"]
@@ -299,14 +320,18 @@ class Driven(unittest.TestCase):
     """Which waysides one variant drives, in report order."""
 
     def test_the_default_split_and_the_example_file(self) -> None:
+        """Check the default split and the example file."""
         self.assertEqual(
             driven_by(DEFAULT_ASSIGNMENT, HW), ["Red-1", "Red-2", "Red-3"])
         self.assertEqual(
-            driven_by(DEFAULT_ASSIGNMENT, SW), ["Green-1", "Green-2", "Green-3"])
+            driven_by(DEFAULT_ASSIGNMENT, SW),
+            ["Green-1", "Green-2", "Green-3"],
+        )
         self.assertEqual(
             driven_by(_mixed(), HW), ["Green-2", "Red-1", "Red-3"])
 
     def test_a_variant_that_drives_nothing(self) -> None:
+        """Check a variant that drives nothing."""
         all_sw = {name: SW for name in WAYSIDES}
         self.assertEqual(driven_by(all_sw, HW), [])
 
@@ -315,6 +340,7 @@ class Check(unittest.TestCase):
     """The two variants' full outputs, compared before the mask."""
 
     def test_the_two_agree_on_both_lines(self) -> None:
+        """Check the two agree on both lines."""
         both = Both()
         check = SyncCheck(_mixed())
         self.assertFalse(check.compared)
@@ -332,6 +358,7 @@ class Check(unittest.TestCase):
 
     def test_one_variant_standing_in_for_both_always_agrees(self) -> None:
         # Any mismatch here would be the check's own.
+        """Check one variant standing in for both always agrees."""
         both = Both()
         check = SyncCheck(_mixed())
         rng = random.Random(4)
@@ -345,6 +372,7 @@ class Check(unittest.TestCase):
             self.assertEqual(check.compare(ours, twin), [])
 
     def test_every_kind_of_difference_is_named_with_both_values(self) -> None:
+        """Check every kind of difference is named with both values."""
         both = Both()
         good = both.step(both.random_case(random.Random(5)))
         changes: list[tuple[str, Any, str]] = [
@@ -379,6 +407,7 @@ class Check(unittest.TestCase):
 
     def test_a_program_committed_on_one_side_only(self) -> None:
         # It does the same, so only its fingerprint gives it away.
+        """Check a program committed on one side only."""
         both = Both()
         check = SyncCheck(_mixed())
         both.load(SW, "Red-2", extra="// one more line\n")
@@ -404,6 +433,7 @@ class Check(unittest.TestCase):
     def test_a_line_only_one_has_started_up_is_one_event(self) -> None:
         # HW holds all of Green for want of one program. Every block
         # differs, and the event says why instead.
+        """Check a line only one has started up is one event."""
         both = Both(skip=((HW, "Green-3"),))
         outputs = both.step(both.random_case(random.Random(6)))
         events = SyncCheck(_mixed()).compare(outputs[SW], outputs[HW])
@@ -413,6 +443,7 @@ class Check(unittest.TestCase):
         self.assertNotIn("block", events[0][2])
 
     def test_a_wayside_loaded_on_one_side_only(self) -> None:
+        """Check a wayside loaded on one side only."""
         outputs = Both().step()
         outputs[HW]["ctc_reports"].pop()
         events = SyncCheck(_mixed()).compare(outputs[SW], outputs[HW])
@@ -420,9 +451,16 @@ class Check(unittest.TestCase):
         self.assertIn("Red-3 (RTC-03), HW drives it: database: SW loaded, "
                       "HW not loaded", events[0][2])
 
-    def test_a_wayside_the_hardware_does_not_drive_may_be_left_off_it(self) -> None:
-        # The hardware controller loads only the waysides it drives, so the
-        # others are not "not loaded" there: there is nothing to compare.
+    def test_a_wayside_the_hardware_does_not_drive_may_be_left_off_it(
+        self,
+    ) -> None:
+        # The hardware controller loads only the waysides it drives, so
+        # the
+        # others are not "not loaded" there: there is nothing to
+        # compare.
+        """Check a wayside the hardware does not drive may be left off
+        it.
+        """
         outputs = Both().step()
         ours = {name for name, who in _mixed().items() if who == SW}
         outputs[HW]["ctc_reports"] = [
@@ -434,17 +472,21 @@ class Check(unittest.TestCase):
             SyncCheck(_mixed()).compare(outputs[SW], outputs[HW]), [])
 
     def test_a_wayside_the_hardware_drives_is_still_compared(self) -> None:
+        """Check a wayside the hardware drives is still compared."""
         outputs = Both().step()
         ours = {name for name, who in _mixed().items() if who == SW}
         outputs[HW]["ctc_reports"] = [
-            report for report in outputs[HW]["ctc_reports"]
-            if report["wayside_id"] not in ours and report["wayside_id"] != "Red-3"
+            report
+            for report in outputs[HW]["ctc_reports"]
+            if report["wayside_id"] not in ours
+            and report["wayside_id"] != "Red-3"
         ]
         events = SyncCheck(_mixed()).compare(outputs[SW], outputs[HW])
         self.assertEqual(len(events), 1)
         self.assertIn("Red-3", events[0][2])
 
     def test_a_long_list_is_cut_short(self) -> None:
+        """Check a long list is cut short."""
         both = Both()
         outputs = both.step(both.all_suggested())
         for entry in outputs[HW]["track_model"]["track_circuits"][:10]:
@@ -457,6 +499,7 @@ class Wired(unittest.TestCase):
     """The harness's edges use them."""
 
     def test_a_mismatch_is_logged_and_the_assigned_output_kept(self) -> None:
+        """Check a mismatch is logged and the assigned output kept."""
         both = Both()
         case = both.all_suggested()
         edges = SystemEdges(assignment=_mixed())
@@ -493,7 +536,8 @@ class Wired(unittest.TestCase):
         ours = _circuits(fresh[SW], "Green")
         for key in _territory("Green-1").keys:
             self.assertEqual(green[key.block_id], ours[key.block_id])
-        # HW was suggested nothing, so it sends Green-2's blocks nothing.
+        # HW was suggested nothing, so it sends Green-2's blocks
+        # nothing.
         for key in _territory("Green-2").keys:
             self.assertIn(key.block_id, ours)
             self.assertNotIn(key.block_id, green)

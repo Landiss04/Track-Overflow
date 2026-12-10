@@ -156,7 +156,8 @@ def test_filter_by_section_and_range(harness: Page) -> None:
 
 
 def test_bad_range_is_reported_not_applied(harness: Page) -> None:
-    """Check a range like 9-3 shows an error and keeps the old filter."""
+    """Check a range like 9-3 shows an error and keeps the old filter.
+    """
     harness.setRange("9-3")
     assert "backwards" in harness.lastError
     assert harness.rangeText == ""

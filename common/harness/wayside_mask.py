@@ -1,7 +1,9 @@
-"""Both Track Controllers run every wayside; each wayside's output is one's.
+"""Both Track Controllers run every wayside; each wayside's output is
+one's.
 
-The Track Controller SW and HW each run the whole Green and Red Lines, on
-the same programs and the same inputs, and never talk to each other. An
+The Track Controller SW and HW each run the whole Green and Red Lines,
+on the same programs and the same inputs, and never talk to each other.
+An
 assignment fixed for the run says which of the two drives each wayside:
 
 - ``combine`` keeps, for each wayside, the assigned variant's commands
@@ -39,7 +41,8 @@ VARIANTS: Mapping[str, str] = {
 _LABELS = {module: label for label, module in VARIANTS.items()}
 
 #: Every wayside, in report order: its line, and its ID in each variant.
-#: The two cut the lines the same; they only name the waysides differently.
+#: The two cut the lines the same; they only name the waysides
+#: differently.
 WAYSIDES: Mapping[str, tuple[str, Mapping[str, str]]] = {
     f"{line}-{number}": (line, {
         TRACK_CONTROLLER_SW: f"{prefix}-0{number}",
@@ -53,13 +56,13 @@ _WAYSIDE_OF = {
     for module in VARIANTS.values()
 }
 
-#: Who drives each wayside when no file says otherwise: the assignment by
+#: Who drives each wayside when no file says otherwise: the assignment
+#: by
 #: line the system had before (D021).
 DEFAULT_ASSIGNMENT: Mapping[str, str] = {
     name: TRACK_CONTROLLER_SW if line == "Green" else TRACK_CONTROLLER_HW
     for name, (line, _) in WAYSIDES.items()
 }
-
 
 
 def driven_by(assignment: Mapping[str, str], module: str) -> list[str]:
@@ -74,7 +77,8 @@ _COMMANDS = {
     "signal_commands": "signal",
 }
 
-#: Ticks the two must agree before a wayside's mismatch is over. Below it,
+#: Ticks the two must agree before a wayside's mismatch is over. Below
+#: it,
 #: one that comes and goes stays a single event.
 AGREED_TICKS = 10
 #: Most differences one event spells out.
@@ -121,7 +125,8 @@ def load_assignment(path: Path) -> dict[str, str]:
     """Read a wayside configuration file.
 
     Raises:
-        ValueError: If it cannot be read, or does not assign every wayside
+        ValueError: If it cannot be read, or does not assign every
+        wayside
             of both lines exactly once.
     """
     source = f"wayside config {path}"
@@ -157,13 +162,15 @@ def assignment_text(assignment: Mapping[str, str]) -> str:
     )
 
 
-# -- the mask -----------------------------------------------------------
+# -- the mask
+# -----------------------------------------------------------
 
 
 def _reports(
     module: str, outputs: Mapping[str, Any]
 ) -> dict[str, Mapping[str, Any]]:
-    # One variant's reports by wayside. A wayside loaded under an ID of its
+    # One variant's reports by wayside. A wayside loaded under an ID of
+    # its
     # own has no place in the assignment, and drives nothing.
     names = _WAYSIDE_OF[module]
     return {
@@ -182,14 +189,14 @@ def combine(
 ) -> dict[str, Any]:
     """Return one Track Controller's outputs out of the two's.
 
-    For each wayside, the commands for its blocks and its report are those
-    of the variant assigned to it.
+    For each wayside, the commands for its blocks and its report are
+    those of the variant assigned to it.
 
-    A variant holds a whole line fail-safe while any of its waysides there
-    is not ready, also one the other variant drives. So such a wayside is
-    reported not ready too, or the CTC Office would send trains into a
-    line that is half held. A wayside its variant has not loaded at all is
-    reported not ready as well, with no blocks.
+    A variant holds a whole line fail-safe while any of its waysides
+    there is not ready, also one the other variant drives. So such a
+    wayside is reported not ready too, or the CTC Office would send
+    trains into a line that is half held. A wayside its variant has not
+    loaded at all is reported not ready as well, with no blocks.
 
     Args:
         outputs: What each wired variant last sent, by module name.
@@ -245,7 +252,8 @@ def _held_elsewhere(
     reports: Mapping[str, Mapping[str, Mapping[str, Any]]],
     assignment: Mapping[str, str],
 ) -> str:
-    # Why a variant that drives part of this wayside's line holds it, told
+    # Why a variant that drives part of this wayside's line holds it,
+    # told
     # at the wayside that variant is not ready on but does not drive.
     line = WAYSIDES[name][0]
     for module, mine in reports.items():
@@ -264,7 +272,8 @@ def _held_elsewhere(
     return ""
 
 
-# -- the check ------------------------------------------------------------
+# -- the check
+# ------------------------------------------------------------
 
 
 class SyncCheck:
@@ -277,7 +286,8 @@ class SyncCheck:
             assignment: The module that drives each wayside.
         """
         self._assignment = assignment
-        # What each wayside's mismatch has shown so far, and the ticks in
+        # What each wayside's mismatch has shown so far, and the ticks
+        # in
         # a row it has agreed since.
         self._seen: dict[str, set[str]] = {}
         self._agreed: dict[str, int] = {}
@@ -303,14 +313,17 @@ class SyncCheck:
             hw: The HW variant's, for the same tick.
 
         Returns:
-            An event for each wayside where something new differs, and one
+            An event for each wayside where something new differs, and
+            one
             for each that agrees again.
         """
         self._compared = True
         ours = _by_wayside(TRACK_CONTROLLER_SW, sw)
         theirs = _by_wayside(TRACK_CONTROLLER_HW, hw)
-        # The hardware controller loads only the waysides it drives, so one
-        # it neither drives nor reports is not "not loaded": it is not run.
+        # The hardware controller loads only the waysides it drives, so
+        # one
+        # it neither drives nor reports is not "not loaded": it is not
+        # run.
         run = {
             name: (line, ids) for name, (line, ids) in WAYSIDES.items()
             if name in theirs
@@ -318,8 +331,10 @@ class SyncCheck:
         }
         if {n: ours.get(n) for n in run} == theirs and not self._seen:
             return []
-        # While only one of them has started a line up, the other holds it
-        # fail-safe: that is the mismatch, and every block's follows from it.
+        # While only one of them has started a line up, the other holds
+        # it
+        # fail-safe: that is the mismatch, and every block's follows
+        # from it.
         starting = {
             line for name, (line, _) in run.items()
             if _ready(ours, name) != _ready(theirs, name)

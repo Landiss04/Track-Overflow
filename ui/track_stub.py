@@ -155,7 +155,8 @@ def parse_route(text: str) -> list[tuple[int, int]]:
         if len(bounds) > 2 or not all(b.strip().isdigit() for b in bounds):
             raise ValueError(f"not a block or a block range: {part!r}")
         first, last = int(bounds[0]), int(bounds[-1])
-        # Refused before the list is built: 1-99999999 would fill memory.
+        # Refused before the list is built: 1-99999999 would fill
+        # memory.
         if abs(last - first) > MAX_RANGE_BLOCKS:
             raise ValueError(f"range too long: {part.strip()!r}")
         step = 1 if last >= first else -1
@@ -236,7 +237,8 @@ def blocks_from_route(
             # Block IDs are strings, never integers (identifiers.md).
             block_id=str(row["block_number"]),
             length_m=float(row["length_m"]),
-            # Adding 0.0 turns the -0.0 of a negated flat grade into 0.0.
+            # Adding 0.0 turns the -0.0 of a negated flat grade into
+            # 0.0.
             grade_deg=_grade_deg(step * float(row["grade_percent"]) + 0.0),
             elevation_m=float(row["cumulative_elevation_m"]),
             speed_limit_mps=float(row["speed_limit_kmh"]) / _KMH_PER_MPS,
@@ -402,7 +404,8 @@ def load_blue_line(
     path: Path = BLUE_LINE_PATH,
     sections: Sequence[str] = BLUE_LINE_ROUTE,
 ) -> TrackStub | None:
-    """Load the Blue Line, or return None if its layout is unavailable."""
+    """Load the Blue Line, or return None if its layout is unavailable.
+    """
     try:
         layout = json.loads(path.read_text(encoding="utf-8"))
         return TrackStub("Blue Line", blocks_from_layout(layout, sections))

@@ -69,13 +69,13 @@ class ModuleLink(QObject):
     """Connect one module process to the central harness."""
 
     #: The harness sent ``QUIT``.
-    quitRequested = Signal()
+    quitRequested = Signal()  # noqa: N815
     #: The harness clock changed; host relays use this for recovery.
-    clockStateChanged = Signal(object)
+    clockStateChanged = Signal(object)  # noqa: N815
     #: The harness asked to reopen this module's window.
-    showRequested = Signal()
+    showRequested = Signal()  # noqa: N815
     #: The harness could not be reached, or the connection closed.
-    harnessLost = Signal()
+    harnessLost = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -298,7 +298,8 @@ class ModuleLink(QObject):
             reply = rejected_message(request_id, tick, reason)
             line = encode(reply)
         except Exception as error:  # noqa: BLE001 - reported, not hidden
-            # Outputs JSON cannot carry land here too, as a ProtocolError.
+            # Outputs JSON cannot carry land here too, as a
+            # ProtocolError.
             reason = _sendable(f"{type(error).__name__}: {error}")
             reply = rejected_message(request_id, tick, reason)
             line = encode(reply)

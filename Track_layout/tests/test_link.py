@@ -76,7 +76,8 @@ def test_rejected_input_comes_back_as_an_error(
 def test_test_only_commands(
     linked: tuple[LinkServer, LinkClient, list[object]],
 ) -> None:
-    """Check failure, reset and edit requests all answer with outputs."""
+    """Check failure, reset and edit requests all answer with outputs.
+    """
     _, client, inbox = linked
     client.set_block_failure("BLUE A-1", TrackFailure.BROKEN_RAIL)
     client.reset()

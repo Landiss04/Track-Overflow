@@ -17,7 +17,8 @@ from PySide6.QtCore import (  # noqa: E402
 
 
 def private_link_name() -> str:
-    """Return a pipe name no running Track Model window will be using."""
+    """Return a pipe name no running Track Model window will be using.
+    """
     return f"track-model-test-{os.getpid()}-{uuid.uuid4().hex[:8]}"
 
 
@@ -29,7 +30,8 @@ def qt_app() -> QCoreApplication:
 
 
 def wait_for(condition: Callable[[], bool], timeout_ms: int = 3000) -> bool:
-    """Spin the event loop until ``condition`` holds or time runs out."""
+    """Spin the event loop until ``condition`` holds or time runs out.
+    """
     deadline = QDeadlineTimer(timeout_ms)
     while not condition() and not deadline.hasExpired():
         QCoreApplication.processEvents()

@@ -11,7 +11,9 @@ MAIN_QML = Path(__file__).resolve().parents[1] / "ui" / "Main.qml"
 
 
 class WindowTitleTest(unittest.TestCase):
+    """Exercise window title."""
     def test_title_says_hw_track_controller(self) -> None:
+        """Check title says hardware track controller."""
         text = MAIN_QML.read_text(encoding="utf-8")
         titles = re.findall(r"^\s*title:\s*(.+)$", text, re.MULTILINE)
         self.assertEqual(titles[:1], ['qsTr("HW Track Controller")'])

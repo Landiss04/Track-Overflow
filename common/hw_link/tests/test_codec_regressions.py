@@ -1,4 +1,5 @@
-"""Pi codec: fixed wire bytes, accepted normalisation and strict refusals.
+"""Pi codec: fixed wire bytes, accepted normalisation and strict
+refusals.
 
 Expected lines are written out literally, so a codec change cannot pass
 just by encode and decode agreeing with each other.
@@ -28,13 +29,16 @@ WIRE = [
         HELLO,
     ),
     (
-        p.message(p.ACTION, 7, 3, action="set_gains", args={"kp": 2.5, "t": "T1"}),
+        p.message(
+            p.ACTION, 7, 3, action="set_gains", args={"kp": 2.5, "t": "T1"}
+        ),
         b'{"op":"ACTION","id":7,"tick":3,"action":"set_gains",'
         b'"args":{"kp":2.5,"t":"T1"}}\n',
     ),
     (
         p.message(p.ACK, 7, 3, result={"ok": True}, view={"x": None}),
-        b'{"op":"ACK","id":7,"tick":3,"result":{"ok":true},"view":{"x":null}}\n',
+        b'{"op":"ACK","id":7,"tick":3,'
+        b'"result":{"ok":true},"view":{"x":null}}\n',
     ),
     (
         p.message(p.VIEW, 0, 5, view={"a": [1, 2.5, -2], "t": "Ü✓ 🚆"}),
@@ -47,7 +51,9 @@ WIRE = [
         + b"\n",
     ),
     (
-        hp.step_message(11, 1, 0.1, 18000.1, {"trains": {"T1": {"cmd": [3, -0.5]}}}),
+        hp.step_message(
+            11, 1, 0.1, 18000.1, {"trains": {"T1": {"cmd": [3, -0.5]}}}
+        ),
         b'{"op":"STEP","id":11,"tick":1,"dt":0.1,"sim_time_s":18000.1,'
         b'"inputs":{"trains":{"T1":{"cmd":[3,-0.5]}}}}\n',
     ),
@@ -68,6 +74,7 @@ WIRE = [
 
 @pytest.mark.parametrize("message, line", WIRE)
 def test_wire_bytes_are_compact_and_stable(message, line):
+    """Check wire bytes are compact and stable."""
     assert p.encode(message) == line
     assert p.decode(line) == message
     # A request's identity is its re-encoded decoded form.
@@ -92,10 +99,12 @@ def test_wire_bytes_are_compact_and_stable(message, line):
     ],
 )
 def test_accepted_normalisation_round_trips(view, expected):
+    """Check accepted normalisation round trips."""
     assert p.decode(p.encode(p.message(p.VIEW, view=view)))["view"] == expected
 
 
 def step_line(**fields):
+    """Encode a test STEP request as a wire line."""
     body = {"op": "STEP", "id": 1, "tick": 1, "dt": 0.1, "sim_time_s": 0.1}
     body["inputs"] = {}
     body.update(fields)
@@ -149,11 +158,13 @@ def step_line(**fields):
     ],
 )
 def test_decode_refuses_with_protocol_error(line):
+    """Check decode refuses with protocol error."""
     with pytest.raises(hp.ProtocolError):
         p.decode(line)
 
 
 def circular():
+    """Construct circular input for the codec error test."""
     value = {}
     value["self"] = value
     return value
@@ -184,12 +195,14 @@ def circular():
     ],
 )
 def test_encode_refuses_with_protocol_error(message):
+    """Check encode refuses with protocol error."""
     with pytest.raises(hp.ProtocolError):
         p.encode(message)
 
 
 @pytest.mark.parametrize("message, line", WIRE[:5])
 def test_pi_ops_stay_out_of_the_shared_codec(message, line):
+    """Check Pi ops stay out of the shared codec."""
     with pytest.raises(hp.ProtocolError):
         hp.encode(message)
     with pytest.raises(hp.ProtocolError):
@@ -199,4 +212,5 @@ def test_pi_ops_stay_out_of_the_shared_codec(message, line):
 
 @pytest.mark.parametrize("ending", [b"", b"\n", b"\r\n"])
 def test_decode_with_or_without_newline(ending):
+    """Check decode with or without newline."""
     assert p.decode(HELLO.rstrip(b"\n") + ending) == WIRE[0][0]

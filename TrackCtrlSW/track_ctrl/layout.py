@@ -1,4 +1,5 @@
-"""Track configuration: read a track layout file, divide it among waysides.
+"""Track configuration: read a track layout file, divide it among
+waysides.
 
 The input is the course track layout (``Track_layout/*.json``): one JSON
 file per line, listing every block with its section, length, grade and
@@ -26,7 +27,8 @@ route is the main line through the block the switch is listed on.
 Each block's ``next_blocks`` gives the direction of travel: the blocks
 a train in it may move on to. It is kept with the blocks, and every
 controller carries the whole line's, so a starter program can tell
-which way a train comes to a switch (``controller.default_program_source``).
+which way a train comes to a switch
+(``controller.default_program_source``).
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ YARD = "yard"
 
 #: Each line needs at least this many wayside controllers (D014).
 MIN_CONTROLLERS = 2
+
 
 def _blocks(first: int, last: int) -> tuple[str, ...]:
     step = 1 if last >= first else -1
@@ -80,10 +83,11 @@ class LoopGuard:
 
     Trains leave a loop through a stretch of single track that trains
     heading into the loop also use. If the loop fills while a train is
-    coming the other way, neither can move. A worst-case guard behind the
-    CTC Office's own planning: while a train is in the first blocks of the
-    loop (``loop``) and another is approaching the two-way section from
-    the other end (``approach``), the approaching trains are stopped. The
+    coming the other way, neither can move. A worst-case guard behind
+    the CTC Office's own planning: while a train is in the first blocks
+    of the loop (``loop``) and another is approaching the two-way
+    section from the other end (``approach``), the approaching trains
+    are stopped. The
     ``switches`` are set for the loop's way out only once the two-way
     section (``section``) is clear: a train already in it, or on a block
     that commits it to it, finishes its run first. The approach stops
@@ -91,7 +95,8 @@ class LoopGuard:
     One wayside governs every block and switch of a guard.
     """
 
-    #: Names the PLC bit ``DRAIN_<name>``: the two-way section it guards.
+    #: Names the PLC bit ``DRAIN_<name>``: the two-way section it
+    #: guards.
     name: str
     #: The first blocks of the loop after its entry.
     loop: tuple[str, ...]
@@ -106,7 +111,8 @@ class LoopGuard:
 
 
 #: Each line's loop guards, fixed by the track chart. Green: the loop
-#: 86..100 drains through section N (77..85) to 101; the loop 12..1 drains
+#: 86..100 drains through section N (77..85) to 101; the loop 12..1
+#: drains
 #: through 13..28 (sections D to F) to 29.
 LOOP_GUARDS: dict[str, tuple[LoopGuard, ...]] = {
     "Green": (
@@ -114,6 +120,7 @@ LOOP_GUARDS: dict[str, tuple[LoopGuard, ...]] = {
                   (("12", True), ("28", False)), _blocks(13, 28)),
     ),
 }
+
 
 @dataclass(frozen=True)
 class CountGuard:
@@ -131,7 +138,8 @@ class CountGuard:
     hold: tuple[str, ...]
 
 
-#: Each line's count guards. Green: while more than 5 of 76..100 (section
+#: Each line's count guards. Green: while more than 5 of 76..100
+#: (section
 #: N and the loop beyond it) are occupied, the train on 75 is held.
 COUNT_GUARDS: dict[str, tuple[CountGuard, ...]] = {
     "Green": (CountGuard("N", _blocks(76, 100), 5, ("75",)),),
@@ -168,7 +176,8 @@ class Block:
 
     @property
     def label(self) -> str:
-        """Short label for a block tile: section letter + block number."""
+        """Short label for a block tile: section letter + block number.
+        """
         return f"{self.section}{self.index}"
 
     @property
@@ -211,7 +220,8 @@ class ControllerConfig:
 
     @property
     def neighbour_blocks(self) -> tuple[str, ...]:
-        """Blocks of other waysides a train here may move straight on to.
+        """Blocks of other waysides a train here may move straight on
+        to.
 
         Their occupancy and closure are read, under the same names as an
         owned block's (``OCC_n``, ``CLOSED_n``), and never driven. The
@@ -304,7 +314,8 @@ class ControllerConfig:
         """Blocks physically joined to ``block_id``, whatever their ids.
 
         A block's neighbours are the ones the layout joins to it, in
-        either direction of travel: those it lists in ``next_blocks`` and
+        either direction of travel: those it lists in ``next_blocks``
+        and
         those that list it. Block numbers say nothing about adjacency
         (block 101 joins block 77). The yard is not a block.
         """
@@ -368,7 +379,8 @@ class LineLayout:
 
     @property
     def color(self) -> str:
-        """The line's identity colour; neutral for a line not charted."""
+        """The line's identity colour; neutral for a line not charted.
+        """
         return LINE_COLORS.get(self.key, NEUTRAL_LINE_COLOR)
 
     @property
@@ -501,7 +513,7 @@ class LineLayout:
         )
 
 
-# --- reading a layout file ---------------------------------------------
+# --- reading a layout file --------------------------------------------
 
 def load_layout_file(path: str | Path) -> LineLayout:
     """Read and check one track layout file.
@@ -624,7 +636,8 @@ def parse_layout(data: Any, source: str = "layout") -> LineLayout:
 
 
 def _block_order(block_id: str) -> tuple[int, str]:
-    """Sort key: numbered blocks by number, then anything else by name."""
+    """Sort key: numbered blocks by number, then anything else by name.
+    """
     return (int(block_id), "") if block_id.isdigit() else (1 << 30, block_id)
 
 
@@ -707,7 +720,8 @@ def _parse_switch(
             block_id == "9" and text.strip() == "75-yard"
             and YARD in next_blocks
         ):
-            # Assumption: yard arrivals leave 9 on its fixed side toward 10.
+            # Assumption: yard arrivals leave 9 on its fixed side toward
+            # 10.
             point = block_id
             normal_end, reverse_end = str(int(point) - 1), YARD
             if normal_end not in next_blocks:
@@ -721,7 +735,7 @@ def _parse_switch(
     return point, normal_end, reverse_end
 
 
-# --- dividing a line among waysides --------------------------------------
+# --- dividing a line among waysides -----------------------------------
 
 def _partition(count: int, parts: int) -> list[tuple[int, int]]:
     """Split ``count`` items into ``parts`` contiguous half-open spans.
@@ -739,7 +753,7 @@ def _partition(count: int, parts: int) -> list[tuple[int, int]]:
     return spans
 
 
-# --- the layouts the system starts with ------------------------------------
+# --- the layouts the system starts with -------------------------------
 
 def default_layout_dir() -> Path:
     """The ``Track_layout`` folder, which holds the layouts.

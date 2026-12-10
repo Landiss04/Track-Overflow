@@ -1,4 +1,5 @@
-"""Physical-pixel regression for the shared Windows minimum-size lock."""
+"""Physical-pixel regression for the shared Windows minimum-size lock.
+"""
 
 import pytest
 
@@ -8,7 +9,9 @@ from ui.aspect_lock import constrain_drag
 @pytest.mark.parametrize("edge", range(1, 9))
 @pytest.mark.parametrize("height", [562, 563])
 def test_inward_drag_preserves_fractional_dpi_minimum(edge, height):
-    """At 125%, 450 logical pixels may occupy 562 or 563 physical pixels."""
+    """At 125%, 450 logical pixels may occupy 562 or 563 physical
+    pixels.
+    """
     frame = (18, 48)
     original = (100, 100, 1018, 100 + height + frame[1])
     left, top, right, bottom = original
@@ -28,7 +31,8 @@ def test_inward_drag_preserves_fractional_dpi_minimum(edge, height):
 
 @pytest.mark.parametrize("edge", range(1, 9))
 def test_outward_drag_can_leave_fractional_dpi_minimum(edge):
-    """Holding an inward drag must not trap the window at minimum size."""
+    """Holding an inward drag must not trap the window at minimum size.
+    """
     frame = (18, 48)
     original = (100, 100, 1018, 711)
     left, top, right, bottom = original

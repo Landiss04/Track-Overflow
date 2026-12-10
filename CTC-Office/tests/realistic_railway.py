@@ -196,6 +196,7 @@ class Wait:
 
 @dataclass
 class Train:
+    """Track a test train as it moves through the simulated network."""
     train_id: str
     block: str
     came_from: str          # a block, or YARD
@@ -213,6 +214,7 @@ OVERSPEED_TOLERANCE_MPS = 0.5
 
 @dataclass
 class Result:
+    """Collect arrival and timing results for a simulated service."""
     line: str
     reaction_s: float
     controller: str = "lookahead"
@@ -243,12 +245,15 @@ class Result:
 
     @property
     def clock(self) -> str:
+        """Return the clock value used by the railway fixture."""
         return clock(SIMULATION_START_S + self.end_s)
 
     def longest_waits(self, count: int = 5) -> list[Wait]:
+        """Return the longest waits observed in the test run."""
         return sorted(self.waits, key=lambda w: -w.seconds)[:count]
 
     def summary(self) -> str:
+        """Summarize the recorded railway run."""
         lines = [f"{self.line} ({self.controller} controller, reaction "
                  f"{self.reaction_s} s): "
                  + (f"done at {self.clock}" if self.finished
@@ -293,6 +298,7 @@ class _Wayside:
     def step(self, dt: float, time_s: float, out: CtcOutputs,
              occupied: set[str], switches: dict[str, str]
              ) -> tuple[dict[str, tuple[int, int]], dict[str, str]]:
+        """Advance the fixture by one step."""
         tc = out.track_controller
         key = (tuple(sorted(self._merged(out).items())),
                tuple(sorted((b.line, b.block_id) for b in tc.closed_blocks)),
@@ -518,6 +524,7 @@ class RealisticRailway:
     # -- the loop ----------------------------------------------------
 
     def run(self, max_s: float = 8 * 3600) -> Result:
+        """Execute the fixture and collect its results."""
         result = self.result
         for plan in self.ctc._auto.plans:
             if plan.line == self.line:
@@ -546,6 +553,7 @@ class RealisticRailway:
         return result
 
     def tick(self) -> None:
+        """Advance the railway scenario by one simulated tick."""
         self.now += self.dt
         report = (frozenset(t.block for t in self.trains.values()),
                   tuple(sorted(self.switches.items())))

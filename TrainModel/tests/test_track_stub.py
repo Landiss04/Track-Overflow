@@ -145,7 +145,7 @@ def test_a_manual_track_keeps_the_typed_rows() -> None:
 def test_the_train_runs_the_blue_line_to_station_b() -> None:
     """Check blocks, the beacon and the station along the route."""
     state, harness = make_harness()
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     seen: dict[str, dict[str, Any]] = {}
     changes = 0
@@ -167,10 +167,11 @@ def test_the_train_runs_the_blue_line_to_station_b() -> None:
 
 
 def test_a_typed_track_row_lasts_until_the_next_block() -> None:
-    """Check that an edit is kept within a block and replaced after it."""
+    """Check that an edit is kept within a block and replaced after it.
+    """
     state, harness = make_harness()
-    harness.setInput("grade", 1.0)
-    harness.setInput("power_command", 200_000.0)
+    harness.set_input("grade", 1.0)
+    harness.set_input("power_command", 200_000.0)
     assert harness.sendInputs()
     assert state.snapshot["grade"] == 1.0
     while state.outputs().track.block_id == "1":
@@ -188,9 +189,9 @@ def test_every_block_is_a_block_change_after_a_typed_polarity() -> None:
     sent itself.
     """
     state, harness = make_harness()
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
-    harness.setInput("polarity", not harness.inputValues["polarity"])
+    harness.set_input("polarity", not harness.inputValues["polarity"])
     assert harness.sendInputs()
     while harness.inputValues["block"] == "1":
         harness.advanceTick()
@@ -204,7 +205,7 @@ def test_every_block_is_a_block_change_after_a_typed_polarity() -> None:
 def test_reset_returns_to_the_first_block() -> None:
     """Check that resetting the module also resets the track."""
     _, harness = make_harness()
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     for _ in range(300):
         harness.advanceTick()
@@ -214,12 +215,13 @@ def test_reset_returns_to_the_first_block() -> None:
     assert not harness.inputValues["polarity"]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Red and Green lines, and the test UI's flags
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def layout_of(*rows: dict[str, Any]) -> dict[str, Any]:
-    """Return a layout file of flat 50 m blocks with the given fields."""
+    """Return a layout file of flat 50 m blocks with the given fields.
+    """
     base = {"section": "A", "length_m": 50, "grade_percent": 0,
             "speed_limit_kmh": 36, "elevation_m": 0,
             "cumulative_elevation_m": 0}
@@ -233,7 +235,9 @@ def layout_of(*rows: dict[str, Any]) -> dict[str, Any]:
 ])
 def test_each_line_loads_along_its_default_route(
         line: str, first: str, last: str, count: int, stations: int) -> None:
-    """Check each line's default route, from its first block to its last."""
+    """Check each line's default route, from its first block to its
+    last.
+    """
     stub = load_line(line)
     route = stub.route
     assert stub.name == f"{line.title()} Line"
@@ -247,7 +251,8 @@ def test_the_green_loop_follows_its_switches() -> None:
     ids = [b.block_id for b in load_line("green").route]
     for here, there in [("100", "85"), ("77", "101"), ("150", "28"),
                         ("1", "13")]:
-        # Blocks 77 to 85 are passed twice; the turn is on the last pass.
+        # Blocks 77 to 85 are passed twice; the turn is on the last
+        # pass.
         last = len(ids) - 1 - ids[::-1].index(here)
         assert ids[last + 1] == there
 
@@ -355,7 +360,7 @@ def test_the_harness_follows_a_red_line_stub() -> None:
     state, harness = make_harness(track=load_line("red"))
     assert harness.trackName == "Red Line"
     assert harness.inputValues["block"] == "9"
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     while state.outputs().track.block_id == "9":
         harness.advanceTick()
@@ -364,7 +369,8 @@ def test_the_harness_follows_a_red_line_stub() -> None:
 
 
 def test_the_harness_starts_with_the_route_s_track_signal() -> None:
-    """Check commanded speed, authority and next station at the start."""
+    """Check commanded speed, authority and next station at the start.
+    """
     state, harness = make_harness()
     rows = harness.property("inputValues")
     assert rows["commanded_speed"] == pytest.approx(50 / 3.6)
@@ -392,7 +398,8 @@ def test_a_route_starts_by_announcing_its_first_station() -> None:
 
 
 def test_a_start_signal_needs_a_numbered_last_block() -> None:
-    """Check authority is 0 where the last block's ID is not a number."""
+    """Check authority is 0 where the last block's ID is not a number.
+    """
     signal = TrackStub("Test", [block("1"), block("B2")]).start_signal()
     assert signal == {"commanded_speed": 10.0, "authority": 0}
 
@@ -413,10 +420,11 @@ def test_a_block_change_carries_the_overshoot() -> None:
 
 @pytest.mark.parametrize("line", ["blue", "red", "green"])
 def test_each_route_ends_where_its_track_does(line: str) -> None:
-    """Check full power reaches the last block after the track's length."""
+    """Check full power reaches the last block after the track's length.
+    """
     state, harness = make_harness(track=load_line(line))
     track = harness._track
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     run_m = 0.0
     while track.block is not track.route[-1]:
@@ -428,7 +436,8 @@ def test_each_route_ends_where_its_track_does(line: str) -> None:
 
 
 def test_a_huge_range_is_refused_before_it_is_built() -> None:
-    """Check 1-99999999 is refused at once rather than filling memory."""
+    """Check 1-99999999 is refused at once rather than filling memory.
+    """
     with pytest.raises(ValueError, match="too long"):
         parse_route("1-99999999")
 

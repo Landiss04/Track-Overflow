@@ -1,4 +1,6 @@
-"""The agent unit sets the governor, prioritises and optimises; install.sh restarts a running agent."""
+"""The agent unit sets the governor, prioritises and optimises;
+install.sh restarts a running agent.
+"""
 
 import subprocess
 
@@ -6,6 +8,7 @@ from common.hw_link import provision
 
 
 def test_agent_unit_sets_governor_prioritises_and_optimises():
+    """Check agent unit sets governor prioritises and optimises."""
     unit = provision.AGENT_UNIT
     assert "\nCPUAffinity=" not in unit
     assert "\nExecStartPre=-+/bin/sh -c " in unit
@@ -17,9 +20,11 @@ def test_agent_unit_sets_governor_prioritises_and_optimises():
 
 
 def test_install_script_parses_and_restarts_only_a_running_agent():
+    """Check install script parses and restarts only a running agent."""
     script = provision.INSTALL
     subprocess.run(["sh", "-n"], input=script.encode(), check=True)
-    # The state is read before the stop, and the start comes after enable.
+    # The state is read before the stop, and the start comes after
+    # enable.
     assert (
         script.index("is-active --quiet track-overflow-agent")
         < script.index("systemctl stop track-overflow-agent")
@@ -31,6 +36,8 @@ def test_install_script_parses_and_restarts_only_a_running_agent():
 
 def test_install_script_start_is_skipped_when_the_agent_was_stopped(tmp_path):
     # Run the script's own logic with systemctl stubbed.
+    """Check install script start is skipped when the agent was stopped.
+    """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "calls"
@@ -46,7 +53,9 @@ def test_install_script_start_is_skipped_when_the_agent_was_stopped(tmp_path):
     tail = "\n".join(
         line
         for line in body.splitlines()[1:]
-        if line.startswith(("systemctl", "running", "if systemctl", "[ -z", "fi"))
+        if line.startswith(
+            ("systemctl", "running", "if systemctl", "[ -z", "fi")
+        )
         or line.startswith("# ")
     )
     for was_active, expect_start in ((0, True), (3, False)):
@@ -62,5 +71,7 @@ def test_install_script_start_is_skipped_when_the_agent_was_stopped(tmp_path):
             check=True,
             env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
         )
-        started = "systemctl start track-overflow-agent.service" in log.read_text()
+        started = (
+            "systemctl start track-overflow-agent.service" in log.read_text()
+        )
         assert started is expect_start

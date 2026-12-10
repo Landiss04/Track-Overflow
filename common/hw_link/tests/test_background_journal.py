@@ -1,9 +1,10 @@
-"""The Pi replies before its journal fsync; the host keeps what is not yet durable."""
+"""The Pi replies before its journal fsync; the host keeps what is not
+yet durable.
+"""
 
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 
@@ -34,6 +35,7 @@ class Gate:
 
 @pytest.fixture
 def gate(monkeypatch):
+    """Provide the synchronization gate used by the journal tests."""
     value = Gate()
     monkeypatch.setattr(agent.os, "fsync", value)
     yield value
@@ -42,6 +44,7 @@ def gate(monkeypatch):
 
 @pytest.fixture
 def servers():
+    """Provide the servers used by the journal tests."""
     made: list[PiLinkServer] = []
     yield made
     for server in made:
@@ -49,15 +52,19 @@ def servers():
 
 
 def wait_blocked(gate, calls: int) -> None:
-    """Block until the journal thread has written a batch and is held in the
-    shut fsync: ``calls`` is ``len(gate.threads)`` from before the steps.
+    """Block until the journal thread has written a batch and is held in
+    the
+    shut fsync: ``calls`` is ``len(gate.threads)`` from before the
+    steps.
 
-    That is the point at which a test can cut the power on what is written
-    but not synced.
+    That is the point at which a test can cut the power on what is
+    written but not synced.
     """
     deadline = time.monotonic() + 5
     while len(gate.threads) <= calls:
-        assert time.monotonic() < deadline, "journal thread never reached fsync"
+        assert (
+            time.monotonic() < deadline
+        ), "journal thread never reached fsync"
         time.sleep(0.01)
 
 
@@ -68,16 +75,19 @@ def lose_queue(server) -> None:
 
 
 def make(servers, journal, **options) -> PiLinkServer:
+    """Create the test server with the requested settings."""
     server = PiLinkServer(MODULE, journal, **options)
     servers.append(server)
     return server
 
 
 def key(frame):
+    """Return a key for ordering or indexing the test data."""
     return [frame["op"], frame["id"], frame["tick"]]
 
 
 def test_step_reply_does_not_wait_for_fsync(tmp_path, gate, servers):
+    """Check step reply does not wait for fsync."""
     journal = tmp_path / "journal"
     server = make(servers, journal)
     server.handle(hello())
@@ -94,6 +104,7 @@ def test_step_reply_does_not_wait_for_fsync(tmp_path, gate, servers):
 
 
 def test_replies_report_what_is_durable(tmp_path, gate, servers):
+    """Check replies report what is durable."""
     server = make(servers, tmp_path / "journal")
     server.handle(hello())
     gate.open.clear()
@@ -105,6 +116,7 @@ def test_replies_report_what_is_durable(tmp_path, gate, servers):
 
 
 def test_unsynced_backlog_is_bounded(tmp_path, gate, servers, monkeypatch):
+    """Check unsynced backlog is bounded."""
     monkeypatch.setattr(agent, "MAX_UNSYNCED", 2)
     server = make(servers, tmp_path / "journal")
     server.handle(hello())
@@ -124,6 +136,7 @@ def test_unsynced_backlog_is_bounded(tmp_path, gate, servers, monkeypatch):
 
 
 def test_hello_reports_last_applied_request(tmp_path, servers):
+    """Check hello reports last applied request."""
     journal = tmp_path / "journal"
     server = make(servers, journal)
     assert server.handle(hello())[0]["applied"] is None
@@ -138,6 +151,7 @@ def test_hello_reports_last_applied_request(tmp_path, servers):
 def test_host_agent_never_fsyncs_and_reports_durable_at_once(
     tmp_path, gate, servers
 ):
+    """Check host agent never fsyncs and reports durable at once."""
     server = make(servers, tmp_path / "journal", durable=False)
     server.handle(hello())
     gate.threads.clear()
@@ -152,6 +166,7 @@ def test_host_agent_never_fsyncs_and_reports_durable_at_once(
     [b"", b'{"request":', b"\x00" * 300 + b"\n", b'{"request": 1}\n'],
 )
 def test_power_cut_restores_the_synced_prefix(tmp_path, gate, servers, tail):
+    """Check power cut restores the synced prefix."""
     journal = tmp_path / "journal"
     server = make(servers, journal)
     server.handle(hello())
@@ -164,7 +179,8 @@ def test_power_cut_restores_the_synced_prefix(tmp_path, gate, servers, tail):
     for tick in range(4, 6):
         server.handle(request(tick))
     wait_blocked(gate, calls)
-    # Power cut: what was synced survives, plus whatever was half-written.
+    # Power cut: what was synced survives, plus whatever was
+    # half-written.
     journal.write_bytes(synced + tail)
     lose_queue(server)
     gate.open.set()
@@ -174,19 +190,24 @@ def test_power_cut_restores_the_synced_prefix(tmp_path, gate, servers, tail):
 
 
 class Ready:
-    """A relay past its first HELLO, writing to a recording transport."""
+    """A relay past its first HELLO, writing to a recording transport.
+    """
 
     def __init__(self) -> None:
         sent = self.sent = []
 
         class Recording(ByteTransport):
+            """Record calls made to the test transport."""
             def start(self):
+                """Start the test transport."""
                 pass
 
             def write(self, data):
+                """Handle bytes written to the test transport."""
                 sent.append(p.decode(p.unframe(data.rstrip(b"\n"))))
 
             def close(self):
+                """Close the test connection."""
                 pass
 
         self.relay = HardwareRelay("track-controller-hw", Recording())
@@ -195,6 +216,7 @@ class Ready:
         self.relay._boot = "boot-1"
 
     def answer(self, durable=None, op="OUTPUTS"):
+        """Read the reply to the request sent by the test."""
         current = self.relay._inflight
         fields = {"outputs": {}} if op == "OUTPUTS" else {"reason": "no"}
         self.relay._handle(
@@ -204,6 +226,7 @@ class Ready:
         )
 
     def hello(self, applied, resumed=True):
+        """Build a HELLO request for the agent."""
         self.relay._handle(
             p.message(
                 p.HELLO,
@@ -221,6 +244,7 @@ class Ready:
 
 
 def ran_four_with_one_pending() -> Ready:
+    """Check the journal has one pending request after four steps."""
     ready = Ready()
     for tick in range(1, 5):
         ready.relay.submit_step(request(tick))
@@ -245,6 +269,7 @@ def ran_four_with_one_pending() -> Ready:
     ],
 )
 def test_resumed_pi_is_resent_only_what_it_lost(applied, replayed):
+    """Check resumed Pi is resent only what it lost."""
     ready = ran_four_with_one_pending()
     ready.hello(applied)
     for _ in replayed:
@@ -254,6 +279,7 @@ def test_resumed_pi_is_resent_only_what_it_lost(applied, replayed):
 
 
 def test_replaced_pi_gets_configuration_not_lost_steps():
+    """Check replaced Pi gets configuration not lost steps."""
     ready = ran_four_with_one_pending()
     ready.hello(None, resumed=False)
     assert [frame["tick"] for frame in ready.sent] == [5]
@@ -261,6 +287,8 @@ def test_replaced_pi_gets_configuration_not_lost_steps():
 
 
 def test_rejected_request_replays_as_rejected_without_holding_clock():
+    """Check rejected request replays as rejected without holding clock.
+    """
     ready = Ready()
     ready.relay.submit_step(request(1))
     ready.answer(op="REJECTED")
@@ -278,21 +306,26 @@ def test_rejected_request_replays_as_rejected_without_holding_clock():
 def test_power_cut_loses_no_step_the_host_saw_answered(
     tmp_path, gate, servers
 ):
+    """Check power cut loses no step the host saw answered."""
     journal = tmp_path / "pi.jsonl"
 
     class Pi(ByteTransport):
+        """Simulate the Pi endpoint used by the host link tests."""
         def __init__(self):
             super().__init__()
             self.server = make(servers, journal)
 
         def start(self):
+            """Start the test transport."""
             self.connected.emit()
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             for reply in self.server.feed(data):
                 self.received.emit(reply)
 
         def close(self):
+            """Close the test connection."""
             pass
 
     transport = Pi()
@@ -335,6 +368,8 @@ def test_power_cut_loses_no_step_the_host_saw_answered(
 def test_a_disk_stall_of_a_couple_of_seconds_does_not_delay_a_reply(
     tmp_path, gate, servers
 ):
+    """Check a disk stall of a couple of seconds does not delay a reply.
+    """
     server = make(servers, tmp_path / "journal")
     server.handle(hello())
     gate.open.clear()

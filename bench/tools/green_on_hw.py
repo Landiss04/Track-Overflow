@@ -1,15 +1,27 @@
-"""Run a real Green train through the SW controller, replay its inputs on the HW core."""
-import json, sys, time, statistics
+"""Run a real Green train through the SW controller, replay its inputs
+on the HW core.
+"""
+import json
+import sys
 from pathlib import Path
 sys.path.insert(0, str(Path.cwd()))
-from common.harness.tests.test_harness_train_loop import _Loop, KP, KI, Dispatch, TO_GLENBURY
+# Resolve imports from the checkout selected by this script.
+from common.harness.tests.test_harness_train_loop import _Loop  # noqa: E402
 loop = _Loop()
 rec = []
 orig = loop.controller.step
+
+
 def tap(tick, dt, now, inputs):
+    """Record the hardware controller reply during the run."""
     out = orig(tick, dt, now, inputs)
-    rec.append((tick, dt, now, json.loads(json.dumps(inputs)), json.loads(json.dumps(out))))
+    rec.append(
+        (tick, dt, now, json.loads(
+            json.dumps(inputs)), json.loads(
+            json.dumps(out))))
     return out
+
+
 loop.controller.step = tap
 for _ in range(int(sys.argv[1])):
     loop.step()

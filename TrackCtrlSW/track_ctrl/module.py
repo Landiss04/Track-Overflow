@@ -8,14 +8,16 @@ and the world (D006), and the UI and the test UI sit on top of this.
 
 It adapts between two vocabularies. The boundary speaks in
 :class:`~track_ctrl.interface.BlockKey` and Literal strings. Each
-:class:`~track_ctrl.controller.TrackController` underneath speaks in bare
+:class:`~track_ctrl.controller.TrackController` underneath speaks in
+bare
 block numbers and booleans, because the PLC program does. The line is
 what tells two waysides' block ``12`` apart, so it is added on the way
 out and stripped on the way in.
 
-There is no maintenance-mode input: the CTC Office sends none. A CTC switch
-command in effect on a switch this module governs is what maintenance mode
-looks like from here, and drives ``MAINT`` and the UI's maintenance state.
+There is no maintenance-mode input: the CTC Office sends none. A CTC
+switch command in effect on a switch this module governs is what
+maintenance mode looks like from here, and drives ``MAINT`` and the UI's
+maintenance state.
 
 What the Track Model reports back is used two ways. Where a switch's
 actual position differs from the one commanded last scan, the switch is
@@ -67,7 +69,8 @@ def clock_text(seconds: float) -> str:
 
 
 def _aspect_to_wire(aspect: str) -> SignalAspect:
-    """Map the vital layer's ``SUPER GREEN`` to the boundary's literal."""
+    """Map the vital layer's ``SUPER GREEN`` to the boundary's literal.
+    """
     value = aspect.lower().replace(" ", "_")
     if value not in SIGNAL_ASPECTS:
         raise InvalidInputError(f"unknown signal aspect: {aspect}")
@@ -102,7 +105,7 @@ class SwTrackController:
         self._ticks = 0
         self._reports: dict[str, CtcReport] = {}
 
-    # --- loading track -------------------------------------------------
+    # --- loading track ------------------------------------------------
 
     def load_track(self, line: LineLayout) -> list[str]:
         """Install a line, replacing any line of the same name.
@@ -140,7 +143,9 @@ class SwTrackController:
         return removed
 
     def _install(self, line: LineLayout) -> None:
-        """Create a controller, with a working program, for each wayside."""
+        """Create a controller, with a working program, for each
+        wayside.
+        """
         by_id = {block.block_id: block for block in line.blocks}
         for config in line.controllers:
             blocks = tuple(by_id[each] for each in config.block_ids)
@@ -168,10 +173,11 @@ class SwTrackController:
         for line in self._lines:
             self._install(line)
 
-    # --- startup -----------------------------------------------------------
+    # --- startup ------------------------------------------------------
 
     def not_ready_reasons(self) -> tuple[str, ...]:
-        """What startup still needs, or an empty tuple when it is done."""
+        """What startup still needs, or an empty tuple when it is done.
+        """
         if not self._waysides:
             return ("no track is loaded",)
         return tuple(
@@ -184,8 +190,8 @@ class SwTrackController:
     def _stall(self, line: str) -> str:
         """Why the whole of one line holds its fail-safe outputs, or "".
 
-        The track is safe only with every wayside running its program, so
-        one that is not ready stops every wayside of its line.
+        The track is safe only with every wayside running its program,
+        so one that is not ready stops every wayside of its line.
         """
         for wayside_id, controller in self._waysides.items():
             if controller.line == line and controller.not_ready_reason:
@@ -216,12 +222,13 @@ class SwTrackController:
     ) -> None:
         """Hold one switch by hand, or with ``None`` release it.
 
-        It takes effect at the next scan. The CTC Office's command for the
-        same switch still wins, a train still locks it, and the end of
-        maintenance releases it.
+        It takes effect at the next scan. The CTC Office's command for
+        the same switch still wins, a train still locks it, and the end
+        of maintenance releases it.
 
         Raises:
-            InvalidInputError: If maintenance is off, or there is no such
+            InvalidInputError: If maintenance is off, or there is no
+            such
                 switch or position.
         """
         controller = self._wayside(wayside_id)
@@ -261,7 +268,8 @@ class SwTrackController:
         return not self.not_ready_reasons()
 
     def load_starter_programs(self) -> list[str]:
-        """Commit a generated starter program to every wayside without one.
+        """Commit a generated starter program to every wayside without
+        one.
 
         A convenience for the demo and the tests, in place of committing
         each wayside by hand. Returns the IDs that were loaded.
@@ -281,7 +289,7 @@ class SwTrackController:
         """The IDs of every wayside, in the order they were loaded."""
         return tuple(self._waysides)
 
-    # --- lookup, for the UI ------------------------------------------------
+    # --- lookup, for the UI -------------------------------------------
 
     @property
     def lines(self) -> tuple[LineLayout, ...]:
@@ -295,7 +303,8 @@ class SwTrackController:
 
     @property
     def maintenance(self) -> bool:
-        """Whether a CTC switch command is in effect: maintenance mode."""
+        """Whether a CTC switch command is in effect: maintenance mode.
+        """
         return self._maintenance
 
     @property
@@ -315,7 +324,8 @@ class SwTrackController:
         return self._wayside(controller_id)
 
     def controllers_for(self, line_name: str) -> list[TrackController]:
-        """Return the controllers on one line, in configuration order."""
+        """Return the controllers on one line, in configuration order.
+        """
         return [
             controller for controller in self._waysides.values()
             if controller.config.line_name == line_name
@@ -325,7 +335,7 @@ class SwTrackController:
         """The boundary's name for a wayside's line, ``Green``."""
         return self._wayside(controller_id).line
 
-    # --- the tick --------------------------------------------------------
+    # --- the tick -----------------------------------------------------
 
     def step(
         self, dt: float, inputs: TrackControllerInputs
@@ -334,7 +344,8 @@ class SwTrackController:
         self._validate(dt, inputs)
         ctc = inputs.ctc
         readback = inputs.track_model
-        # The CTC Office sends no mode flag. It sends switch commands only
+        # The CTC Office sends no mode flag. It sends switch commands
+        # only
         # in maintenance mode, so a command in effect on a switch this
         # module governs is what maintenance mode looks like from here.
         switch_keys = {
@@ -346,7 +357,8 @@ class SwTrackController:
             key in switch_keys for key in ctc.switch_commands
         )
 
-        # One wayside that is not ready stops its whole line. Decided once,
+        # One wayside that is not ready stops its whole line. Decided
+        # once,
         # before any scan, so every wayside of a line agrees on it.
         stalls = {line.key: self._stall(line.key) for line in self._lines}
         for controller in self._waysides.values():
@@ -428,7 +440,8 @@ class SwTrackController:
                     suggestion.authority_blocks,
                 )
 
-        # The next wayside's blocks beside this one, read and not driven.
+        # The next wayside's blocks beside this one, read and not
+        # driven.
         for block_id in controller.neighbour_occupancy:
             key = controller.key(block_id)
             controller.set_neighbour(
@@ -458,7 +471,7 @@ class SwTrackController:
                 None if actual is None else actual == "reverse",
             )
 
-    # --- outputs -----------------------------------------------------------
+    # --- outputs ------------------------------------------------------
 
     def _outputs(self, time_s: float) -> TrackControllerOutputs:
         circuits: dict[BlockKey, TrackCircuitCommand] = {}
@@ -470,7 +483,8 @@ class SwTrackController:
         for wayside_id, controller in self._waysides.items():
             config = controller.config
             for block_id, circuit in controller.track_circuits.items():
-                circuits[controller.key(block_id)] = TrackCircuitCommand(*circuit)
+                circuits[controller.key(
+                    block_id)] = TrackCircuitCommand(*circuit)
             for switch_id in config.switches:
                 switches[controller.key(switch_id)] = _position(
                     controller.switch_commands[switch_id]
@@ -534,7 +548,7 @@ class SwTrackController:
             program=controller.checksum,
         )
 
-    # --- programs ------------------------------------------------------------
+    # --- programs -----------------------------------------------------
 
     def load_program(
         self, wayside_id: str, source: str, file_name: str,
@@ -575,7 +589,7 @@ class SwTrackController:
             statement_count=newest.line_count,
         )
 
-    # --- snapshot ------------------------------------------------------------
+    # --- snapshot -----------------------------------------------------
 
     def snapshot(self) -> TrackControllerSnapshot:
         """Current state for display. No side effects."""
@@ -617,9 +631,9 @@ class SwTrackController:
                         if key in readback.signal_aspects
                     },
                     crossing_commands={
-                        controller.key(crossing_id): controller.crossing_commands[
-                            crossing_id
-                        ]
+                        controller.key(crossing_id): (
+                            controller.crossing_commands[crossing_id]
+                        )
                         for crossing_id in config.crossings
                     },
                     crossing_reports={
@@ -629,7 +643,9 @@ class SwTrackController:
                     },
                     track_circuits={
                         controller.key(block_id): TrackCircuitCommand(*circuit)
-                        for block_id, circuit in controller.track_circuits.items()
+                        for block_id, circuit in (
+                            controller.track_circuits.items()
+                        )
                     },
                     occupied_blocks=frozenset(
                         key for key in readback.occupied_blocks

@@ -100,7 +100,8 @@ def wait_until(
 
 
 class SystemTest(unittest.TestCase):
-    """One train, dispatched from the yard to GLENBURY, stopped there."""
+    """One train, dispatched from the yard to GLENBURY, stopped there.
+    """
 
     events: list[tuple[int, str, str, str]]
     # Per tick: G1's Track Model feed, Train Model outputs and Train
@@ -195,6 +196,7 @@ class SystemTest(unittest.TestCase):
         )
 
     def test_the_clock_waits_for_run_from_the_ctc_office(self) -> None:
+        """Check the clock waits for run from the CTC office."""
         names = [event[2] for event in self.events]
         self.assertLess(names.index("ALL_READY"),
                         names.index("CLOCK_RESUMED"))
@@ -204,6 +206,7 @@ class SystemTest(unittest.TestCase):
         self.assertEqual(min(self.trace), 1)
 
     def test_the_waysides_are_ready_before_the_release(self) -> None:
+        """Check the waysides are ready before the release."""
         ready_at, source, line = self.logged("WAYSIDES_READY")
         self.assertEqual((source, line), (TRACK_CONTROLLER_SW, "Green"))
         self.assertNotIn("WAYSIDES_NOT_READY",
@@ -222,6 +225,7 @@ class SystemTest(unittest.TestCase):
         self.assertEqual(released, [{"train_id": "G1", "line": "Green"}])
 
     def test_each_module_takes_the_train_in_turn(self) -> None:
+        """Check each module takes the train in turn."""
         added_at = self.logged("TRAIN_ADDED")[0]
         self.assertEqual(
             (self.first_tick(0), self.first_tick(1), self.first_tick(2)),
@@ -229,6 +233,7 @@ class SystemTest(unittest.TestCase):
         )
 
     def test_run_is_clean(self) -> None:
+        """Check run is clean."""
         faults = [event for event in self.events if event[2] in FAULTS]
         self.assertEqual(faults, [])
         self.assertEqual(self.exit_codes, dict.fromkeys(MODULE_NAMES, 0))
@@ -236,10 +241,12 @@ class SystemTest(unittest.TestCase):
     def test_the_track_model_places_the_train_at_the_yard_exit(
         self,
     ) -> None:
+        """Check the track model places the train at the yard exit."""
         first = self.trace[self.first_tick(0)][0]
         self.assertEqual(first["track_info"]["block_id"], "GREEN K-63")
 
     def test_the_train_runs_block_by_block(self) -> None:
+        """Check the train runs block by block."""
         blocks: list[str] = []
         for _, block, _, _ in self.driven():
             if not blocks or blocks[-1] != block:
@@ -247,6 +254,7 @@ class SystemTest(unittest.TestCase):
         self.assertEqual(blocks, ["63", "64", GLENBURY])
 
     def test_authority_never_falls_from_two_blocks_to_none(self) -> None:
+        """Check authority never falls from two blocks to none."""
         authority = [report["authority_blocks"]
                      for _, _, report, _ in self.driven()]
         for before, after in zip(authority, authority[1:]):
@@ -260,6 +268,7 @@ class SystemTest(unittest.TestCase):
     def test_the_ctc_office_suggests_for_the_train_where_it_is(
         self,
     ) -> None:
+        """Check the CTC office suggests for the train where it is."""
         suggestions = self.trace[max(self.trace)][3]["track_controller"][
             "suggestions"]
         self.assertEqual(suggestions, [{
@@ -268,6 +277,7 @@ class SystemTest(unittest.TestCase):
         }])
 
     def test_doors_open_at_a_stand_on_the_platform_side(self) -> None:
+        """Check doors open at a stand on the platform side."""
         opened = [
             (block, report) for _, block, report, _ in self.driven()
             if report["door_left_open"] or report["door_right_open"]
@@ -280,6 +290,7 @@ class SystemTest(unittest.TestCase):
         self.assertEqual(len(opened), max(self.trace) - self.stopped_at + 1)
 
     def test_no_power_while_a_door_is_open(self) -> None:
+        """Check no power while a door is open."""
         for _, _, report, commands in self.driven():
             if report["door_left_open"] or report["door_right_open"]:
                 self.assertEqual(commands["power_w"], 0.0)
@@ -291,6 +302,8 @@ class NotReadyTest(unittest.TestCase):
     def test_nothing_is_released_while_the_waysides_are_not_ready(
         self,
     ) -> None:
+        """Check nothing is released while the waysides are not ready.
+        """
         with tempfile.TemporaryDirectory() as folder, EventLog(
             Path(folder) / "events.csv"
         ) as log:

@@ -46,7 +46,8 @@ def test_parse_range_rejects(text: str) -> None:
 
 
 def test_lines_and_sections_in_layout_order() -> None:
-    """Check lines and a line's sections come out in first-seen order."""
+    """Check lines and a line's sections come out in first-seen order.
+    """
     assert lines_of(IDS) == ["BLUE", "GREEN", "RED"]
     assert sections_of(IDS, "GREEN") == ["A", "B", "D", "Z"]
 

@@ -1,8 +1,10 @@
-"""The PLC programs ``--load-starters`` commits, the same on both variants.
+"""The PLC programs ``--load-starters`` commits, the same on both
+variants.
 
 Both Track Controllers run every wayside, and agree only while they run
 the same program on it. So in place of a programmer loading each by hand
-(R44), tests and demonstrations take both variants' programs from the one
+(R44), tests and demonstrations take both variants' programs from the
+one
 shared set in ``programs/``: a file per wayside, for both lines
 (``programs/README.md``). Which variant's outputs are used is set in
 ``config/waysides.json``, not by the program.
@@ -100,7 +102,8 @@ def approved_checksum(line: str, number: int) -> str:
 def starter_program(line: str, number: int) -> tuple[str, str]:
     """Return the source and file name of one wayside's program.
 
-    Only the approved program is returned: its SHA-256 must be the one in
+    Only the approved program is returned: its SHA-256 must be the one
+    in
     ``programs/checksums.json``.
 
     Args:
@@ -131,7 +134,8 @@ def _places() -> list[tuple[str, int]]:
 
 
 def check() -> list[str]:
-    """Every shared program that is not the approved one, as a message."""
+    """Every shared program that is not the approved one, as a message.
+    """
     problems = []
     for line, number in _places():
         try:

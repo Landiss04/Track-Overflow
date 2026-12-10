@@ -1,10 +1,10 @@
 """Keep the Pi link processes on cores of their own.
 
-Each Pi has a host process that answers its STEP on every 10 ms tick. Behind a
-window's redraw on the same core, one late reply slips the clock for every
-module. The harness and the modules it starts stay off the last cores, and the
-two link processes run on them alone. On a machine with fewer than four cores
-nothing is pinned.
+Each Pi has a host process that answers its STEP on every 10 ms tick.
+Behind a window's redraw on the same core, one late reply slips the
+clock for every module. The harness and the modules it starts stay off
+the last cores, and the two link processes run on them alone. On a
+machine with fewer than four cores nothing is pinned.
 
 Set ``TRACK_OVERFLOW_NO_PIN=1`` to turn this off, for an A/B run.
 """
@@ -21,10 +21,12 @@ NO_PIN_ENV = "TRACK_OVERFLOW_NO_PIN"
 
 
 def split(count: int) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    """Cores for everything else, and for the Pi links, out of ``count``."""
+    """Cores for everything else, and for the Pi links, out of
+    ``count``.
+    """
     dedicated = 2 if count >= 6 else 1 if count >= 4 else 0
     cores = tuple(range(count))
-    return cores[: count - dedicated], cores[count - dedicated :]
+    return cores[: count - dedicated], cores[count - dedicated:]
 
 
 def system() -> tuple[int, ...]:
@@ -33,12 +35,15 @@ def system() -> tuple[int, ...]:
 
 
 def links() -> tuple[int, ...]:
-    """Cores for the Pi link processes; empty when nothing is dedicated."""
+    """Cores for the Pi link processes; empty when nothing is dedicated.
+    """
     return split(os.cpu_count() or 1)[1]
 
 
 def pin_system() -> bool:
-    """Pin this process, and so the modules it starts, off the link cores."""
+    """Pin this process, and so the modules it starts, off the link
+    cores.
+    """
     return links() != () and _pin(system())
 
 

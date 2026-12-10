@@ -42,6 +42,7 @@ DT_S = 0.1
 
 
 def main() -> int:
+    """Inspect the CTC Office window in a test session."""
     app = QGuiApplication(sys.argv[:1])
     from ui.theme import build_theme
 

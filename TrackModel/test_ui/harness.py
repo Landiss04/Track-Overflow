@@ -1,4 +1,5 @@
-"""Test UI state: stands in for the Track Controller, the Train Model and
+"""Test UI state: stands in for the Track Controller, the Train Model
+and
 the clock, and drives the Track Model only through the link.
 
 Device IDs are learned from the outputs the Track Model pushes when the
@@ -8,8 +9,8 @@ except the ambient temperature, which is entered in degrees Fahrenheit
 and converted before sending.
 
 Acting as the Train Model, the page can move its fake trains: each tick
-it adds speed x dt to every train's offset, and when the feed names a new
-block it moves the train there with offset reset to 0, as the Train
+it adds speed x dt to every train's offset, and when the feed names a
+new block it moves the train there with offset reset to 0, as the Train
 Model would on a polarity change.
 """
 
@@ -81,11 +82,11 @@ class _FakeTrain:
 class TrackModelTestHarness(QObject):
     """Inputs, read-back outputs and run control for the test UI."""
 
-    inputsChanged = Signal()
-    outputsChanged = Signal()
-    linkChanged = Signal()
-    runControlChanged = Signal()
-    filterChanged = Signal()
+    inputsChanged = Signal()  # noqa: N815
+    outputsChanged = Signal()  # noqa: N815
+    linkChanged = Signal()  # noqa: N815
+    runControlChanged = Signal()  # noqa: N815
+    filterChanged = Signal()  # noqa: N815
 
     def __init__(self, parent: QObject | None = None,
                  link_name: str = SERVER_NAME) -> None:
@@ -115,9 +116,9 @@ class TrackModelTestHarness(QObject):
         self._clear_inputs()
         self._client.connect_to_server()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Link and run control
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(bool, notify=linkChanged)
     def connected(self) -> bool:
@@ -125,7 +126,8 @@ class TrackModelTestHarness(QObject):
         return self._client.connected
 
     @Property(str, notify=outputsChanged)
-    def lastError(self) -> str:
+    # pylint: disable-next=invalid-name
+    def lastError(self) -> str:  # noqa: N802
         """The last rejection from the Track Model, or empty."""
         return self._error
 
@@ -141,7 +143,8 @@ class TrackModelTestHarness(QObject):
 
     @Property(str, notify=runControlChanged)
     def elapsed(self) -> str:
-        """Simulated time of day sent, as 24-hour ``HH:MM:SS`` (D017)."""
+        """Simulated time of day sent, as 24-hour ``HH:MM:SS`` (D017).
+        """
         total = int(DEFAULT_START_TIME_S + self._tick * DT_S) % 86_400
         hours, rest = divmod(total, 3600)
         minutes, seconds = divmod(rest, 60)
@@ -158,18 +161,21 @@ class TrackModelTestHarness(QObject):
         return DT_S
 
     @Property(bool, notify=runControlChanged)
-    def actAsTrainModel(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def actAsTrainModel(self) -> bool:  # noqa: N802
         """Whether this page moves its trains like the Train Model."""
         return self._act_as_train_model
 
     @Slot(bool)
-    def setActAsTrainModel(self, on: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setActAsTrainModel(self, on: bool) -> None:  # noqa: N802
         """Turn simulated train motion on or off."""
         self._act_as_train_model = on
         self.runControlChanged.emit()
 
     @Slot(bool)
-    def setRunning(self, running: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setRunning(self, running: bool) -> None:  # noqa: N802
         """Run or hold the clock. Holding never changes dt."""
         if running:
             self._timer.start()
@@ -178,7 +184,8 @@ class TrackModelTestHarness(QObject):
         self.runControlChanged.emit()
 
     @Slot(bool)
-    def setFast(self, fast: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setFast(self, fast: bool) -> None:  # noqa: N802
         """Switch between 1x and 10x tick rate."""
         self._fast = fast
         self._timer.setInterval(FAST_MS if fast else REAL_TIME_MS)
@@ -190,7 +197,8 @@ class TrackModelTestHarness(QObject):
         self._client.close()
 
     @Slot()
-    def stepOnce(self) -> None:
+    # pylint: disable-next=invalid-name
+    def stepOnce(self) -> None:  # noqa: N802
         """Send one tick of inputs."""
         if self._awaiting_reply:
             return  # The last tick has not come back yet.
@@ -202,12 +210,13 @@ class TrackModelTestHarness(QObject):
             self._tick += 1
             self.runControlChanged.emit()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Test-only commands
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Slot()
-    def resetModule(self) -> None:
+    # pylint: disable-next=invalid-name
+    def resetModule(self) -> None:  # noqa: N802
         """Reset the Track Model and every input on this page."""
         self.setRunning(False)
         # Forget the pre-reset outputs, so device commands are relearned
@@ -221,15 +230,26 @@ class TrackModelTestHarness(QObject):
         self.runControlChanged.emit()
 
     @Slot(str, str)
-    def setBlockFailure(self, block_id: str, failure: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setBlockFailure(  # noqa: N802
+        self, block_id: str, failure: str,
+    ) -> None:
         """Test-only: inject or clear a failure on a block."""
         if block_id and failure in FAILURE_OPTIONS:
             self._client.set_block_failure(block_id, TrackFailure[failure])
 
     @Slot(str, "QVariant", "QVariant", "QVariant", "QVariant")
-    def editBlock(self, block_id: str, length_m: Any, grade_deg: Any,
-                  limit_mps: Any, elevation_m: Any) -> None:
-        """Test-only: override a block's stats; blank fields unchanged."""
+    # pylint: disable-next=invalid-name
+    def editBlock(  # noqa: N802
+        self,
+        block_id: str,
+        length_m: Any,
+        grade_deg: Any,
+        limit_mps: Any,
+        elevation_m: Any,
+    ) -> None:
+        """Test-only: override a block's stats; blank fields unchanged.
+        """
         def number(value: Any) -> float | None:
             text = str(value).strip() if value is not None else ""
             return float(text) if text else None
@@ -242,9 +262,9 @@ class TrackModelTestHarness(QObject):
             return
         self._client.edit_block(block_id, edit)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Known IDs (learned from the outputs)
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(list, notify=outputsChanged)
     def blocks(self) -> list[str]:
@@ -252,13 +272,14 @@ class TrackModelTestHarness(QObject):
         return self._block_ids()
 
     @Property(list, constant=True)
-    def failureOptions(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def failureOptions(self) -> list[str]:  # noqa: N802
         """Failure modes for the test-only failure control."""
         return list(FAILURE_OPTIONS)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Block filter
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(list, notify=filterChanged)
     def lines(self) -> list[str]:
@@ -281,24 +302,28 @@ class TrackModelTestHarness(QObject):
         return self._section or ALL_SECTIONS
 
     @Property(str, notify=filterChanged)
-    def rangeText(self) -> str:
+    # pylint: disable-next=invalid-name
+    def rangeText(self) -> str:  # noqa: N802
         """The block-number range filter as typed, e.g. "5-20"."""
         return self._range_text
 
     @Property(list, notify=filterChanged)
-    def filteredBlocks(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def filteredBlocks(self) -> list[str]:  # noqa: N802
         """Block IDs that pass the line, section and range filters."""
         return self._filtered()
 
     @Property(str, notify=filterChanged)
-    def filterSummary(self) -> str:
+    # pylint: disable-next=invalid-name
+    def filterSummary(self) -> str:  # noqa: N802
         """How many blocks the filter lets through."""
         shown = len(self._filtered())
         total = len(filter_blocks(self._block_ids(), self._line))
         return f"{shown} of {total} {self._line} blocks"
 
     @Slot(str)
-    def setLine(self, line: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setLine(self, line: str) -> None:  # noqa: N802
         """Show another line; its section and range filters reset."""
         if line != self._line:
             self._line = line
@@ -307,13 +332,15 @@ class TrackModelTestHarness(QObject):
             self._filter_changed()
 
     @Slot(str)
-    def setSection(self, section: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setSection(self, section: str) -> None:  # noqa: N802
         """Show one section of the line, or "All"."""
         self._section = "" if section == ALL_SECTIONS else section
         self._filter_changed()
 
     @Slot(str)
-    def setRange(self, text: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setRange(self, text: str) -> None:  # noqa: N802
         """Show block numbers in a range: "12", "5-20", or blank."""
         try:
             self._range = parse_range(text)
@@ -324,15 +351,16 @@ class TrackModelTestHarness(QObject):
         self._filter_changed()
 
     @Slot()
-    def clearFilter(self) -> None:
+    # pylint: disable-next=invalid-name
+    def clearFilter(self) -> None:  # noqa: N802
         """Show the whole line again."""
         self._section = ""
         self._range_text, self._range = "", None
         self._filter_changed()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Inputs
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(list, notify=inputsChanged)
     def trains(self) -> list[str]:
@@ -340,30 +368,35 @@ class TrackModelTestHarness(QObject):
         return list(self._trains)
 
     @Property(str, notify=inputsChanged)
-    def selectedTrain(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedTrain(self) -> str:  # noqa: N802
         """The train the per-train rows apply to."""
         return self._selected_train
 
     @Property(str, notify=inputsChanged)
-    def selectedBlock(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedBlock(self) -> str:  # noqa: N802
         """The block the per-block rows apply to."""
         return self._selected_block
 
     @Slot(str)
-    def selectTrain(self, train_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectTrain(self, train_id: str) -> None:  # noqa: N802
         """Address the per-train rows to another train."""
         self._selected_train = train_id
         self.inputsChanged.emit()
         self.outputsChanged.emit()
 
     @Slot(str)
-    def selectBlock(self, block_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectBlock(self, block_id: str) -> None:  # noqa: N802
         """Address the per-block rows to another block."""
         self._selected_block = block_id
         self.inputsChanged.emit()
 
     @Slot(str, str)
-    def addTrain(self, train_id: str, block_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def addTrain(self, train_id: str, block_id: str) -> None:  # noqa: N802
         """Put a new train on the track at the start of a block."""
         train_id = train_id.strip()
         if not train_id or train_id in self._trains or not block_id:
@@ -374,14 +407,16 @@ class TrackModelTestHarness(QObject):
         self.inputsChanged.emit()
 
     @Slot()
-    def removeTrain(self) -> None:
+    # pylint: disable-next=invalid-name
+    def removeTrain(self) -> None:  # noqa: N802
         """Take the selected train off the track."""
         self._trains.pop(self._selected_train, None)
         self._selected_train = next(iter(self._trains), "")
         self.inputsChanged.emit()
 
     @Property(list, notify=inputsChanged)
-    def trainRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def trainRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Train Model report for the selected train."""
         train = self._trains.get(self._selected_train)
         if train is None:
@@ -401,7 +436,8 @@ class TrackModelTestHarness(QObject):
         ]
 
     @Property(list, notify=inputsChanged)
-    def blockRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def blockRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Track Controller commands for the selected block."""
         if not self._selected_block:
             return []
@@ -415,39 +451,47 @@ class TrackModelTestHarness(QObject):
         ]
 
     @Property(list, notify=inputsChanged)
-    def switchRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def switchRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Switch commands on the line on show, one row per switch."""
         return [_row(short_name(k), "enum", v, options=SWITCH_OPTIONS,
                      row_id=k)
                 for k, v in self._switches.items() if self._on_line(k)]
 
     @Property(list, notify=inputsChanged)
-    def signalRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def signalRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Signal commands on the line on show, one row per light."""
         return [_row(short_name(k), "enum", v, options=ASPECT_OPTIONS,
                      row_id=k)
                 for k, v in self._signals.items() if self._on_line(k)]
 
     @Property(list, notify=inputsChanged)
-    def crossingRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def crossingRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Gate commands on the line on show (true = gate closed)."""
         return [_row(short_name(k), "bool", v, row_id=k)
                 for k, v in self._crossings.items() if self._on_line(k)]
 
     @Property(list, notify=inputsChanged)
-    def heaterRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def heaterRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Heater commands, one row per zone."""
         # Heaters are per section: "heat B" is section B of the line.
         return [_row(f"heat {short_name(k)}", "bool", v, row_id=k)
                 for k, v in self._heaters.items() if self._on_line(k)]
 
     @Property(list, notify=inputsChanged)
-    def environmentRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def environmentRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Environment input; entered in Fahrenheit."""
         return [_row("ambient", "float", self._ambient_f, "°F")]
 
     @Slot(str, str, "QVariant")
-    def setInput(self, group: str, name: str, value: Any) -> None:
+    # pylint: disable-next=invalid-name
+    def setInput(  # noqa: N802
+        self, group: str, name: str, value: Any,
+    ) -> None:
         """Write one input row. Sent with the next tick."""
         try:
             self._set_input(group, name, value)
@@ -456,12 +500,13 @@ class TrackModelTestHarness(QObject):
             return
         self.inputsChanged.emit()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Outputs
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(list, notify=outputsChanged)
-    def controllerSummaryRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def controllerSummaryRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Track Controller read-back that is not per device.
 
         Occupancy and failures cover the line on show, with the line
@@ -494,7 +539,8 @@ class TrackModelTestHarness(QObject):
         ]
 
     @Property(list, notify=outputsChanged)
-    def ctcRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def ctcRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Ticket sales, sent to the CTC Office directly.
 
         Each sale is an event; the Track Model keeps no running total.
@@ -502,14 +548,18 @@ class TrackModelTestHarness(QObject):
         if self._outputs is None:
             return []
         ctc = self._outputs.ctc
-        sold = [f"{station} +{n}" for station, n in ctc.tickets_sold_now.items()
-                if n]
+        sold = [
+            f"{station} +{n}"
+            for station, n in ctc.tickets_sold_now.items()
+            if n
+        ]
         rows = [_row("sold now", "string", ", ".join(sold) or "none",
                      row_id="tickets_sold_now")]
         return rows
 
     @Property(list, notify=outputsChanged)
-    def deviceStateRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def deviceStateRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Switch, signal and gate read-back on the line on show."""
         if self._outputs is None:
             return []
@@ -527,7 +577,8 @@ class TrackModelTestHarness(QObject):
         return rows
 
     @Property(list, notify=outputsChanged)
-    def feedRows(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def feedRows(self) -> list[dict[str, Any]]:  # noqa: N802
         """Train Model feed for the selected train."""
         if self._outputs is None:
             return []
@@ -563,8 +614,10 @@ class TrackModelTestHarness(QObject):
         ]
 
     @Property(list, notify=outputsChanged)
-    def trainControllerRows(self) -> list[dict[str, Any]]:
-        """Signal seen by the selected train: this tick, and last seen."""
+    # pylint: disable-next=invalid-name
+    def trainControllerRows(self) -> list[dict[str, Any]]:  # noqa: N802
+        """Signal seen by the selected train: this tick, and last seen.
+        """
         if self._outputs is None or not self._selected_train:
             return []
         seen = self._outputs.signal_seen.get(self._selected_train)
@@ -577,12 +630,13 @@ class TrackModelTestHarness(QObject):
                  row_id="last_seen"),
         ]
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Internals
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _clear_inputs(self) -> None:
-        # Every input back to its default; devices refill on next outputs.
+        # Every input back to its default; devices refill on next
+        # outputs.
         self._trains: dict[str, _FakeTrain] = {}
         # Trains the track has carried at least once.
         self._on_track: set[str] = set()
@@ -741,7 +795,8 @@ class TrackModelTestHarness(QObject):
             train.block_changed = False
             if feed is None:
                 if train_id in self._on_track and self._act_as_train_model:
-                    # The track no longer carries it: it ran into the yard.
+                    # The track no longer carries it: it ran into the
+                    # yard.
                     del self._trains[train_id]
                     self._on_track.discard(train_id)
                 continue

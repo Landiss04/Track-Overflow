@@ -187,27 +187,27 @@ class CtcHost(QObject):
     """Bindable CTC module for ``Main.qml``, served to the test UI."""
 
     #: Anything the panels show changed: re-read the bound properties.
-    stateChanged = Signal()
+    stateChanged = Signal()  # noqa: N815
     #: Simulated time moved on (once per simulated second), or the
     #: module changed: what moves with time alone needs re-reading.
-    clockChanged = Signal()
-    maintenanceModeChanged = Signal()
-    clockSpeedupChanged = Signal()
-    scheduleChanged = Signal()
-    noticesChanged = Signal()
+    clockChanged = Signal()  # noqa: N815
+    maintenanceModeChanged = Signal()  # noqa: N815
+    clockSpeedupChanged = Signal()  # noqa: N815
+    scheduleChanged = Signal()  # noqa: N815
+    noticesChanged = Signal()  # noqa: N815
     # One per panel model, sent by a redraw only when the model's value
     # is not the one last sent (``_VIEWS``): QML rebuilds a model's
     # delegates on every notification, changed or not.
-    trainsChanged = Signal()
-    blockStatesChanged = Signal()
-    mapTrainsChanged = Signal()
-    crossingStatesChanged = Signal()
-    signalStatesChanged = Signal()
-    closuresChanged = Signal()
-    switchCommandCountChanged = Signal()
-    departuresChanged = Signal()
-    throughputChanged = Signal()
-    stopQueuesChanged = Signal()
+    trainsChanged = Signal()  # noqa: N815
+    blockStatesChanged = Signal()  # noqa: N815
+    mapTrainsChanged = Signal()  # noqa: N815
+    crossingStatesChanged = Signal()  # noqa: N815
+    signalStatesChanged = Signal()  # noqa: N815
+    closuresChanged = Signal()  # noqa: N815
+    switchCommandCountChanged = Signal()  # noqa: N815
+    departuresChanged = Signal()  # noqa: N815
+    throughputChanged = Signal()  # noqa: N815
+    stopQueuesChanged = Signal()  # noqa: N815
 
     def __init__(self, module: CtcOffice | None = None,
                  layout: Mapping[str, Line] | None = None,
@@ -454,11 +454,13 @@ class CtcHost(QObject):
     # -- Layout options -----------------------------------------------
 
     @Property(list, constant=True)
+    # pylint: disable-next=invalid-name
     def lineNames(self) -> list[str]:  # noqa: N802
         """The lines of the loaded layout, by name."""
         return list(self._layout)
 
     @Slot(str, result=list)
+    # pylint: disable-next=invalid-name
     def blockOptions(self, line: str) -> list[str]:  # noqa: N802
         """Every block ID on ``line``, for a block picker."""
         layout_line = self._layout.get(line)
@@ -467,6 +469,7 @@ class CtcHost(QObject):
         return [block.block_id for block in layout_line.blocks]
 
     @Slot(str, result=list)
+    # pylint: disable-next=invalid-name
     def switchOptions(self, line: str) -> list[dict[str, str]]:  # noqa
         """Every switch on ``line``, with its legs."""
         layout_line = self._layout.get(line)
@@ -479,6 +482,7 @@ class CtcHost(QObject):
                 for block in layout_line.blocks if block.switch]
 
     @Slot(str, result=list)
+    # pylint: disable-next=invalid-name
     def stationOptions(self, line: str) -> list[dict[str, str]]:  # noqa
         """Every station block on ``line``, named."""
         layout_line = self._layout.get(line)
@@ -566,6 +570,7 @@ class CtcHost(QObject):
                 for train_id, line in self._train_lines(snap).items()]
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def trainDetail(self, train_id: str) -> dict[str, Any]:  # noqa: N802
         """One train's row, or an empty map if it is not known."""
         snap = self._module.snapshot()
@@ -575,12 +580,14 @@ class CtcHost(QObject):
         return self._train_row(train_id, line, snap)
 
     @Property(int, notify=clockChanged)
+    # pylint: disable-next=invalid-name
     def clockSecond(self) -> int:  # noqa: N802
         """The simulated second last shown: changes as the clock runs,
         for what moves with time alone (``arrivalEstimate``)."""
         return self._last_second
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def arrivalEstimate(self, train_id: str) -> dict[str, str]:  # noqa
         """When one train should reach its destination, from where it
         is now: ``time`` (``HH:MM``, or "Arrived") and ``deviation``
@@ -624,6 +631,7 @@ class CtcHost(QObject):
         return {a.train_id: a for a in snap.authorities}.get(train_id)
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def routeStates(self, train_id: str) -> dict[str, str]:  # noqa: N802
         """A train's route for the map: ``Line:block`` -> ``authority``
         (blocks it may still enter) or ``beyond`` (the rest of the way
@@ -637,6 +645,7 @@ class CtcHost(QObject):
                 for i, block_id in enumerate(ahead)}
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def routeDetail(self, train_id: str) -> dict[str, Any]:  # noqa: N802
         """A train's route for the Selected train panel.
 
@@ -691,6 +700,7 @@ class CtcHost(QObject):
         return {"chips": chips, "summary": summary}
 
     @Slot(str, result=list)
+    # pylint: disable-next=invalid-name
     def trainOptions(self, line: str) -> list[dict[str, str]]:  # noqa
         """Trains on a line, then a new train with the next free ID,
         named as the schedule names its runs: the line's initial and a
@@ -714,6 +724,7 @@ class CtcHost(QObject):
     # ----------------------------------------------------
 
     @Property(dict, notify=blockStatesChanged)
+    # pylint: disable-next=invalid-name
     def blockStates(self) -> dict[str, str]:  # noqa: N802
         """``Line:block`` -> closed, for the map.
 
@@ -722,12 +733,14 @@ class CtcHost(QObject):
         """
         return self._view("blockStates")
 
+    # pylint: disable-next=invalid-name
     def _view_blockStates(  # noqa: N802
             self, snap: CtcSnapshot) -> dict[str, str]:
         return {block_key(block.line, block.block_id): "closed"
                 for block in snap.closed_blocks}
 
     @Property(list, notify=mapTrainsChanged)
+    # pylint: disable-next=invalid-name
     def mapTrains(self) -> list[dict[str, Any]]:  # noqa: N802
         """Trains to draw on the map: ``{train, line, block,
         fraction}``.
@@ -740,6 +753,7 @@ class CtcHost(QObject):
         """
         return self._view("mapTrains")
 
+    # pylint: disable-next=invalid-name
     def _view_mapTrains(  # noqa: N802
             self, snap: CtcSnapshot) -> list[dict[str, Any]]:
         track = self._applied(snap).track_controller
@@ -759,16 +773,19 @@ class CtcHost(QObject):
         return trains
 
     @Property(dict, notify=crossingStatesChanged)
+    # pylint: disable-next=invalid-name
     def crossingStates(self) -> dict[str, str]:  # noqa: N802
         """``Line:crossing`` -> inactive | active, as last reported."""
         return self._view("crossingStates")
 
+    # pylint: disable-next=invalid-name
     def _view_crossingStates(  # noqa: N802
             self, snap: CtcSnapshot) -> dict[str, str]:
         return {block_key(c.line, c.crossing_id): c.state
                 for c in self._applied(snap).track_controller.crossings}
 
     @Property(dict, notify=signalStatesChanged)
+    # pylint: disable-next=invalid-name
     def signalStates(self) -> dict[str, str]:  # noqa: N802
         """``Line:switch`` -> RED | YELLOW | GREEN | SUPER_GREEN: the
         aspect each signal light last reported, by its switch's ID. A
@@ -776,6 +793,7 @@ class CtcHost(QObject):
         an authority or a speed."""
         return self._view("signalStates")
 
+    # pylint: disable-next=invalid-name
     def _view_signalStates(  # noqa: N802
             self, snap: CtcSnapshot) -> dict[str, str]:
         return {block_key(s.line, s.signal_id): s.aspect
@@ -795,6 +813,7 @@ class CtcHost(QObject):
         return rows
 
     @Slot(str, str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def switchDetail(self, line: str,  # noqa: N802
                      switch_id: str) -> dict[str, str]:
         """A switch's connections, reported and commanded positions, and
@@ -835,10 +854,12 @@ class CtcHost(QObject):
         }
 
     @Property(int, notify=switchCommandCountChanged)
+    # pylint: disable-next=invalid-name
     def switchCommandCount(self) -> int:  # noqa: N802
         """How many switches the dispatcher commands."""
         return self._view("switchCommandCount")
 
+    # pylint: disable-next=invalid-name
     def _view_switchCommandCount(  # noqa: N802
             self, snap: CtcSnapshot) -> int:
         return len(snap.switch_commands)
@@ -929,6 +950,7 @@ class CtcHost(QObject):
         }.get(limit.reason, "there is no route without reversing")
 
     @Property(list, notify=noticesChanged)
+    # pylint: disable-next=invalid-name
     def reversalAlerts(self) -> list[dict[str, str]]:  # noqa: N802
         """Trains the CTC holds because only reversing would get them
         round what blocks them: ``{train, line, reverseAt, destination,
@@ -955,6 +977,7 @@ class CtcHost(QObject):
         return alerts
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def dismissReversal(self, train_id: str) -> None:  # noqa: N802
         """Stop alerting about one train's reversal until it clears."""
         snap = self._module.snapshot()
@@ -963,6 +986,7 @@ class CtcHost(QObject):
         self._notify_notices()
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def dismissNotices(self) -> None:  # noqa: N802
         """Clear the cancelled-order notices (a staged update stays
         until it applies)."""
@@ -972,6 +996,7 @@ class CtcHost(QObject):
     # -- Dispatcher actions -------------------------------------------
 
     @Slot(str, str, str, str, result=str)
+    # pylint: disable-next=invalid-name
     def dispatchTrain(self, train_id: str, line: str,  # noqa: N802
                       block_id: str, arrival_text: str) -> str:
         """Dispatch or reroute a train; arrival is optional HH:MM."""
@@ -985,6 +1010,7 @@ class CtcHost(QObject):
                          arrival)
 
     @Slot(str, str, str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def dispatchPreview(self, train_id: str, line: str,  # noqa: N802
                         block_id: str) -> dict[str, str]:
         """The suggested speed and authority a dispatch would lead to,
@@ -1003,6 +1029,7 @@ class CtcHost(QObject):
     # --------------------------------------------
 
     @Property(dict, notify=stopQueuesChanged)
+    # pylint: disable-next=invalid-name
     def stopQueues(self) -> dict[str, list[dict[str, Any]]]:  # noqa: N802
         """Each ordered train's stops, by train ID, for the Dispatch
         panel's list: the stop it is heading for first, then the ones
@@ -1013,6 +1040,7 @@ class CtcHost(QObject):
         (``return_to_yard``), is named "Yard"."""
         return self._view("stopQueues")
 
+    # pylint: disable-next=invalid-name
     def _view_stopQueues(  # noqa: N802
             self, snap: CtcSnapshot) -> dict[str, list[dict[str, Any]]]:
         heads = {t.train_id: t.blocks for t in snap.trains}
@@ -1062,6 +1090,7 @@ class CtcHost(QObject):
         }
 
     @Slot(str, result=str)
+    # pylint: disable-next=invalid-name
     def stopAction(self, train_id: str) -> str:  # noqa: N802
         """The Dispatch panel's button for a train: "Dispatch train"
         when it has no order (a new train, or one with none left), else
@@ -1072,6 +1101,7 @@ class CtcHost(QObject):
                 else "Dispatch train")
 
     @Slot(str, str, str, str, result=str)
+    # pylint: disable-next=invalid-name
     def addStop(self, train_id: str, line: str,  # noqa: N802
                 block_id: str, arrival_text: str) -> str:
         """Dispatch a train to a station or block, or queue the stop
@@ -1087,6 +1117,7 @@ class CtcHost(QObject):
                          block_id, arrival)
 
     @Slot(str, int, list, result=str)
+    # pylint: disable-next=invalid-name
     def removeStop(self, train_id: str, index: int,  # noqa: N802
                    shown: list[str] | None = None) -> str:
         """Remove one of a train's stops (0: the one it is heading
@@ -1097,6 +1128,7 @@ class CtcHost(QObject):
                          _blocks(shown))
 
     @Slot(str, int, int, list, result=str)
+    # pylint: disable-next=invalid-name
     def moveStop(self, train_id: str, from_index: int,  # noqa: N802
                  to_index: int, shown: list[str] | None = None) -> str:
         """Move one of a train's stops; return the refusal's text, or
@@ -1105,6 +1137,7 @@ class CtcHost(QObject):
                          to_index, _blocks(shown))
 
     @Slot(str, result=str)
+    # pylint: disable-next=invalid-name
     def returnToYard(self, train_id: str) -> str:  # noqa: N802
         """Queue the yard as a manual train's last stop, after the ones
         it has, where it is retired (R66, D022); return the refusal's
@@ -1112,6 +1145,7 @@ class CtcHost(QObject):
         return self._act(self._module.return_to_yard, train_id)
 
     @Slot(str, str, result=str)
+    # pylint: disable-next=invalid-name
     def closeBlock(self, line: str, block_id: str) -> str:  # noqa: N802
         """Close a block; says so instead if it already is, which the
         module would otherwise do silently."""
@@ -1122,6 +1156,7 @@ class CtcHost(QObject):
                          True)
 
     @Slot(str, str, result=str)
+    # pylint: disable-next=invalid-name
     def closureState(self, line: str, block_id: str) -> str:  # noqa: N802
         """``closed``, or "" for an open block."""
         block = BlockRef(line, block_id)
@@ -1129,12 +1164,14 @@ class CtcHost(QObject):
                 else "")
 
     @Slot(str, str, result=str)
+    # pylint: disable-next=invalid-name
     def reopenBlock(self, line: str, block_id: str) -> str:  # noqa: N802
         """Reopen a closed block; the refusal's text, or ""."""
         return self._act(self._module.set_block_closed, line, block_id,
                          False)
 
     @Slot(str, str, int, result=str)
+    # pylint: disable-next=invalid-name
     def setSwitch(self, line: str, switch_id: str,  # noqa: N802
                   position: int) -> str:
         """Command a switch: position 0 is normal, 1 reverse."""
@@ -1144,6 +1181,7 @@ class CtcHost(QObject):
                          _SWITCH_POSITIONS[position])
 
     @Slot(str, str, result=str)
+    # pylint: disable-next=invalid-name
     def releaseSwitch(self, line: str, switch_id: str) -> str:  # noqa
         """Release a commanded switch; refusal or ""."""
         return self._act(self._module.release_switch, line, switch_id)
@@ -1151,22 +1189,26 @@ class CtcHost(QObject):
     # -- Operating mode and clock speed -------------------------------
 
     @Property(bool, notify=maintenanceModeChanged)
+    # pylint: disable-next=invalid-name
     def maintenanceMode(self) -> bool:  # noqa: N802
         """Whether the module is in maintenance mode."""
         return self._module.snapshot().maintenance_mode
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setMaintenanceMode(self, active: bool) -> None:  # noqa: N802
         """Apply the window's operating mode to the module."""
         if active != self.maintenanceMode:
             self._act(self._module.set_maintenance_mode, active)
 
     @Property(bool, notify=clockSpeedupChanged)
+    # pylint: disable-next=invalid-name
     def clockSpeedup(self) -> bool:  # noqa: N802
         """Whether the module asks for 10x (True) or 1x."""
         return self._module.snapshot().outputs.clock_speedup
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setClockSpeedup(self, active: bool) -> None:  # noqa: N802
         """Apply the window's clock speed (10x is True) to the
         module."""
@@ -1174,6 +1216,7 @@ class CtcHost(QObject):
             self._act(self._module.set_clock_speedup, active)
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setClockPaused(self, paused: bool) -> None:  # noqa: N802
         """Apply the window's Run / Pause to the module's clock_paused
         output, for the central harness."""
@@ -1183,16 +1226,19 @@ class CtcHost(QObject):
     # -- Schedule -----------------------------------------------------
 
     @Property(str, notify=scheduleChanged)
+    # pylint: disable-next=invalid-name
     def scheduleFile(self) -> str:  # noqa: N802
         """The loaded schedule's file name, or ""."""
         return self._schedule_file
 
     @Property(str, notify=scheduleChanged)
+    # pylint: disable-next=invalid-name
     def scheduleError(self) -> str:  # noqa: N802
         """Why the last schedule failed to load, or ""."""
         return self._schedule_error
 
     @Property(str, notify=scheduleChanged)
+    # pylint: disable-next=invalid-name
     def scheduleStart(self) -> str:  # noqa: N802
         """When the loaded schedule's time zero is: set the moment the
         clock runs with it loaded, whatever the time then."""
@@ -1219,6 +1265,7 @@ class CtcHost(QObject):
         ]
 
     @Property(bool, notify=scheduleChanged)
+    # pylint: disable-next=invalid-name
     def dispatchRunning(self) -> bool:  # noqa: N802
         """Automatic dispatch is carrying out a loaded schedule."""
         snap = self._module.snapshot()
@@ -1226,21 +1273,25 @@ class CtcHost(QObject):
                 and bool(snap.scheduled_runs))
 
     @Property(bool, notify=scheduleChanged)
+    # pylint: disable-next=invalid-name
     def dispatchPaused(self) -> bool:  # noqa: N802
         """Whether automatic dispatch is paused."""
         return self._module.snapshot().dispatch_paused
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setDispatchPaused(self, paused: bool) -> None:  # noqa: N802
         """Pause or resume automatic dispatch."""
         self._act(self._module.set_dispatch_paused, paused)
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setAutomaticMode(self, active: bool) -> None:  # noqa: N802
         """The window's operating mode is Automatic (or no longer)."""
         self._act(self._module.set_automatic_mode, active)
 
     @Slot(QUrl)
+    # pylint: disable-next=invalid-name
     def loadSchedule(self, url: QUrl) -> None:  # noqa: N802
         """Load a schedule file; on failure keep the current one."""
         path = Path(url.toLocalFile())

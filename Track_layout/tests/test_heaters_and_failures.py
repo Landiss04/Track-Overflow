@@ -27,7 +27,8 @@ ALL_FAILURES = [TrackFailure.BROKEN_RAIL, TrackFailure.TRACK_CIRCUIT,
 
 
 def heat(model: TrackModel, ambient: float | None, ticks: int) -> None:
-    """Hold the ambient for ``ticks`` steps. The Track Model switches the
+    """Hold the ambient for ``ticks`` steps. The Track Model switches
+    the
     heaters itself from it (D026, TM-3)."""
     for _ in range(ticks):
         model.step(DT_S, make_inputs(ambient_temp_c=ambient))
@@ -44,12 +45,14 @@ def expected_rise(ticks: int) -> float:
                                          / TRACK_TIME_CONSTANT_S))
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Heaters and track temperature
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_every_section_has_a_heater_and_a_temperature() -> None:
-    """Check heaters and temperatures are keyed by section, off at start."""
+    """Check heaters and temperatures are keyed by section, off at
+    start.
+    """
     out = make_model().step(DT_S, make_inputs()).controller
     green = sorted(s for s in out.heater_states if s.startswith("GREEN"))
     assert len(green) == 26                 # sections A to Z
@@ -66,7 +69,8 @@ def test_unknown_heater_section_is_rejected() -> None:
 
 
 def test_track_starts_at_ambient() -> None:
-    """Check the first step sets every section to the ambient temperature
+    """Check the first step sets every section to the ambient
+    temperature
     (above freezing, so no heater runs)."""
     out = make_model().step(DT_S, make_inputs(ambient_temp_c=5.0))
     assert set(out.controller.track_temp_c.values()) == {5.0}
@@ -147,9 +151,9 @@ def test_heater_off_lets_the_track_cool_back() -> None:
     assert warm > 6.0 and cooled - 0.5 < (warm - 0.0) / 2
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Every failure: the circuit reads occupied and carries nothing
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("failure", ALL_FAILURES)
 def test_failed_block_reads_occupied(failure: TrackFailure) -> None:
@@ -201,9 +205,9 @@ def test_failure_shows_as_occupied_before_the_next_step() -> None:
     assert model.snapshot().outputs.controller.block_occupancy["GREEN C-9"]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Power failure: devices in the block lose power
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_power_failure_freezes_the_switch() -> None:
     """Check a powerless switch ignores commands until power returns."""
@@ -256,7 +260,8 @@ def test_power_failure_stops_its_sections_heaters() -> None:
 @pytest.mark.parametrize("failure", [TrackFailure.BROKEN_RAIL,
                                      TrackFailure.TRACK_CIRCUIT])
 def test_other_failures_leave_devices_powered(failure: TrackFailure) -> None:
-    """Check rail and circuit failures do not touch lights or switches."""
+    """Check rail and circuit failures do not touch lights or switches.
+    """
     model = make_model()
     for block in ("GREEN D-13", "GREEN D-14"):
         model.set_block_failure(block, failure)

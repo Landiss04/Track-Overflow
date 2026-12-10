@@ -126,9 +126,10 @@ class Layout:
     def previous_block(self, block_id: str, came_from: str | None) -> str:
         """Return the block a train rolls back into.
 
-        That is the block it came from. If that is unknown: the one block
-        that leads here on a one-way line, else the next lower-numbered
-        neighbour, else ``block_id`` itself at a dead end. A train that
+        That is the block it came from. If that is unknown: the one
+        block that leads here on a one-way line, else the next
+        lower-numbered neighbour, else ``block_id`` itself at a dead
+        end. A train that
         came out of the yard stays put: it does not roll back off the
         line.
         """

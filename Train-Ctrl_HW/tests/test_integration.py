@@ -1,4 +1,5 @@
-"""Physical invariants and regressions at command and velocity changes."""
+"""Physical invariants and regressions at command and velocity changes.
+"""
 
 from dataclasses import replace
 import math
@@ -19,7 +20,8 @@ from tests.test_physics import make_inputs, pct_to_deg, run_until_speed
 def test_launch_matches_constant_force_kinematics(
     load: int, dt: float
 ) -> None:
-    """A command applies for the entire tick, including the first one."""
+    """A command applies for the entire tick, including the first one.
+    """
     cfg = TrainConfig()
     model = TrainModel(cfg)
     model.step(dt, make_inputs(boarded=load, door_left=True, station="S"))
@@ -55,7 +57,8 @@ def test_traction_work_does_not_exceed_supplied_energy(
 
 @pytest.mark.parametrize("failure", [False, True])
 def test_cut_power_coasts_immediately(failure: bool) -> None:
-    """Neither zero power nor engine failure carries over acceleration."""
+    """Neither zero power nor engine failure carries over acceleration.
+    """
     cfg = TrainConfig()
     model = TrainModel(cfg)
     run_until_speed(model, 5.0)
@@ -79,7 +82,8 @@ def test_cut_power_coasts_immediately(failure: bool) -> None:
 def test_stop_distance_and_position_are_exact(
     load: int, brake: str, grade: float
 ) -> None:
-    """Constant braking ends at v²/(2a), without backward displacement."""
+    """Constant braking ends at v²/(2a), without backward displacement.
+    """
     cfg = TrainConfig()
     model = TrainModel(cfg)
     model.step(0.1, make_inputs(boarded=load, door_left=True, station="S"))
@@ -130,7 +134,8 @@ def test_braking_stops_rollback_without_forward_jump() -> None:
 
 @pytest.mark.parametrize("dt", [0, -0.1, math.nan, math.inf, -math.inf])
 def test_bad_timestep_preserves_state(dt: float) -> None:
-    """Reject invalid time before passengers, RNG or state are changed."""
+    """Reject invalid time before passengers, RNG or state are changed.
+    """
     model = TrainModel(TrainConfig())
     before = model.snapshot()
     with pytest.raises(InvalidTimeStepError):
@@ -215,7 +220,8 @@ def test_speed_control_is_not_added_to_physics() -> None:
 
 @pytest.mark.parametrize("power", [1e-320, 1e-300, 1e-100, 1e-12])
 def test_tiny_power_approaches_force_equilibrium(power: float) -> None:
-    """Subnormal products must not be mistaken for velocity reversals."""
+    """Subnormal products must not be mistaken for velocity reversals.
+    """
     cfg = TrainConfig()
     model = TrainModel(cfg)
     model.step(0.1, make_inputs(power_w=power))
@@ -225,7 +231,8 @@ def test_tiny_power_approaches_force_equilibrium(power: float) -> None:
 
 
 def test_constant_power_speed_and_position_converge() -> None:
-    """Compare with the analytic force-limited then constant-power run."""
+    """Compare with the analytic force-limited then constant-power run.
+    """
     cfg = replace(TrainConfig(), c_rr=0)
     power = 100.0
     mass = cfg.m_empty_kg + cfg.n_crew * cfg.passenger_mass_kg

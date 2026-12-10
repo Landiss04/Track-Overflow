@@ -130,10 +130,10 @@ class TestHarness(QObject):
 
     __test__ = False  # not a pytest test class
 
-    selectionChanged = Signal()
-    connectionChanged = Signal()
-    runControlChanged = Signal()
-    statusChanged = Signal()
+    selectionChanged = Signal()  # noqa: N815
+    connectionChanged = Signal()  # noqa: N815
+    runControlChanged = Signal()  # noqa: N815
+    statusChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -239,6 +239,7 @@ class TestHarness(QObject):
     # -- edits ---------------------------------------------------------
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def selectWayside(self, wayside_id: str) -> None:  # noqa: N802
         """Show another wayside's blocks."""
         if wayside_id in self._territories:
@@ -248,6 +249,7 @@ class TestHarness(QObject):
             self._refresh()
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def selectBlock(self, label: str) -> None:  # noqa: N802
         """Show another block of the selected wayside."""
         if label in self._block_labels():
@@ -256,6 +258,7 @@ class TestHarness(QObject):
             self._refresh()
 
     @Slot(str, str, "QVariant")
+    # pylint: disable-next=invalid-name
     def setInput(  # noqa: N802
         self, group: str, name: str, value: Any
     ) -> None:
@@ -285,9 +288,11 @@ class TestHarness(QObject):
         self._refresh()
         self.statusChanged.emit()
 
-    # -- run control -----------------------------------------------------
+    # -- run control
+    # -----------------------------------------------------
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def sendInputs(self) -> None:  # noqa: N802
         """Send the inputs now: advance the clock one tick."""
         if self._require_connection():
@@ -305,6 +310,7 @@ class TestHarness(QObject):
         return False
 
     @Slot(bool)
+    # pylint: disable-next=invalid-name
     def setRunning(self, running: bool) -> None:  # noqa: N802
         """Run the clock in real time, or hold it."""
         if running and not self._require_connection():
@@ -315,12 +321,14 @@ class TestHarness(QObject):
             self._clock.pause()
 
     @Slot(int)
+    # pylint: disable-next=invalid-name
     def setSpeed(self, speed: int) -> None:  # noqa: N802
         """Run the clock at 1x or 10x."""
         if speed in ALLOWED_SPEEDS:
             self._clock.set_speed(speed)
 
     @Slot("QVariant")
+    # pylint: disable-next=invalid-name
     def setTickStep(self, ticks: Any) -> None:  # noqa: N802
         """Set how many ticks one Advance runs."""
         try:
@@ -332,6 +340,7 @@ class TestHarness(QObject):
         self.runControlChanged.emit()
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def advanceTicks(self) -> None:  # noqa: N802
         """Tick the clock ``tickStep`` times, held or running."""
         if not self._require_connection():
@@ -343,6 +352,7 @@ class TestHarness(QObject):
                 break
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def resetModule(self) -> None:  # noqa: N802
         """Return the module, the clock and every input to the start."""
         try:
@@ -460,7 +470,8 @@ class TestHarness(QObject):
             self._inputs, key=lambda k: (k.line, int(k.block_id))
         )
 
-    # -- tables ----------------------------------------------------------
+    # -- tables
+    # ----------------------------------------------------------
 
     @Slot()
     def _mark_dirty(self) -> None:
@@ -587,7 +598,8 @@ class TestHarness(QObject):
             else f"Report sent {display.clock(report.sent_at_s)}"
         )
 
-    # -- properties --------------------------------------------------------
+    # -- properties
+    # --------------------------------------------------------
 
     @Property(bool, notify=connectionChanged)
     def connected(self) -> bool:
@@ -610,6 +622,7 @@ class TestHarness(QObject):
         return list(self._territories)
 
     @Property(str, notify=selectionChanged)
+    # pylint: disable-next=invalid-name
     def selectedWayside(self) -> str:  # noqa: N802
         """The wayside whose blocks are shown."""
         return self._selected_wayside
@@ -620,16 +633,19 @@ class TestHarness(QObject):
         return self._block_labels()
 
     @Property(str, notify=selectionChanged)
+    # pylint: disable-next=invalid-name
     def selectedBlock(self) -> str:  # noqa: N802
         """The block all four tables show."""
         return self._selected_block
 
     @Property(QObject, constant=True)
+    # pylint: disable-next=invalid-name
     def ctcInputs(self) -> RowsModel:  # noqa: N802
         """What the CTC Office sends for the selected block."""
         return self._ctc_inputs
 
     @Property(str, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def closedBlocksText(self) -> str:  # noqa: N802
         """Every closed block sent, as the CTC Office writes them."""
         return ", ".join(
@@ -638,6 +654,7 @@ class TestHarness(QObject):
         )
 
     @Property(str, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def switchCommandsText(self) -> str:  # noqa: N802
         """Every switch command sent, as the CTC Office writes them."""
         commands = self._switch_commands(self._switch_keys())
@@ -647,6 +664,7 @@ class TestHarness(QObject):
         )
 
     @Property(str, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def routeRequestsText(self) -> str:  # noqa: N802
         """Every route request sent, as the CTC Office writes them."""
         requests = self._route_requests(self._switch_keys())
@@ -656,31 +674,38 @@ class TestHarness(QObject):
         )
 
     @Property(QObject, constant=True)
+    # pylint: disable-next=invalid-name
     def trackModelInputs(self) -> RowsModel:  # noqa: N802
         """What the Track Model sends for the selected block."""
         return self._model_inputs
 
     @Property(QObject, constant=True)
+    # pylint: disable-next=invalid-name
     def ctcOutputs(self) -> RowsModel:  # noqa: N802
         """What the wayside reports to the CTC Office for the block."""
         return self._ctc_outputs
 
     @Property(QObject, constant=True)
+    # pylint: disable-next=invalid-name
     def trackModelOutputs(self) -> RowsModel:  # noqa: N802
-        """What the wayside drives onto the Track Model for the block."""
+        """What the wayside drives onto the Track Model for the block.
+        """
         return self._model_outputs
 
     @Property(str, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def reportText(self) -> str:  # noqa: N802
         """When the selected wayside last reported to the CTC Office."""
         return getattr(self, "_report_text", "")
 
     @Property(str, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def errorText(self) -> str:  # noqa: N802
         """The last rejected step or link failure, or ""."""
         return self._error
 
     @Property(int, notify=statusChanged)
+    # pylint: disable-next=invalid-name
     def pendingEdits(self) -> int:  # noqa: N802
         """Edits made since the last tick sent the inputs."""
         return self._edits
@@ -706,16 +731,19 @@ class TestHarness(QObject):
         return self._clock.tick_s
 
     @Property(str, notify=runControlChanged)
+    # pylint: disable-next=invalid-name
     def clockText(self) -> str:  # noqa: N802
         """Simulated time of day."""
         return self._clock.format_time_of_day()
 
     @Property(str, notify=runControlChanged)
+    # pylint: disable-next=invalid-name
     def lastSent(self) -> str:  # noqa: N802
         """Simulated time the inputs were last sent, or ""."""
         return self._last_sent
 
     @Property(int, notify=runControlChanged)
+    # pylint: disable-next=invalid-name
     def tickStep(self) -> int:  # noqa: N802
         """Ticks one Advance runs."""
         return self._tick_step

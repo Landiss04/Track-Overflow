@@ -70,8 +70,9 @@ class _Server(QLocalServer):
     counts as deleted. The module then connects but is never served.
     """
 
-    clientConnected = Signal(QLocalSocket)
+    clientConnected = Signal(QLocalSocket)  # noqa: N815
 
+    # pylint: disable-next=invalid-name
     def incomingConnection(self, descriptor: int) -> None:  # noqa: N802
         """Hand on one client; called by Qt."""
         socket = QLocalSocket(self)
@@ -89,8 +90,8 @@ class _Connection(QObject):
     after it are still read.
     """
 
-    messageReceived = Signal(object, object)
-    protocolError = Signal(object, str)
+    messageReceived = Signal(object, object)  # noqa: N815
+    protocolError = Signal(object, str)  # noqa: N815
     disconnected = Signal(object)
 
     def __init__(self, socket: QLocalSocket, parent: QObject) -> None:
@@ -150,25 +151,25 @@ class ModuleSupervisor(QObject):
     """Run one process per module and route their messages."""
 
     #: A module process started: its name and process ID.
-    moduleStarted = Signal(str, int)
+    moduleStarted = Signal(str, int)  # noqa: N815
     #: A module said ``READY``.
-    moduleReady = Signal(str)
+    moduleReady = Signal(str)  # noqa: N815
     #: Every module has said ``READY``.
-    allReady = Signal()
+    allReady = Signal()  # noqa: N815
     #: A ready module sent a message: its name and the message.
-    messageReceived = Signal(str, object)
+    messageReceived = Signal(str, object)  # noqa: N815
     #: A validated HW diagnostic, including while its Pi is not ready.
-    diagnosticReceived = Signal(str, str, str)
+    diagnosticReceived = Signal(str, str, str)  # noqa: N815
     #: Something broke the protocol: who, and what.
-    protocolError = Signal(str, str)
+    protocolError = Signal(str, str)  # noqa: N815
     #: A ready module's connection closed.
-    moduleDisconnected = Signal(str)
+    moduleDisconnected = Signal(str)  # noqa: N815
     #: A module process ended, or never started: its name, and how.
-    moduleExited = Signal(str, str)
+    moduleExited = Signal(str, str)  # noqa: N815
     #: A module did not quit in time and was killed.
-    moduleKilled = Signal(str)
+    moduleKilled = Signal(str)  # noqa: N815
     #: Modules still not ready when the startup timeout ran out.
-    startupTimedOut = Signal(object)
+    startupTimedOut = Signal(object)  # noqa: N815
 
     def __init__(
         self,
@@ -396,7 +397,8 @@ class ModuleSupervisor(QObject):
     def _diagnostic(
         self, connection: _Connection, state: Mapping[str, Any]
     ) -> None:
-        # This identifies diagnostic provenance only. READY remains mandatory
+        # This identifies diagnostic provenance only. READY remains
+        # mandatory
         # before sending STEP, accepting outputs or starting the clock.
         name = state.get("module")
         event = state.get("pi_event")

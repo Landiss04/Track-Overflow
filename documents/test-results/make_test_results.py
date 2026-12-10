@@ -40,6 +40,7 @@ USABLE = 8.5 - 1.6
 
 
 def setup(doc: Document, header_text: str) -> None:
+    """Configure the page layout and header for the report."""
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Inches(8.5), Inches(11)
     for side in ("left_margin", "right_margin", "top_margin",
@@ -82,6 +83,7 @@ def setup(doc: Document, header_text: str) -> None:
 
 
 def shade(cell, fill: str) -> None:
+    """Fill a table cell with the specified color."""
     props = cell._tc.get_or_add_tcPr()
     shd = OxmlElement("w:shd")
     shd.set(qn("w:val"), "clear")
@@ -127,6 +129,7 @@ def table(doc, header, rows, widths, size=9.0, result_col=None,
 
 
 def labelled(doc, label: str, value: str) -> None:
+    """Add a paragraph with a bold label and its value."""
     par = doc.add_paragraph()
     par.paragraph_format.space_after = Pt(1)
     par.add_run(label + ": ").bold = True
@@ -134,6 +137,7 @@ def labelled(doc, label: str, value: str) -> None:
 
 
 def bullets(doc, items) -> None:
+    """Add the supplied items as a bulleted list."""
     for item in items:
         par = doc.add_paragraph(style="List Bullet")
         par.paragraph_format.space_after = Pt(2)
@@ -172,6 +176,7 @@ def requirement_status(spec):
 
 
 def build(spec: dict, out: Path, base: Path) -> None:
+    """Build and save the report from its specification."""
     doc = Document()
     setup(doc, f"{spec['project_short']} — Test Results: {spec['module']}")
 
@@ -292,6 +297,7 @@ def build(spec: dict, out: Path, base: Path) -> None:
 
 
 def main() -> None:
+    """Load the report specification and generate the document."""
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
     spec = json.loads(src.read_text(encoding="utf-8"))
     for item in spec["items"]:

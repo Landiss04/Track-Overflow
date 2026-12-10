@@ -314,6 +314,7 @@ class TrainModelState(QObject):
         ]
 
     @Property(int, notify=failuresChanged)
+    # pylint: disable-next=invalid-name
     def activeFailureCount(self) -> int:  # noqa: N802
         """How many failure modes are currently set."""
         return sum(1 for active in self._failures.values() if active)
@@ -323,6 +324,7 @@ class TrainModelState(QObject):
     # ---------------------------------------------------------------- #
 
     @Slot(str, bool)
+    # pylint: disable-next=invalid-name
     def setFailure(self, name: str, active: bool) -> None:  # noqa: N802
         """Report faults now and apply their forces on the next tick.
 
@@ -346,6 +348,7 @@ class TrainModelState(QObject):
         self.failuresChanged.emit()
 
     @Slot(str, result=bool)
+    # pylint: disable-next=invalid-name
     def isFailed(self, name: str) -> bool:  # noqa: N802
         """Return whether one failure mode is set.
 
@@ -358,12 +361,14 @@ class TrainModelState(QObject):
         return self._failures.get(name, False)
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def applyEmergencyBrake(self) -> None:  # noqa: N802
         """Report the passenger pull now; apply its force next tick."""
         self._model.pull_passenger_emergency_brake()
         self._refresh()
 
     @Slot()
+    # pylint: disable-next=invalid-name
     def releaseEmergencyBrake(self) -> None:  # noqa: N802
         """Leave passenger brake release to the controller."""
 

@@ -94,7 +94,9 @@ def test_shipped_sample_explicitly_selects_both_process_pis():
 def test_legacy_global_flag_overrides_config_for_both_modules(
     tmp_path, mode, with_config
 ):
-    """An explicit global flag takes precedence over false config values."""
+    """An explicit global flag takes precedence over false config
+    values.
+    """
     argv = ["--test-pi", mode]
     if with_config:
         path = _write_config(tmp_path, dict.fromkeys(HW_MODULES, False))
@@ -172,7 +174,8 @@ def test_unknown_pi_transport_is_a_usage_error(flag, capsys):
 
 
 def test_pi_options_do_not_change_stubs_only_specs(tmp_path):
-    """Keep all seven stub identities and avoid hardware launcher flags."""
+    """Keep all seven stub identities and avoid hardware launcher flags.
+    """
     path = _write_config(tmp_path, dict.fromkeys(HW_MODULES, True))
     specs, edges = app._specs(
         app._parse_args(
@@ -215,7 +218,8 @@ def test_pi_options_do_not_change_stubs_only_specs(tmp_path):
 def test_invalid_config_exits_before_qt_or_process_start(
     tmp_path, monkeypatch, capsys, contents
 ):
-    """Reject malformed inputs as CLI usage errors before starting Qt."""
+    """Reject malformed inputs as CLI usage errors before starting Qt.
+    """
     path = tmp_path / "invalid.json"
     path.write_text(contents, encoding="utf-8")
     _assert_usage_error_before_start(path, monkeypatch, capsys)
@@ -247,6 +251,7 @@ def _assert_usage_error_before_start(path, monkeypatch, capsys):
         pytest.fail("invalid config reached Qt or process construction")
 
     class UnexpectedApplication:
+        """Detect an unexpected Qt application in the test."""
         instance = staticmethod(unexpected_start)
 
     monkeypatch.setattr(app, "QCoreApplication", UnexpectedApplication)

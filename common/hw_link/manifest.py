@@ -1,4 +1,6 @@
-"""Shared content identity for the Pi bundle and its matching host artifact."""
+"""Shared content identity for the Pi bundle and its matching host
+artifact.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +15,9 @@ AGENT_VERSION = "1"
 
 
 def sources(root: Path = ROOT) -> dict[str, bytes]:
-    """Return the exact Qt-free runtime source set installed on both Pis."""
+    """Return the exact Qt-free runtime source set installed on both
+    Pis.
+    """
     names = [
         "common/hw_link/__init__.py",
         "common/hw_link/agent.py",
@@ -56,13 +60,16 @@ def content_hash(files: dict[str, bytes]) -> str:
 
 
 def expected_hash() -> str:
-    """Source/Pi recompute content; frozen host reads its build manifest."""
+    """Source/Pi recompute content; frozen host reads its build
+    manifest.
+    """
     if getattr(sys, "frozen", False):
         return str(json.loads((ROOT / "pi-bundle.json").read_text())["hash"])
     return content_hash(sources())
 
 
 def main() -> None:
+    """Print the hardware agent manifest from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     options = parser.parse_args()

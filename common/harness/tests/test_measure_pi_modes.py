@@ -1,4 +1,6 @@
-"""measure --system: each hardware Pi is physical or simulated on its own."""
+"""measure --system: each hardware Pi is physical or simulated on its
+own.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ def _options(*argv):
 
 
 def test_default_waits_for_both_physical_pis():
+    """Check default waits for both physical pis."""
     options = _options()
     assert options.pi_modes == {
         TRACK_CONTROLLER_HW: "physical",
@@ -22,6 +25,7 @@ def test_default_waits_for_both_physical_pis():
 
 
 def test_global_flag_simulates_both_as_before():
+    """Check global flag simulates both as before."""
     options = _options("--test-pi", "process")
     assert measure._pi_args(options) == {
         TRACK_CONTROLLER_HW: ["--test-pi", "process"],
@@ -30,6 +34,7 @@ def test_global_flag_simulates_both_as_before():
 
 
 def test_train_physical_and_track_simulated():
+    """Check train physical and track simulated."""
     options = _options(
         "--track-controller-pi", "process", "--train-controller-pi", "physical"
     )
@@ -39,6 +44,7 @@ def test_train_physical_and_track_simulated():
 
 
 def test_track_physical_and_train_simulated():
+    """Check track physical and train simulated."""
     options = _options(
         "--track-controller-pi", "physical", "--train-controller-pi", "process"
     )
@@ -48,13 +54,17 @@ def test_track_physical_and_train_simulated():
 
 
 def test_one_module_flag_leaves_the_other_physical():
+    """Check one module flag leaves the other physical."""
     assert measure._pi_args(_options("--train-controller-pi", "process")) == {
         TRAIN_CONTROLLER_HW: ["--test-pi", "process"]
     }
 
 
 def test_a_physical_override_beats_the_global_flag():
-    options = _options("--test-pi", "process", "--train-controller-pi", "physical")
+    """Check a physical override beats the global flag."""
+    options = _options(
+        "--test-pi", "process", "--train-controller-pi", "physical"
+    )
     assert measure._pi_args(options) == {
         TRACK_CONTROLLER_HW: ["--test-pi", "process"]
     }
@@ -64,12 +74,14 @@ def test_a_physical_override_beats_the_global_flag():
     "flag", ["--test-pi", "--track-controller-pi", "--train-controller-pi"]
 )
 def test_pi_options_need_system_mode(flag, capsys):
+    """Check Pi options need system mode."""
     with pytest.raises(SystemExit):
         measure._parse_args([flag, "process"])
     assert "require --system" in capsys.readouterr().err
 
 
 def test_unknown_mode_is_a_usage_error(capsys):
+    """Check unknown mode is a usage error."""
     with pytest.raises(SystemExit):
         measure._parse_args(["--system", "--train-controller-pi", "usb"])
     assert "invalid choice" in capsys.readouterr().err
@@ -91,6 +103,7 @@ class _Stop(Exception):
 def test_main_hands_test_pi_only_to_the_simulated_modules(
     argv, simulated, monkeypatch, capsys
 ):
+    """Check main hands test Pi only to the simulated modules."""
     seen = {}
 
     def capture(module_options):
@@ -101,13 +114,16 @@ def test_main_hands_test_pi_only_to_the_simulated_modules(
     with pytest.raises(_Stop):
         measure.main(["--system", "--seconds", "1", *argv])
     for name in (TRACK_CONTROLLER_HW, TRAIN_CONTROLLER_HW):
-        assert ("--test-pi" in seen[name]) == (name in simulated), (name, seen[name])
+        assert ("--test-pi" in seen[name]
+                ) == (name in simulated), (name, seen[name])
     out = capsys.readouterr().out
     expected_waiting = sorted(
         {TRACK_CONTROLLER_HW, TRAIN_CONTROLLER_HW} - simulated
     )
     if expected_waiting:
-        assert "Waiting for the assigned USB Pi(s): " + ", ".join(expected_waiting) in out
+        assert "Waiting for the assigned USB Pi(s): " + \
+                                                ", ".join(
+                                                    expected_waiting) in out
     else:
         assert "Waiting" not in out
 
@@ -121,7 +137,10 @@ def test_main_hands_test_pi_only_to_the_simulated_modules(
          ["G1:Green:65", "R1:Red:16"]),
     ],
 )
-def test_main_sends_the_chosen_trains_to_the_ctc_office(argv, expected, monkeypatch):
+def test_main_sends_the_chosen_trains_to_the_ctc_office(
+    argv, expected, monkeypatch
+):
+    """Check main sends the chosen trains to the CTC office."""
     from common.harness.modules import CTC_OFFICE
 
     seen = {}
@@ -132,20 +151,27 @@ def test_main_sends_the_chosen_trains_to_the_ctc_office(argv, expected, monkeypa
 
     monkeypatch.setattr(measure, "system_specs", capture)
     with pytest.raises(_Stop):
-        measure.main(["--system", "--test-pi", "process", "--seconds", "1", *argv])
+        measure.main(["--system", "--test-pi",
+                     "process", "--seconds", "1", *argv])
     options = seen[CTC_OFFICE]
     assert options[0] == "--run-on-ready"
-    sent = [options[i + 1] for i, value in enumerate(options) if value == "--dispatch"]
+    sent = [
+        options[i + 1]
+        for i, value in enumerate(options)
+        if value == "--dispatch"
+    ]
     assert sent == expected
 
 
 def test_dispatch_needs_system_mode(capsys):
+    """Check dispatch needs system mode."""
     with pytest.raises(SystemExit):
         measure._parse_args(["--dispatch", "R1:Red:16"])
     assert "require --system" in capsys.readouterr().err
 
 
 def test_main_gives_the_engineer_gains_to_both_train_controllers(monkeypatch):
+    """Check main gives the engineer gains to both train controllers."""
     from common.harness.modules import TRAIN_CONTROLLER_SW
 
     seen = {}
@@ -158,7 +184,8 @@ def test_main_gives_the_engineer_gains_to_both_train_controllers(monkeypatch):
     with pytest.raises(_Stop):
         measure.main(["--system", "--test-pi", "process", "--seconds", "1"])
     gains = ["--engineer-gains", *measure.ENGINEER_GAINS]
-    # The hardware controller needs them too, or a Red train waits (D024).
+    # The hardware controller needs them too, or a Red train waits
+    # (D024).
     for name in (TRAIN_CONTROLLER_SW, TRAIN_CONTROLLER_HW):
         assert seen[name][:3] == gains, (name, seen[name])
 
@@ -174,13 +201,17 @@ def _ctc_options(monkeypatch, *argv):
 
     monkeypatch.setattr(measure, "system_specs", capture)
     with pytest.raises(_Stop):
-        measure.main(["--system", "--test-pi", "process", "--seconds", "1", *argv])
+        measure.main(["--system", "--test-pi",
+                     "process", "--seconds", "1", *argv])
     return seen[CTC_OFFICE]
 
 
 def test_a_schedule_replaces_the_default_train_and_is_given_by_full_path(
     tmp_path, monkeypatch
 ):
+    """Check a schedule replaces the default train and is given by full
+    path.
+    """
     schedule = tmp_path / "schedule.json"
     schedule.write_text("{}", encoding="utf-8")
     options = _ctc_options(monkeypatch, "--schedule", str(schedule))
@@ -188,7 +219,10 @@ def test_a_schedule_replaces_the_default_train_and_is_given_by_full_path(
     assert options[options.index("--schedule") + 1] == str(schedule.resolve())
 
 
-def test_a_schedule_and_a_dispatch_can_be_given_together(tmp_path, monkeypatch):
+def test_a_schedule_and_a_dispatch_can_be_given_together(
+    tmp_path, monkeypatch
+):
+    """Check a schedule and a dispatch can be given together."""
     schedule = tmp_path / "schedule.json"
     schedule.write_text("{}", encoding="utf-8")
     options = _ctc_options(
@@ -198,12 +232,15 @@ def test_a_schedule_and_a_dispatch_can_be_given_together(tmp_path, monkeypatch):
 
 
 def test_a_missing_schedule_is_a_usage_error(tmp_path, capsys):
+    """Check a missing schedule is a usage error."""
     with pytest.raises(SystemExit):
-        measure._parse_args(["--system", "--schedule", str(tmp_path / "nope.json")])
+        measure._parse_args(
+            ["--system", "--schedule", str(tmp_path / "nope.json")])
     assert "no such file" in capsys.readouterr().err
 
 
 def test_schedule_needs_system_mode(tmp_path, capsys):
+    """Check schedule needs system mode."""
     schedule = tmp_path / "schedule.json"
     schedule.write_text("{}", encoding="utf-8")
     with pytest.raises(SystemExit):
@@ -212,6 +249,7 @@ def test_schedule_needs_system_mode(tmp_path, capsys):
 
 
 def test_the_stress_schedule_loads_with_the_ctc_loader():
+    """Check the stress schedule loads with the CTC loader."""
     import sys
     from pathlib import Path
 
@@ -233,10 +271,13 @@ def test_the_stress_schedule_loads_with_the_ctc_loader():
     ],
 )
 def test_the_report_names_the_workload(argv, expected):
-    assert measure._workload(measure._parse_args(["--system", *argv])) == expected
+    """Check the report names the workload."""
+    assert measure._workload(measure._parse_args(
+        ["--system", *argv])) == expected
 
 
 def test_the_report_names_the_schedule(tmp_path):
+    """Check the report names the schedule."""
     schedule = tmp_path / "busy.json"
     schedule.write_text("{}", encoding="utf-8")
     options = measure._parse_args(["--system", "--schedule", str(schedule)])
@@ -244,9 +285,14 @@ def test_the_report_names_the_schedule(tmp_path):
 
 
 def test_the_pi_log_dir_goes_to_each_simulated_pi_only(tmp_path):
+    """Check the Pi log dir goes to each simulated Pi only."""
     options = _options(
-        "--track-controller-pi", "process", "--train-controller-pi", "physical",
-        "--pi-log-dir", str(tmp_path),
+        "--track-controller-pi",
+        "process",
+        "--train-controller-pi",
+        "physical",
+        "--pi-log-dir",
+        str(tmp_path),
     )
     assert measure._pi_args(options) == {
         TRACK_CONTROLLER_HW: [
@@ -257,6 +303,7 @@ def test_the_pi_log_dir_goes_to_each_simulated_pi_only(tmp_path):
 
 
 def test_the_pi_log_dir_is_made_absolute(tmp_path, monkeypatch):
+    """Check the Pi log dir is made absolute."""
     monkeypatch.chdir(tmp_path)
     options = _options("--test-pi", "process", "--pi-log-dir", "logs")
     args = measure._pi_args(options)[TRACK_CONTROLLER_HW]
@@ -266,11 +313,12 @@ def test_the_pi_log_dir_is_made_absolute(tmp_path, monkeypatch):
 
 
 def test_without_the_option_nothing_is_added():
+    """Check without the option nothing is added."""
     options = _options("--test-pi", "process")
     assert "--pi-log" not in measure._pi_args(options)[TRACK_CONTROLLER_HW]
 
 
 def test_the_pi_log_dir_needs_system(tmp_path):
+    """Check the Pi log dir needs system."""
     with pytest.raises(SystemExit):
         measure._parse_args(["--pi-log-dir", str(tmp_path)])
-

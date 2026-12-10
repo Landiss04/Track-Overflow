@@ -1,4 +1,5 @@
-"""Host hardware-module processes: existing windows plus a USB Pi relay."""
+"""Host hardware-module processes: existing windows plus a USB Pi relay.
+"""
 
 from __future__ import annotations
 
@@ -33,7 +34,8 @@ def _starters(only: str | None) -> list[tuple[str, int]]:
     """Return the (line, number) of the starter waysides to load.
 
     Args:
-        only: Comma separated wayside names such as ``Red-1,Red-3``, or None
+        only: Comma separated wayside names such as ``Red-1,Red-3``, or
+        None
             for all six.
 
     Raises:
@@ -53,7 +55,9 @@ def _starters(only: str | None) -> list[tuple[str, int]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run one host relay; simulated agents require an explicit test option."""
+    """Run one host relay; simulated agents require an explicit test
+    option.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--as", dest="module", choices=p.MODULES, required=True
@@ -137,11 +141,14 @@ def main(argv: list[str] | None = None) -> int:
             relay = make_relay(application)
             remote = RemoteTrackController(relay)
             state = TrackControllerState(controller=remote)
+
             def refresh_on_view(view: dict[str, Any]) -> None:
-                # A VIEW sent a wayside at a time redraws with its last part.
+                # A VIEW sent a wayside at a time redraws with its last
+                # part.
                 index, count = view.get("part", (0, 1))
                 if index == count - 1:
-                    # EXPERIMENT (hw_pi_test only): time the window redraw.
+                    # EXPERIMENT (hw_pi_test only): time the window
+                    # redraw.
                     began = time.perf_counter()
                     state.refresh()
                     relay.view_refresh_s = time.perf_counter() - began

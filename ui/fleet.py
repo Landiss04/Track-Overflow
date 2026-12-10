@@ -40,8 +40,8 @@ class UnknownTrainError(TrainModelFleetError, KeyError):
 class TrainModelFleet(QObject):
     """Holds one :class:`TrainModelState` per running train."""
 
-    rosterChanged = Signal()
-    currentChanged = Signal()
+    rosterChanged = Signal()  # noqa: N815
+    currentChanged = Signal()  # noqa: N815
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -53,9 +53,9 @@ class TrainModelFleet(QObject):
         # train to bind to. It is never stepped.
         self._idle = TrainModelState(parent=self)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Driven by whoever owns dispatch
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def add(
         self,
@@ -116,7 +116,9 @@ class TrainModelFleet(QObject):
         return list(self._trains)
 
     def set_harness_time(self, sim_time_s: float) -> None:
-        """Reconcile window time for every train and the empty-fleet view."""
+        """Reconcile window time for every train and the empty-fleet
+        view.
+        """
         self._harness_time_s = sim_time_s
         self._idle.set_harness_time(sim_time_s)
         for state in self._trains.values():
@@ -163,9 +165,9 @@ class TrainModelFleet(QObject):
             for train_id, state in self._trains.items()
         }
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Read by the window
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(QObject, notify=currentChanged)
     def current(self) -> TrainModelState:
@@ -188,7 +190,8 @@ class TrainModelFleet(QObject):
         ]
 
     @Property(int, notify=rosterChanged)
-    def selectedIndex(self) -> int:
+    # pylint: disable-next=invalid-name
+    def selectedIndex(self) -> int:  # noqa: N802
         """The selected train's place in the roster, or -1."""
         ids = list(self._trains)
         return ids.index(self._selected) if self._selected in ids else -1
@@ -199,7 +202,8 @@ class TrainModelFleet(QObject):
         return len(self._trains)
 
     @Slot(str)
-    def selectTrain(self, train_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectTrain(self, train_id: str) -> None:  # noqa: N802
         """Point the window at one train; an unknown ID is ignored."""
         if train_id not in self._trains or train_id == self._selected:
             return

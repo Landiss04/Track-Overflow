@@ -88,7 +88,8 @@ class CtcInputs:
     # Blocks the dispatcher has closed. A block not listed is open.
     closed_blocks: frozenset[BlockKey] = frozenset()
     # Positions the dispatcher commanded, by the switch's block: the
-    # line and the switch's block, and the position. The CTC Office sends
+    # line and the switch's block, and the position. The CTC Office
+    # sends
     # them only in maintenance mode and withdraws them when it ends, and
     # sends no mode flag, so a command in effect is all this module is
     # told. A listed switch is obeyed.
@@ -98,7 +99,8 @@ class CtcInputs:
     # The position each routed train needs a switch in, by the switch's
     # block. Not a command and not maintenance: it is sent in any mode,
     # does not set maintenance mode, and reaches only the PLC program
-    # (``REQSW_s``, ``REQREV_s``). For a switch the first rule that applies
+    # (``REQSW_s``, ``REQREV_s``). For a switch the first rule that
+    # applies
     # wins: a train on the points locks it; then a maintenance command;
     # then this request; then the program's own rule. A listed switch
     # with no request has none.
@@ -122,7 +124,8 @@ class TrackModelInputs:
     )
     # Actual crossing state: True while lights flash and gates are down.
     crossings_active: Mapping[BlockKey, bool] = field(default_factory=dict)
-    # Aspect each signal lamp is actually showing, by the signal's block.
+    # Aspect each signal lamp is actually showing, by the signal's
+    # block.
     signal_aspects: Mapping[BlockKey, SignalAspect] = field(
         default_factory=dict
     )
@@ -183,20 +186,25 @@ class BlockReport:
 
 @dataclass(frozen=True, slots=True)
 class CtcReport:
-    """One wayside's report to the CTC Office: its startup and its blocks."""
+    """One wayside's report to the CTC Office: its startup and its
+    blocks.
+    """
 
     wayside_id: str
     line: str
     sent_at_s: float
-    # This wayside is ready: its track layout is present and a PLC program
+    # This wayside is ready: its track layout is present and a PLC
+    # program
     # is committed on its territory. The CTC Office reads it for every
-    # wayside of every line, so it can see exactly which are not ready. A
+    # wayside of every line, so it can see exactly which are not ready.
+    # A
     # ready wayside runs and transmits whatever the others are doing.
     ready: bool
     blocks: Mapping[BlockKey, BlockReport] = field(default_factory=dict)
     # Why it is not ready, or "" when it is.
     reason: str = ""
-    # The committed PLC program's checksum, or "" without one. The harness
+    # The committed PLC program's checksum, or "" without one. The
+    # harness
     # compares it with the HW variant's; the CTC Office never sees it.
     program: str = ""
 
@@ -206,7 +214,8 @@ class TrackControllerOutputs:
     """Everything one tick produces."""
 
     track_model: TrackModelOutputs = field(default_factory=TrackModelOutputs)
-    # One report per wayside, in the order the waysides were loaded. Each
+    # One report per wayside, in the order the waysides were loaded.
+    # Each
     # carries that wayside's own ``ready``.
     ctc_reports: tuple[CtcReport, ...] = ()
 
@@ -216,8 +225,8 @@ class TrackControllerOutputs:
 
         True only when at least one wayside reports and every wayside
         that reports is ready. Until then the module drives only its
-        fail-safe outputs, so the CTC Office must not dispatch a train or
-        send a speed or authority, on any line.
+        fail-safe outputs, so the CTC Office must not dispatch a train
+        or send a speed or authority, on any line.
         """
         return bool(self.ctc_reports) and all(
             report.ready for report in self.ctc_reports
@@ -290,13 +299,15 @@ class TrackControllerSnapshot:
     """Full observable state of the module, for the UI."""
 
     waysides: tuple[WaysideSnapshot, ...]
-    # True while a CTC switch command is in effect on any switch: the only
+    # True while a CTC switch command is in effect on any switch: the
+    # only
     # sign this module gets that the dispatcher is in maintenance mode.
     maintenance_mode: bool
     # Simulation time of the last tick; None before the first.
     time_s: float | None
     ticks: int
-    # Whether the module has been started up, and if not, what is missing.
+    # Whether the module has been started up, and if not, what is
+    # missing.
     ready: bool
     not_ready: tuple[str, ...]
 

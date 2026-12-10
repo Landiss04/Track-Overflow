@@ -12,7 +12,9 @@ pytestmark = pytest.mark.skipif(not STUB, reason="real implementation")
 
 
 def test_stub_returns_safe_values() -> None:
-    """Check zeros, False, no beacon, echoed block ID, and full capacity."""
+    """Check zeros, False, no beacon, echoed block ID, and full
+    capacity.
+    """
     config = TrainConfig()
     model = TrainModel(config)
     model.set_failures(FailureState(True, True, True))

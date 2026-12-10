@@ -75,7 +75,9 @@ def _outputs(harness: CtcTestHarness) -> dict[str, object]:
 
 class StubModuleTest(unittest.TestCase):
 
+    """Exercise stub module."""
     def test_dispatch_becomes_suggestion_and_authority(self) -> None:
+        """Check dispatch becomes suggestion and authority."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65", arrival_s=8 * 3600)
         # The CTC releases T1 from the yard (D022). Not on the track
@@ -109,6 +111,7 @@ class StubModuleTest(unittest.TestCase):
                          (DispatchOrder("T1", "Green", "65", 28800.0),))
 
     def test_dispatch_again_reroutes(self) -> None:
+        """Check dispatch again reroutes."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65", arrival_s=8 * 3600)
         ctc.dispatch("T1", "Green", "73")
@@ -117,6 +120,7 @@ class StubModuleTest(unittest.TestCase):
                          ("73", None))
 
     def test_blocks_are_checked_against_the_layout(self) -> None:
+        """Check blocks are checked against the layout."""
         ctc = ready_office()
         ctc.set_maintenance_mode(True)
         # Red has 76 blocks, Green 150: the same number, different
@@ -130,6 +134,7 @@ class StubModuleTest(unittest.TestCase):
                     ctc.dispatch("T1", line, block)
 
     def test_closed_blocks_carry_their_line(self) -> None:
+        """Check closed blocks carry their line."""
         ctc = ready_office()
         ctc.step(DT_S, reports())                  # a ready Track Controller
         ctc.set_maintenance_mode(True)
@@ -142,6 +147,7 @@ class StubModuleTest(unittest.TestCase):
                                   BlockRef("Red", "12")))
 
     def test_switches_only_in_maintenance_mode(self) -> None:
+        """Check switches only in maintenance mode."""
         ctc = ready_office()
         with self.assertRaises(MaintenanceModeRequiredError):
             ctc.set_switch("Green", "12", "reverse")
@@ -174,6 +180,7 @@ class StubModuleTest(unittest.TestCase):
             ctc.snapshot().outputs.track_controller.switch_commands, ())
 
     def test_bad_switch_commands_rejected(self) -> None:
+        """Check bad switch commands rejected."""
         ctc = ready_office()
         ctc.set_maintenance_mode(True)
         for line, switch_id, position in (
@@ -186,6 +193,7 @@ class StubModuleTest(unittest.TestCase):
                                    position)  # type: ignore[arg-type]
 
     def test_clock_speedup_output(self) -> None:
+        """Check clock speedup output."""
         ctc = ready_office()
         self.assertFalse(ctc.step(DT_S, CtcInputs()).clock_speedup)
         ctc.set_clock_speedup(True)
@@ -195,6 +203,7 @@ class StubModuleTest(unittest.TestCase):
 
     def test_clock_paused_output(self) -> None:
         # The simulation starts paused, until the dispatcher runs it.
+        """Check clock paused output."""
         ctc = ready_office()
         self.assertTrue(ctc.snapshot().outputs.clock_paused)
         ctc.set_clock_paused(False)
@@ -206,12 +215,14 @@ class StubModuleTest(unittest.TestCase):
             ctc.set_clock_paused("no")  # type: ignore[arg-type]
 
     def test_bad_dt_rejected(self) -> None:
+        """Check bad dt rejected."""
         ctc = ready_office()
         for dt in (0.0, -0.1, math.inf, math.nan):
             with self.assertRaises(InvalidTimeStepError):
                 ctc.step(dt, CtcInputs())
 
     def test_invalid_inputs_change_no_state(self) -> None:
+        """Check invalid inputs change no state."""
         ctc = ready_office()
         ctc.step(DT_S, CtcInputs(track_model=_green(3)))
         before = ctc.snapshot()
@@ -236,6 +247,7 @@ class StubModuleTest(unittest.TestCase):
                 self.assertEqual(ctc.snapshot(), before)
 
     def test_tickets_accumulate(self) -> None:
+        """Check tickets accumulate."""
         ctc = ready_office()
         for sold in (2, 3):
             ctc.step(DT_S, CtcInputs(track_model=_green(sold)))
@@ -246,6 +258,7 @@ class StubModuleTest(unittest.TestCase):
     def test_ticket_sales_total_per_station(self) -> None:
         # Each station reports its own sales since the last report; a
         # station that sold none is left out.
+        """Check ticket sales total per station."""
         ctc = ready_office()
         ctc.step(DT_S, CtcInputs(track_model=TrackModelInputs(
             {"DORMONT": 3, "SHADYSIDE": 1})))
@@ -258,6 +271,7 @@ class StubModuleTest(unittest.TestCase):
         self.assertEqual(len(sold), 20)
 
     def test_bad_ticket_sales_rejected(self) -> None:
+        """Check bad ticket sales rejected."""
         ctc = ready_office()
         for sales in ({"NOWHERE": 1},       # no such station
                       {"dormont": 1},       # names are exact
@@ -273,6 +287,7 @@ class StubModuleTest(unittest.TestCase):
 
     def test_ticket_sales_are_copied(self) -> None:
         # A later change to the caller's dict changes nothing.
+        """Check ticket sales are copied."""
         ctc = ready_office()
         sales = {"DORMONT": 2}
         ctc.step(DT_S, CtcInputs(track_model=TrackModelInputs(sales)))
@@ -282,6 +297,7 @@ class StubModuleTest(unittest.TestCase):
         self.assertEqual(inputs.track_model.ticket_sales, {"DORMONT": 2})
 
     def test_bad_arrival_rejected(self) -> None:
+        """Check bad arrival rejected."""
         ctc = ready_office()
         for arrival in (-1.0, 86400.0, math.nan):
             with self.subTest(arrival=arrival):
@@ -293,7 +309,9 @@ class StubModuleTest(unittest.TestCase):
 
 class TimeOfDayTest(unittest.TestCase):
 
+    """Exercise time of day."""
     def test_round_trip(self) -> None:
+        """Check round trip."""
         self.assertEqual(parse_time_of_day("08:30"), 30600.0)
         self.assertEqual(parse_time_of_day("23:59:59"), 86399.0)
         self.assertEqual(format_time_of_day(30600), "08:30")
@@ -301,11 +319,13 @@ class TimeOfDayTest(unittest.TestCase):
 
     def test_wraps_at_midnight(self) -> None:
         # Never past 23:59: the unwrapped clock (D017) starts a new day.
+        """Check wraps at midnight."""
         self.assertEqual(format_time_of_day(86399), "23:59:59")
         self.assertEqual(format_time_of_day(86400), "00:00")
         self.assertEqual(format_time_of_day(86400 + 30600), "08:30")
 
     def test_rejects_non_times(self) -> None:
+        """Check rejects non times."""
         for text in ("8.30", "24:00", "12:60", "noon", ""):
             with self.subTest(text=text), self.assertRaises(TimeOfDayError):
                 parse_time_of_day(text)
@@ -332,6 +352,7 @@ class HarnessEntryTest(unittest.TestCase):
     def test_only_track_controller_inputs(self) -> None:
         # Dispatcher actions are taken in the CTC window, and ticket
         # sales come from the Track Model: neither is forced here.
+        """Check only track controller inputs."""
         harness = CtcTestHarness(LocalLink())
         rows = {r["name"]: r for r in harness.inputs}
         self.assertEqual(list(rows), ["waysides", "occupied_blocks",
@@ -354,6 +375,7 @@ class HarnessEntryTest(unittest.TestCase):
                          {"value": "12", "text": "12 (12-13; 1-13)"})
 
     def test_new_entries_start_on_real_places(self) -> None:
+        """Check new entries start on real places."""
         harness = CtcTestHarness(LocalLink())
         _add(harness, "occupied_blocks")
         _add(harness, "switch_states")
@@ -374,6 +396,7 @@ class HarnessEntryTest(unittest.TestCase):
                          {"value": "12", "text": "13 (switch 12)"})
 
     def test_changing_line_repicks_from_that_line(self) -> None:
+        """Check changing line repicks from that line."""
         harness = CtcTestHarness(LocalLink())
         _add(harness, "switch_states", position="reverse")
         harness.setEntryField("switch_states", 0, "line", "Red")
@@ -382,6 +405,7 @@ class HarnessEntryTest(unittest.TestCase):
                            "position": "reverse"}])
 
     def test_remove_entry(self) -> None:
+        """Check remove entry."""
         harness = CtcTestHarness(LocalLink())
         _add(harness, "occupied_blocks", block="5")
         _add(harness, "occupied_blocks", block="6")
@@ -392,6 +416,7 @@ class HarnessEntryTest(unittest.TestCase):
     def test_dropdown_edits_republish_rows(self) -> None:
         # Every field is a dropdown, drawn from its row: an edit must
         # re-publish the rows.
+        """Check dropdown edits republish rows."""
         harness = CtcTestHarness(LocalLink())
         _add(harness, "occupied_blocks")
         published: list[bool] = []
@@ -400,6 +425,7 @@ class HarnessEntryTest(unittest.TestCase):
         self.assertEqual(published, [True])
 
     def test_reset_clears_every_row(self) -> None:
+        """Check reset clears every row."""
         harness = CtcTestHarness(LocalLink())
         _add(harness, "waysides")
         _add(harness, "occupied_blocks")
@@ -411,8 +437,10 @@ class HarnessEntryTest(unittest.TestCase):
 
 class HarnessSendTest(unittest.TestCase):
 
+    """Exercise harness send."""
     def test_waysides_are_sent(self) -> None:
         # A new wayside gets the next free ID; one not ready says why.
+        """Check waysides are sent."""
         link = LocalLink()
         harness = CtcTestHarness(link)
         _add(harness, "waysides")
@@ -425,6 +453,7 @@ class HarnessSendTest(unittest.TestCase):
             WaysideStatus("W2", "Green", False, "no PLC program")))
 
     def test_occupancy_is_sent(self) -> None:
+        """Check occupancy is sent."""
         link = LocalLink()
         harness = CtcTestHarness(link)
         _add(harness, "occupied_blocks", line="Red", block="7")
@@ -438,6 +467,7 @@ class HarnessSendTest(unittest.TestCase):
         self.assertEqual(dict(inputs.track_model.ticket_sales), {})
 
     def test_signal_aspects_are_sent(self) -> None:
+        """Check signal aspects are sent."""
         link = LocalLink()
         harness = CtcTestHarness(link)
         _add(harness, "signal_states", line="Red", signal="15",
@@ -453,6 +483,7 @@ class HarnessSendTest(unittest.TestCase):
     def test_outputs_show_what_the_window_did(self) -> None:
         # Dispatching, closing blocks, setting switches and the clock
         # speed happen in the CTC window; the test UI reads the outputs.
+        """Check outputs show what the window did."""
         link = LocalLink()
         # A train can be dispatched only on a line that is ready.
         link.set_inputs(reports())
@@ -498,6 +529,7 @@ class HarnessSendTest(unittest.TestCase):
 
     def test_unknown_block_is_reported_and_not_stepped(self) -> None:
         # The table only offers real blocks; the module still checks.
+        """Check unknown block is reported and not stepped."""
         link = LocalLink()
         harness = CtcTestHarness(link)
         _add(harness, "occupied_blocks", line="Red")

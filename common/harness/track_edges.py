@@ -126,7 +126,8 @@ class BlockNames:
         return self._by_block[(line, number)]
 
     def section(self, line: str, number: str) -> str:
-        """Return the section carried in the Track Model's block name."""
+        """Return the section carried in the Track Model's block name.
+        """
         match = _NAME.fullmatch(self.track_model_name(line, number))
         assert match is not None
         return match["section"]
@@ -221,7 +222,8 @@ def track_model_to_train_model(
 
 
 def track_model_to_ctc(outputs: Mapping[str, Any]) -> dict[str, Any]:
-    """Map the Track Model's outputs to the CTC Office's ``track_model``.
+    """Map the Track Model's outputs to the CTC Office's
+    ``track_model``.
 
     Args:
         outputs: The Track Model's outputs, with ``ctc``.

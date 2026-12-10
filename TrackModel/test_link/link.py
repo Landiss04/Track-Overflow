@@ -1,6 +1,7 @@
 """Local-socket link between the Track Model process and the test UI.
 
-Newline-delimited JSON over a ``QLocalServer`` (a named pipe on Windows).
+Newline-delimited JSON over a ``QLocalServer`` (a named pipe on
+Windows).
 
 Requests, from the test UI::
 
@@ -12,8 +13,8 @@ Requests, from the test UI::
 Every reply is ``{"ok": true, "outputs": {...}}`` or
 ``{"ok": false, "error": "..."}``. The server also pushes
 ``{"event": "outputs", "outputs": {...}}`` when a client connects and
-after every Track Model UI action, so the test UI sees a failure injected
-between steps at once, even while its clock is held.
+after every Track Model UI action, so the test UI sees a failure
+injected between steps at once, even while its clock is held.
 """
 
 from __future__ import annotations
@@ -88,15 +89,16 @@ class LinkServer(QObject):
         return self._model
 
     def listen(self) -> bool:
-        """Start listening, clearing a pipe a crashed run left behind."""
+        """Start listening, clearing a pipe a crashed run left behind.
+        """
         QLocalServer.removeServer(self._name)
         return self._server.listen(self._name)
 
     def close(self) -> None:
         """Stop listening and drop every client.
 
-        Signals are blocked first, so a socket torn down here never calls
-        back into a Python object that is already gone.
+        Signals are blocked first, so a socket torn down here never
+        calls back into a Python object that is already gone.
         """
         self._server.close()
         for socket in list(self._readers):
@@ -171,12 +173,13 @@ class LinkServer(QObject):
 
 
 class LinkClient(QObject):
-    """The test UI's end of the link. Reconnects until the server is up."""
+    """The test UI's end of the link. Reconnects until the server is up.
+    """
 
     #: Decoded ``TrackModelOutputs``, from a reply or a pushed event.
-    outputsReceived = Signal(object)
-    errorReceived = Signal(str)
-    connectionChanged = Signal(bool)
+    outputsReceived = Signal(object)  # noqa: N815
+    errorReceived = Signal(str)  # noqa: N815
+    connectionChanged = Signal(bool)  # noqa: N815
 
     def __init__(self, parent: QObject | None = None,
                  name: str = SERVER_NAME) -> None:

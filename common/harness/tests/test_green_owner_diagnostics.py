@@ -119,8 +119,9 @@ def _observation(loop):
 def capture_green_owner_diagnostics(max_ticks=MAX_TICKS):
     """Return a bounded packet of first-transition observations.
 
-    Stop after the first subsequent CTC grant crosses the three prior-tick
-    edges to the Train Model. No completion or policy fix is inferred.
+    Stop after the first subsequent CTC grant crosses the three
+    prior-tick edges to the Train Model. No completion or policy fix is
+    inferred.
     """
     assert 0 < max_ticks <= MAX_TICKS
     loop = _Loop(dispatches=())

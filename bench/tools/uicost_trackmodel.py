@@ -26,6 +26,7 @@ os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 
 def main() -> int:
+    """Measure Track Model UI updates in the selected display mode."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("module_dir", nargs="?", type=Path,
                         default=Path(__file__).resolve().parents[2]
@@ -50,7 +51,8 @@ def main() -> int:
     from track_model.state import TrackModelState
     from ui.theme import build_theme
 
-    app = QGuiApplication(sys.argv)
+    # Keep the Qt application alive while its windows are open.
+    _ = QGuiApplication(sys.argv)
     QQuickStyle.setStyle("Basic")
     model = make_model()
     state = TrackModelState(model)

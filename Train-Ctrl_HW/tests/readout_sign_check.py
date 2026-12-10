@@ -28,12 +28,14 @@ NEGATIVE_ZERO = re.compile(r"(?<![\w.])-0(\.0+)?(?![\d.])")
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def main():
+    """Check the signs displayed on the train readouts."""
     app = QGuiApplication([])
     fleet = TrainModelFleet()
     state = fleet.add("T-1", "Blue")
@@ -44,7 +46,7 @@ def main():
     engine.load(QUrl.fromLocalFile(str(ROOT / "TrainModel/ui/Main.qml")))
     window = engine.rootObjects()[0]
 
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     # The case under test: below zero, yet 0.00 in ft/s².
     for _ in range(900):

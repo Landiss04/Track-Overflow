@@ -310,7 +310,8 @@ class SystemEdges:
             return []
         events: list[Event] = []
         if len(new) == len(TRACK_CONTROLLERS):
-            # Only outputs of one tick compare. One that rejected its tick
+            # Only outputs of one tick compare. One that rejected its
+            # tick
             # is in the log already, and shows here if it has drifted.
             events += self._sync.compare(*(
                 _sw_form(name, new[name]) for name in TRACK_CONTROLLERS

@@ -21,6 +21,7 @@ from PySide6.QtGui import QGuiApplication, QWindow
 class _HideOnClose(QObject):
     """Turn a window's close into a hide."""
 
+    # pylint: disable-next=invalid-name
     def eventFilter(  # noqa: N802 - Qt API
         self, watched: QObject, event: QEvent
     ) -> bool:

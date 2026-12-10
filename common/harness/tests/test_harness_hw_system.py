@@ -1,4 +1,6 @@
-"""Real seven-module processes with two explicitly simulated Pi processes."""
+"""Real seven-module processes with two explicitly simulated Pi
+processes.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from utils.event_log import EventLog
 
 
 def run_hw_system(log_path, fault_module=None, fault_options=()):
+    """Run the hardware-backed harness scenario."""
     options = {
         CTC_OFFICE: [
             "--run-on-ready",
@@ -106,6 +109,7 @@ def run_hw_system(log_path, fault_module=None, fault_options=()):
 
 
 def test_all_seven_real_modules_with_explicit_simulated_pis(tmp_path, capfd):
+    """Check all seven real modules with explicit simulated pis."""
     events, blocks, exits, _ = run_hw_system(tmp_path / "events.csv")
     assert blocks == {
         "G1": ["63", "64", "65"],
@@ -128,6 +132,7 @@ def test_all_seven_real_modules_with_explicit_simulated_pis(tmp_path, capfd):
 
 @pytest.mark.parametrize("fault", ["--pi-reboot-at-tick", "--pi-drop-after"])
 def test_pi_loss_holds_then_recovers_pending_step(tmp_path, capfd, fault):
+    """Check Pi loss holds then recovers pending step."""
     events, blocks, exits, _ = run_hw_system(
         tmp_path / "events.csv",
         TRACK_CONTROLLER_HW,
@@ -153,7 +158,8 @@ def test_pi_loss_holds_then_recovers_pending_step(tmp_path, capfd, fault):
         assert event in trail
     agent_log = (tmp_path / "track-pi.agent.log").read_text()
     # The resent tick 20 was answered from the cache, not run again. The
-    # journal may since have moved onto a checkpoint and no longer hold it.
+    # journal may since have moved onto a checkpoint and no longer hold
+    # it.
     assert re.search(r"CACHE_HIT \('STEP', \d+, 20\)", agent_log)
     records = [
         json.loads(line)

@@ -1,4 +1,5 @@
-"""The test UI creates, drives and removes many trains (Kevin 2026-10-09).
+"""The test UI creates, drives and removes many trains (Kevin
+2026-10-09).
 
 Every tick steps every train, each on its own rows and stand-ins. The
 page shows and edits the selected train.
@@ -41,6 +42,7 @@ def speed(fleet: TrainModelFleet, train_id: str) -> float:
 
 
 def test_new_trains_take_the_next_id() -> None:
+    """Check new trains take the next ID."""
     assert next_train_id([]) == "T-1"
     assert next_train_id(["T-1"]) == "T-2"
     assert next_train_id(["T-1", "T-3"]) == "T-4"
@@ -48,6 +50,7 @@ def test_new_trains_take_the_next_id() -> None:
 
 
 def test_add_selects_the_new_train_and_puts_it_in_the_fleet() -> None:
+    """Check add selects the new train and puts it in the fleet."""
     fleet, harness = make_harness()
     assert harness.trainIds == ["T-1"] and not harness.canRemoveTrain
     assert harness.addTrain()
@@ -58,9 +61,10 @@ def test_add_selects_the_new_train_and_puts_it_in_the_fleet() -> None:
 
 
 def test_every_tick_steps_every_train_on_its_own_inputs() -> None:
+    """Check every tick steps every train on its own inputs."""
     fleet, harness = make_harness()
     harness.addTrain()
-    harness.setInput("power_command", 100_000.0)
+    harness.set_input("power_command", 100_000.0)
     assert harness.sendInputs()
     for _ in range(20):
         harness.advanceTick()
@@ -71,13 +75,14 @@ def test_every_tick_steps_every_train_on_its_own_inputs() -> None:
 
 
 def test_edits_belong_to_the_train_they_were_made_on() -> None:
+    """Check edits belong to the train they were made on."""
     fleet, harness = make_harness()
     harness.addTrain()
-    harness.setInput("power_command", 100_000.0)
+    harness.set_input("power_command", 100_000.0)
     harness.selectTrain("T-1")
     assert harness.pendingInputs == {}
     assert harness.inputValues["power_command"] == 0.0
-    harness.setInput("temperature_setpoint", 25.0)
+    harness.set_input("temperature_setpoint", 25.0)
     harness.selectTrain("T-2")
     assert harness.pendingInputs == {"power_command": True}
     # A send carries every train's edits.
@@ -89,11 +94,12 @@ def test_edits_belong_to_the_train_they_were_made_on() -> None:
 
 
 def test_a_rejected_edit_names_its_train_and_steps_none() -> None:
+    """Check a rejected edit names its train and steps none."""
     fleet, harness = make_harness()
     harness.addTrain()
-    harness.setInput("power_command", -1.0)
+    harness.set_input("power_command", -1.0)
     harness.selectTrain("T-1")
-    harness.setInput("power_command", 100_000.0)
+    harness.set_input("power_command", 100_000.0)
     assert not harness.sendInputs()
     assert harness.inputError.startswith("T-2: ")
     assert harness.tick == 0
@@ -103,8 +109,9 @@ def test_a_rejected_edit_names_its_train_and_steps_none() -> None:
 
 
 def test_each_train_follows_the_line_on_its_own() -> None:
+    """Check each train follows the line on its own."""
     fleet, harness = make_harness()
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     for _ in range(600):
         harness.advanceTick()
@@ -120,6 +127,7 @@ def test_each_train_follows_the_line_on_its_own() -> None:
 
 
 def test_removing_the_selected_train_selects_a_neighbour() -> None:
+    """Check removing the selected train selects a neighbour."""
     fleet, harness = make_harness()
     harness.addTrain()
     harness.addTrain()
@@ -138,6 +146,7 @@ def test_removing_the_selected_train_selects_a_neighbour() -> None:
 
 
 def test_a_train_added_mid_run_starts_fresh_without_drift() -> None:
+    """Check a train added mid run starts fresh without drift."""
     fleet, harness = make_harness()
     for _ in range(30):
         harness.advanceTick()
@@ -150,9 +159,10 @@ def test_a_train_added_mid_run_starts_fresh_without_drift() -> None:
 
 
 def test_reset_resets_every_train_and_keeps_the_roster() -> None:
+    """Check reset resets every train and keeps the roster."""
     fleet, harness = make_harness()
     harness.addTrain()
-    harness.setInput("power_command", 100_000.0)
+    harness.set_input("power_command", 100_000.0)
     assert harness.sendInputs()
     harness.resetModule()
     assert fleet.ids() == ["T-1", "T-2"]
@@ -161,18 +171,20 @@ def test_reset_resets_every_train_and_keeps_the_roster() -> None:
 
 
 def test_the_passenger_latch_override_clears_only_its_train() -> None:
+    """Check the passenger latch override clears only its train."""
     fleet, harness = make_harness()
     harness.addTrain()
     harness.advanceTick()
     for state in fleet:
         state.applyEmergencyBrake()
-    harness.setInput("emergency_brake_command", False)
+    harness.set_input("emergency_brake_command", False)
     assert harness.sendInputs()
     assert not fleet.get("T-2").snapshot["passenger_ebrake_pulled"]
     assert fleet.get("T-1").snapshot["passenger_ebrake_pulled"]
 
 
 def test_a_train_removed_elsewhere_drops_its_stand_ins() -> None:
+    """Check a train removed elsewhere drops its stand ins."""
     fleet, harness = make_harness()
     harness.addTrain()
     fleet.remove("T-2")

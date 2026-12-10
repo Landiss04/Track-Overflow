@@ -3,27 +3,55 @@
 usage: bench_agent.py <repo> <track|train> <seconds> [label]
 Not a Pi: numbers are x86-sandbox only. Prints one JSON line.
 """
-import json, os, pty, subprocess, sys, tempfile, time, statistics, termios, tty
+import json
+import os
+import pty
+import subprocess
+import sys
+import tempfile
+import time
+import statistics
+import tty
 from pathlib import Path
 
 repo, board, seconds = Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])
 label = sys.argv[4] if len(sys.argv) > 4 else ""
 sys.path.insert(0, str(repo))
-from common.hw_link import protocol as p
+# Resolve imports from the checkout selected by this script.
+from common.hw_link import protocol as p  # noqa: E402
 capture = json.load(open(Path(__file__).with_name("capture.json")))
-module = {"track": "track-controller-hw", "train": "train-controller-hw"}[board]
+module = {"track": "track-controller-hw",
+          "train": "train-controller-hw"}[board]
 steps = capture[board]
 master, slave = pty.openpty()
 tty.setraw(master)
 tmp = Path(tempfile.mkdtemp(prefix="bench-"))
 env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 agent = subprocess.Popen(
-    [sys.executable, "-m", "common.hw_link.agent", "--module", module,
-     "--device", os.ttyname(slave), "--journal", str(tmp / "j.jsonl")]
-    + (["--log", os.environ["AGENT_LOG"]] if "AGENT_LOG" in os.environ else []),
-    cwd=repo, env=env)
+    [
+        sys.executable,
+        "-m",
+        "common.hw_link.agent",
+        "--module",
+        module,
+        "--device",
+        os.ttyname(slave),
+        "--journal",
+        str(tmp / "j.jsonl"),
+    ]
+    + (
+        ["--log", os.environ["AGENT_LOG"]] if "AGENT_LOG" in os.environ else []
+    ),
+    cwd=repo,
+    env=env,
+)
+# Keep unread bytes between calls to read_lines.
+# pylint: disable-next=invalid-name
 buf = b""
+
+
 def read_lines(timeout):
+    """Read one complete reply line before the deadline."""
     global buf
     import select
     end = time.perf_counter() + timeout
@@ -34,21 +62,40 @@ def read_lines(timeout):
         buf += os.read(master, 65536)
     line, buf = buf.split(b"\n", 1)
     return line
+
+
 def send(msg):
+    """Write a framed request to the agent."""
     os.write(master, b"\n" + p.frame(p.encode(msg)))
+
+
 def wait_for(op, rid, timeout=30):
+    """Return the requested response or raise when the wait expires."""
     end = time.perf_counter() + timeout
     while time.perf_counter() < end:
         line = read_lines(end - time.perf_counter())
-        if line is None: break
-        if not line.strip(): continue
+        if line is None:
+            break
+        if not line.strip():
+            continue
         m = json.loads(p.unframe(line))
         if m["op"] in (op, "REJECTED") and m["id"] == rid:
             return m
     raise TimeoutError(op)
+
+
+# Track the ID of the last request sent by the benchmark.
+# pylint: disable-next=invalid-name
 rid = 0
+
+
 def nid():
-    global rid; rid += 1; return rid
+    """Allocate the next request ID."""
+    global rid
+    rid += 1
+    return rid
+
+
 time.sleep(1.5)  # agent import
 send(p.message(p.HELLO, nid(), protocol=p.VERSION, module=module,
                session="bench", agent_version="host-1", agent_hash="host"))
@@ -67,7 +114,8 @@ if board == "track":
         send(p.message(p.ACTION, nid(), action="load_program", args={
             "wayside_id": t.wayside_id, "source": prog.read_text(),
             "file_name": prog.name}))
-        r = wait_for(p.ACK, rid); assert r["op"] == "ACK", r
+        r = wait_for(p.ACK, rid)
+        assert r["op"] == "ACK", r
 else:
     send(p.message(p.ACTION, nid(), action="test_engineer_gains",
                    args={"kp": 3000.0, "ki": 300.0}))
@@ -83,7 +131,8 @@ for i in range(n):
     now = time.perf_counter()
     if now < due:
         time.sleep(max(0, due - now - 0.0005))
-        while time.perf_counter() < due: pass
+        while time.perf_counter() < due:
+            pass
     else:
         late += 1
     s = steps[i % len(steps)]
@@ -96,13 +145,31 @@ for i in range(n):
     m = wait_for("OUTPUTS", rid)
     t2 = time.perf_counter()
     assert m["op"] == "OUTPUTS", m
-    rtts.append((t2 - t1) * 1000); core.append(m["metrics"]["core_step_s"] * 1000)
-    if t2 - t1 > DT: slipped += 1
-    if tick % 600 == 0: ck.append(round((t2 - t1) * 1000, 2))
-agent.terminate(); agent.wait()
+    rtts.append((t2 - t1) * 1000)
+    core.append(m["metrics"]["core_step_s"] * 1000)
+    if t2 - t1 > DT:
+        slipped += 1
+    if tick % 600 == 0:
+        ck.append(round((t2 - t1) * 1000, 2))
+agent.terminate()
+agent.wait()
+
+
 def stat(x):
-    x = sorted(x); q = lambda f: x[min(len(x)-1, int(len(x)*f))]
-    return dict(mean=round(statistics.fmean(x),3), p95=round(q(.95),3),
-                p99=round(q(.99),3), max=round(x[-1],3))
+    """Summarize the benchmark timings."""
+    x = sorted(x)
+
+    def percentile(fraction):
+        """Return the selected percentile from the sorted timings."""
+        return x[min(len(x) - 1, int(len(x) * fraction))]
+
+    return dict(
+        mean=round(statistics.fmean(x), 3),
+        p95=round(percentile(.95), 3),
+        p99=round(percentile(.99), 3),
+        max=round(x[-1], 3),
+    )
+
+
 print(json.dumps(dict(label=label, board=board, steps=n, rtt_ms=stat(rtts),
       core_ms=stat(core), slipped=slipped, late_sends=late, ckpt_rtt_ms=ck)))

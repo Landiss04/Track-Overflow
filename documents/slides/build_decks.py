@@ -43,7 +43,9 @@ SPLIT = {"sd01_load_database": 2, "sd02_load_program": 2}
 
 
 class Deck:
-    """A 16:9 deck in the team style: navy title bar, white body, footer."""
+    """A 16:9 deck in the team style: navy title bar, white body,
+    footer.
+    """
 
     def __init__(self, footer: str) -> None:
         self.prs = Presentation()
@@ -54,7 +56,8 @@ class Deck:
         self.number = 0
         self._scratch = Path(tempfile.mkdtemp(prefix="deck_"))
 
-    # -- building blocks -------------------------------------------------
+    # -- building blocks
+    # -------------------------------------------------
 
     def _text(self, slide, left, top, width, height, text, size=18,
               color=INK, bold=False, font=FONT, align=PP_ALIGN.LEFT,
@@ -79,12 +82,13 @@ class Deck:
     def _chrome(self, title: str, section: str = "", footer: bool = True):
         self.number += 1
         slide = self.prs.slides.add_slide(self.blank)
-        bar = slide.shapes.add_shape(
+        title_bar = slide.shapes.add_shape(
             MSO_SHAPE.RECTANGLE, 0, 0, SLIDE_W, TITLE_H)
-        bar.fill.solid()
-        bar.fill.fore_color.rgb = NAVY
-        bar.line.fill.background()
-        # Leave room for the section label, and shrink a long title to fit.
+        title_bar.fill.solid()
+        title_bar.fill.fore_color.rgb = NAVY
+        title_bar.line.fill.background()
+        # Leave room for the section label, and shrink a long title to
+        # fit.
         title_w = SLIDE_W - 2 * MARGIN - (Inches(4.0) if section else 0)
         size = max(18, min(28, int(title_w / Inches(1) / (0.0075 * max(
             1, len(title))))))
@@ -109,9 +113,11 @@ class Deck:
         return (MARGIN, top, SLIDE_W - 2 * MARGIN,
                 SLIDE_H - top - FOOTER_H - Inches(0.1))
 
-    # -- slide types -----------------------------------------------------
+    # -- slide types
+    # -----------------------------------------------------
 
     def title(self, title: str, subtitle: str, byline: str):
+        """Add a title slide."""
         self.number += 1
         slide = self.prs.slides.add_slide(self.blank)
         bg = slide.shapes.add_shape(
@@ -128,6 +134,7 @@ class Deck:
         return slide
 
     def section(self, title: str, subtitle: str = ""):
+        """Add a section divider slide."""
         self.number += 1
         slide = self.prs.slides.add_slide(self.blank)
         bg = slide.shapes.add_shape(
@@ -150,7 +157,8 @@ class Deck:
 
     def bullets(self, title: str, items: list, section: str = "",
                 size: int = 24):
-        """``items``: strings, or (text, level) tuples for sub-points."""
+        """``items``: strings, or (text, level) tuples for sub-points.
+        """
         slide = self._chrome(title, section)
         left, top, width, height = self._body_box()
         box = slide.shapes.add_textbox(left, top, width, height)
@@ -256,6 +264,7 @@ class Deck:
 
     def table(self, title: str, header: list[str], rows: list[list[str]],
               widths: list[float], section: str = "", size: int = 16):
+        """Add a slide containing a table."""
         slide = self._chrome(title, section)
         left, top, width, _ = self._body_box()
         shape = slide.shapes.add_table(
@@ -289,6 +298,7 @@ class Deck:
 
     def code(self, title: str, code: str, notes: list[str],
              section: str = ""):
+        """Add a slide containing a code sample."""
         slide = self._chrome(title, section)
         left, top, width, height = self._body_box()
         code_w = int(width * 0.56)
@@ -316,14 +326,19 @@ class Deck:
         return slide
 
     def save(self, path: Path) -> None:
+        """Save the presentation to its destination."""
         self.prs.save(str(path))
         print("saved", path.relative_to(ROOT), f"({self.number} slides)")
 
 
 def build_template() -> None:
+    """Create the PowerPoint template used by the project decks."""
     deck = Deck("Track Overflow \u00b7 Design Review \u00b7 <your module>")
-    deck.title("<Module name>", "Design review", "<Name> \u00b7 Track Overflow "
-               "\u00b7 2026-10-22")
+    deck.title(
+        "<Module name>",
+        "Design review",
+        "<Name> \u00b7 Track Overflow " "\u00b7 2026-10-22",
+    )
     deck.section("Style guide for these slides",
                  "Copy this deck, or call build_decks.py's Deck class, so the "
                  "decks combine cleanly.")

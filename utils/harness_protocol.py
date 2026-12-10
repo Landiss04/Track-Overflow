@@ -25,7 +25,8 @@ Harness to module:
   unwrapped simulation time at the end of the step (D017).
 - ``QUIT``: end the process.
 - ``SHOW``: reopen the module window; no reply (additive in v1).
-- ``CLOCK_STATE``: actual harness pause/speed state for HW hosts, initially
+- ``CLOCK_STATE``: actual harness pause/speed state for HW hosts,
+  initially
   and on transitions, including between steps (additive in v1). Carries
   id 0 and state with boolean clock_paused and clock_speedup.
 

@@ -15,7 +15,8 @@ gives a stopped railway, not a collision:
 - no speed above the block's limit, and none without authority; a yellow
   signal halves its block's speed, rounded down;
 - the CTC Office's switch command wins, then a position set by hand in
-  maintenance, then the program; a switch with a train on its point block
+  maintenance, then the program; a switch with a train on its point
+  block
   stays where it reports, and so does one with a train on its listed
   block, unless that train is commanded speed 0;
 - a signal with no aspect or several lit, or whose point or listed block
@@ -87,6 +88,7 @@ class _Writer:
         self._lines: list[str] = []
 
     def source(self) -> str:
+        """Return the generated PLC source for the vital block."""
         territory = self._territory
         moving: dict[str, list[str]] = {}
         for switch in territory.switches:
@@ -120,7 +122,8 @@ class _Writer:
         s = switch.switch_id
         lock = self._read(f"OCC_{switch.point}")
         if switch.point != s:
-            # A train held at speed 0 beside the points does not move onto
+            # A train held at speed 0 beside the points does not move
+            # onto
             # them, so the switch may be set for another train.
             speed = " OR ".join(
                 self._read(f"CMD_{s}_{b}") for b in range(_SPEED_BITS)
@@ -134,7 +137,8 @@ class _Writer:
             "",
             f"// Switch {s}: the CTC Office's command, else the hand-set",
             "// position, else the program. A train on its point block locks",
-            "// it; so does one on its listed block, unless commanded speed 0.",
+            "// it; so does one on its listed block, unless commanded speed "
+            "0.",
             f"V_LOCK_{s} := {lock}",
             f"V_REQ_{s} := ({self._read(f'CTCSW_{s}')} AND "
             f"{self._read(f'CTCREV_{s}')}) OR "
@@ -160,7 +164,8 @@ class _Writer:
         )
         self._emit(
             "",
-            f"// Signal {s}: exactly one aspect, red while the switch moves or "
+            f"// Signal {s}: exactly one aspect, red while the switch moves "
+            f"or "
             f"{' or '.join(blocks)} is busy.",
             f"V_ONE_{s} := ({' XOR '.join(lit)}) AND NOT ({pairs})",
             f"V_OK_{s} := V_ONE_{s} AND {clear} AND NOT V_MOV_{s}",
@@ -207,7 +212,8 @@ class _Writer:
         limit = min(speed_limit_whole_mps(block.speed_limit_mps),
                     (1 << _SPEED_BITS) - 1)
         bits = [self._read(f"CMD_{n}_{b}") for b in range(_SPEED_BITS)]
-        # Above the limit when a 1 sits where the limit has a 0 and every
+        # Above the limit when a 1 sits where the limit has a 0 and
+        # every
         # higher 1 of the limit is matched.
         terms = []
         for b in range(_SPEED_BITS - 1, -1, -1):
@@ -220,7 +226,8 @@ class _Writer:
         self._emit(f"V_OVER_{n} := {over}  // limit {limit} m/s")
         signal = n in {s.switch_id for s in self._territory.switches}
         for b, name in enumerate(bits):
-            # Where the block has a signal the capped speed goes to V_CAP
+            # Where the block has a signal the capped speed goes to
+            # V_CAP
             # first, and leaves one bit lower, halved, under a yellow.
             out = f"V_CAP_{n}_{b}" if signal else self._out(name)
             if limit >> b & 1:
