@@ -335,7 +335,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("CTC Office")
-    install_app_icon(app)
+    install_app_icon(app, "ctc-office")
     keep_windows_open(app)
     theme = build_theme()
     font = QFont()

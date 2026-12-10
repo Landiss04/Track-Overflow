@@ -23,6 +23,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, QQmlContext
 from PySide6.QtQuick import QQuickWindow  # noqa: F401
 import shiboken6
 
+from ui.app_icon import install_app_icon, module_icon
 from ui.aspect_lock import install_window_scaling
 
 from .fleet import TrainControllerFleet
@@ -36,11 +37,18 @@ _CONSOLE_QML = _UI_DIR / "ConsoleWindow.qml"
 _TEST_QML = _UI_DIR / "TestWindow.qml"
 
 
-def _start_app() -> tuple[QGuiApplication, dict[str, Any]]:
+def _start_app(
+    variant: str | None = None,
+) -> tuple[QGuiApplication, dict[str, Any]]:
     # The application and the console theme, set up the same way for
     # every set of windows.
     app = QGuiApplication.instance() or QGuiApplication(sys.argv)
-    app.setApplicationName("Train Controller")
+    app.setApplicationName(
+        f"{variant} Train Controller" if variant else "Train Controller"
+    )
+    install_app_icon(
+        app, f"train-controller-{variant.lower()}" if variant else None
+    )
     theme = build_console_theme()
     base_font = QFont()
     base_font.setFamily(theme["ui_family"])
@@ -90,6 +98,9 @@ def run_bench(auto_gain: bool = False) -> int:
                 return
             name = f"console-{backend.variant}"
             window.setObjectName(name)
+            window.setIcon(
+                module_icon(f"train-controller-{backend.variant.lower()}")
+            )
             consoles[id(backend)] = (
                 context, name, install_window_scaling(window))
         window = console_window(consoles[id(backend)][1])
@@ -144,7 +155,7 @@ def run(console: bool, bench: bool, check: bool = False,
         qInstallMessageHandler(
             lambda kind, context, message: warnings.append(message))
 
-    app, theme = _start_app()
+    app, theme = _start_app(variant)
 
     # Keep a Python reference so it is not garbage collected while
     # QML holds only a C++ pointer to it.

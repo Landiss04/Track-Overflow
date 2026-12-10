@@ -15,7 +15,7 @@ ScaledWindow {
 
     readonly property var controller: wayside.controller
 
-    title: qsTr("SW Track Controller")
+    title: qsTr("Track Controller SW")
 
     ColumnLayout {
         anchors.fill: parent

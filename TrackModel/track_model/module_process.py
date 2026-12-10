@@ -46,6 +46,7 @@ from track_model.interface import TrackConfig, TrackModelError
 from track_model.model import TrackModel
 from track_model.state import TrackModelState
 from track_model.wire import decode_inputs, encode_outputs
+from ui.app_icon import install_app_icon
 from ui.aspect_lock import install_window_scaling
 from ui.theme import build_theme
 from utils.module_link import ModuleLink, TickRejectedError
@@ -164,6 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Track Model")
+    install_app_icon(app, "track-model")
     # The Basic style is the only one that honours the window's custom
     # control templates (as TrackModel/main.py has it).
     QQuickStyle.setStyle("Basic")

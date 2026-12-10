@@ -68,6 +68,7 @@ from track_ctrl.layout import (  # noqa: E402
 from track_ctrl.state import TrackControllerState  # noqa: E402
 from track_ctrl.theme import build_theme  # noqa: E402
 from track_ctrl.wire import inputs_from_wire, outputs_to_wire  # noqa: E402
+from ui.app_icon import install_app_icon  # noqa: E402
 from utils.module_link import ModuleLink, TickRejectedError  # noqa: E402
 from utils.module_window import keep_windows_open  # noqa: E402
 from utils.starter_programs import (  # noqa: E402
@@ -232,7 +233,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     from ui.aspect_lock import install_window_scaling
 
     app = QGuiApplication(sys.argv[:1])
-    app.setApplicationName("Track Controller")
+    app.setApplicationName("Track Controller SW")
+    install_app_icon(app, "track-controller-sw")
     keep_windows_open(app)
     theme = build_theme()
     font = QFont()

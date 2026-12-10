@@ -59,7 +59,7 @@ def main() -> int:
     """Create the test UI app, load its window, and run the loop."""
     app = QGuiApplication(sys.argv)
     app.setApplicationName("CTC Office Test Harness")
-    install_app_icon(app)
+    install_app_icon(app, "ctc-office")
 
     theme = build_theme()
     font = QFont()

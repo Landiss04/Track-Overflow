@@ -9,7 +9,7 @@ import "../../ui"
 ScaledWindow {
     id: window
 
-    title: qsTr("HW Track Controller")
+    title: qsTr("Track Controller HW")
 
     TrackController {
         anchors.fill: parent

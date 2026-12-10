@@ -13,13 +13,17 @@ from train_controller.aspect_lock import install_aspect_lock
 from train_controller.theme import build_theme
 from train_controller.train_controller_state import TrainControllerState
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from ui.app_icon import install_app_icon  # noqa: E402
+
 _MAIN_QML = Path(__file__).resolve().parent / "ui" / "Main.qml"
 
 
 def main() -> int:
     """Create the app, load the cab view, and run the event loop."""
     app = QGuiApplication(sys.argv)
-    app.setApplicationName("Train Controller")
+    app.setApplicationName("SW Train Controller")
+    install_app_icon(app, "train-controller-sw")
 
     theme = build_theme()
     font = QFont()

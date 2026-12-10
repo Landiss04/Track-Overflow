@@ -19,7 +19,7 @@ ApplicationWindow {
     height: referenceHeight
     minimumWidth: 720
     minimumHeight: 450
-    title: qsTr("Train Controller")
+    title: qsTr("SW Train Controller")
     color: theme.bg_app
 
     // The design is laid out once at the reference size and scaled as a

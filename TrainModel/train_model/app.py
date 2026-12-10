@@ -43,7 +43,7 @@ objects to expose to QML as context properties.
     """
     app = QGuiApplication(sys.argv)
     app.setApplicationName(name)
-    install_app_icon(app)
+    install_app_icon(app, "train-model")
 
     theme = build_theme()
     font = QFont()
