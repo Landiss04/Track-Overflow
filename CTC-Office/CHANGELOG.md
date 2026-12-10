@@ -4,6 +4,71 @@ Changes to the owner's module code during integration, for review.
 
 ---
 
+## 2026-12-10 — Jira fixes: slower blocks ahead, notices, status, held switches
+
+The open CTC bugs assigned to Landis in Jira (SCRUM project).
+
+- **SCRUM-141: a train is down to a slower block's limit before it
+  enters it.** `ctc/model.py` `_suggested_speed_mps()`, new
+  `_slowed_from()`.
+  - **The rule:** for each block within authority, the suggested
+    speed is at most the speed from which a full train, after running
+    on 3 s (`STOP_REACTION_S`), is down to that block's posted limit by
+    the time it enters it. The cap never falls below that limit, since
+    a train at or under it need not brake.
+  - **Why:** a train learns a limit only on entry and holds the
+    commanded speed through a block. Trains entered slower blocks up
+    to 11 m/s over the limit (Green 86 at 18 m/s against 6.94).
+  - **Decision:** Landis, replacing Kevin Schillinger's decision of
+    2026-10-21 that the Train Controller slows after entry. Truth
+    proposal `fix/ctc-scrum-findings/20261210-1320-lower-limit-ahead-ctc-slows.md`.
+  - **Cost:** the whole Green schedule on the tests' railway finishes
+    at about 09:58 instead of 09:05.
+- **SCRUM-220: a notice no longer pushes the panels down.**
+  `ctc_ui/ui/Main.qml`: the notice banner is laid over the panels just
+  under the header, not in the column. Before, it took 56 px (86 on
+  Windows) as it appeared, and a click landed on the wrong control.
+- **SCRUM-221: a train at its destination reads "At destination".**
+  `ctc_ui/ctc_host.py` `_status()`: once it stands wholly in its
+  order's block, the same test as the stop list's "at stop". Before,
+  it read "En route".
+- **SCRUM-222: a held switch says why.** `CtcHost.switchDetail()` new
+  `held`, shown under "Commanded by CTC" in the Switch panel.
+  - With a train on a block that locks the switch: "Held normal: a
+    train is on block 16, which locks the switch until it leaves."
+  - Otherwise: "Not moved yet: the wayside still reports normal."
+- **Tests.**
+  - `test_ctc_host.py`: the held switch reason, and the destination
+    status.
+  - Realistic railway: new `overspeeds` (a train entering a block
+    over its limit) and
+    `test_no_train_enters_a_block_over_its_limit`.
+  - Realistic railway: a run through a switch the wayside set against
+    the CTC's own request for that train is now listed as the
+    wayside's (`trailed_by_wayside`, `Overrun.wayside_threw`), not
+    failed. With the slower speeds, G6 met the Track Controller SW's
+    loop guard for 1..12 throwing switch 28 normal ahead of it on 150,
+    and crept 0.2 m/s onto 28. That guard is the Track Controller SW
+    owner's.
+  - `test_ctc_next_block.py`: its expected speed includes the slower
+    blocks ahead.
+  - `test_ctc_stop_queue.py`: the refused-stop case moves to 65 and
+    66, since a train in 66 is now already down to 67's limit.
+  - `test_ctc_green_76.py`: the finish bound is 10:15.
+- **Checked, already fixed:**
+  - SCRUM-139: `77921f9`.
+  - SCRUM-140: `be27860` and `a6b3083`.
+  - SCRUM-142: `27dfcbb`, `STOP_REACTION_S`.
+  - SCRUM-144: `be27860` and `a6b3083`.
+  - SCRUM-145: `ba0de3c`.
+  - SCRUM-146: `2e238d2`.
+  - SCRUM-224: the two- and three-train Green scenarios
+    (`TRACK_OVERFLOW_MULTI_TRAIN=1`
+    `test_review_scenarios.py::test_green_scheduled_multiple_trains`)
+    pass.
+- **Answered:** SCRUM-143. The file's order is the visiting order
+  (Landis 2026-11-03), so the extra laps are by design.
+
 ## 2026-11-16 — Return to yard is queued like a station
 
 From Landis: return to yard "cancels all other queued stops and the

@@ -1620,34 +1620,64 @@ class StubCtcOffice:
         """The speed suggested for a train in ``block_id``, with the
         blocks ``ahead`` of it within its authority.
 
-        The lower of: a little under the block's speed limit (the
-        limit in whole m/s, rounded down, less
-        ``SUGGESTED_SPEED_MARGIN_MPS``), and the speed a full train can
-        stop from within the blocks ``ahead``, on their grades, under
-        the service brake, after running on ``STOP_REACTION_S`` at
-        that speed before braking (0 with none). The distance left in
-        the block
-        itself is not counted: which way it heads through it is not
-        known. For the
-        next block on a train's route, ``ahead`` is one block shorter
-        than for the block it is in (``suggested-speed``)."""
+        The lowest of:
+
+        - a little under the block's speed limit (the limit in whole
+          m/s, rounded down, less ``SUGGESTED_SPEED_MARGIN_MPS``);
+        - the speed a full train can stop from within the blocks
+          ``ahead``, on their grades, under the service brake, after
+          running on ``STOP_REACTION_S`` at that speed before braking
+          (0 with none);
+        - for each block ahead, the speed from which a full train,
+          after the same ``STOP_REACTION_S``, is down to that block's
+          posted limit by the time it enters it: a train learns a
+          block's limit only on entering it (SCRUM-141, Landis
+          2026-12-10; it replaces leaving the slowing to the Train
+          Controller after entry).
+
+        The distance left in the block itself is not counted: which way
+        it heads through it is not known. For the next block on a
+        train's route, ``ahead`` is one block shorter than for the block
+        it is in (``suggested-speed``)."""
         limit_kmh = self._layout.speed_limits_kmh[(line, block_id)]
         under_limit = max(0, int(limit_kmh / _KMH_PER_MPS)
                           - SUGGESTED_SPEED_MARGIN_MPS)
-        # The speed v a full train stops from within the blocks ahead,
-        # less what it covers at v in STOP_REACTION_S before the brake
-        # takes hold: v*T + v^2/(2b) = D, with b the length-weighted
-        # braking over those blocks.
-        distance = sum(self._layout.lengths_m[(line, block)]
-                       for block in ahead)
-        if distance <= 0:
+        ahead = tuple(ahead)
+        if not ahead:
             return 0
-        braking = sum(self._full_train_braking_mps2(line, block)
-                      * self._layout.lengths_m[(line, block)]
-                      for block in ahead) / distance
+        lengths = [self._layout.lengths_m[(line, block)] for block in ahead]
+        brakes = [self._full_train_braking_mps2(line, block)
+                  for block in ahead]
+        # Stop by the end of the last block ahead.
+        speed = self._slowed_from(sum(lengths), sum(
+            b * d for b, d in zip(brakes, lengths)), 0.0,
+            self._full_train_braking_mps2(line, block_id))
+        # Down to each block's limit by the time it enters it.
+        distance = weighted = 0.0
+        for block, length, brake in zip(ahead, lengths, brakes):
+            target = (self._layout.speed_limits_kmh[(line, block)]
+                      / _KMH_PER_MPS)
+            # One already at or under the limit need not brake at all.
+            speed = min(speed, max(target, self._slowed_from(
+                distance, weighted, target,
+                self._full_train_braking_mps2(line, block_id))))
+            distance += length
+            weighted += brake * length
+        return min(under_limit, max(0, int(speed)))
+
+    @staticmethod
+    def _slowed_from(distance: float, weighted: float, target: float,
+                     own_braking: float) -> float:
+        """The speed v from which a full train is down to ``target``
+        within ``distance`` metres, after running on at v for
+        ``STOP_REACTION_S``: v*T + (v^2 - target^2)/(2b) = distance.
+        ``b`` is the braking over those metres weighted by length
+        (``weighted`` is its sum of braking x length), or the train's
+        own block's when there are none."""
+        braking = weighted / distance if distance > 0 else own_braking
         lag = braking * STOP_REACTION_S
-        can_stop = int(-lag + math.sqrt(lag * lag + 2 * braking * distance))
-        return min(under_limit, can_stop)
+        return -lag + math.sqrt(lag * lag + target * target
+                                + 2 * braking * distance)
 
     def _full_train_braking_mps2(self, line: str, block_id: str) -> float:
         """How fast the service brake slows a full train in a block:

@@ -96,7 +96,16 @@ class _LineRun:
             [str(o) for o in self.result.overruns if o.past_ctc], [],
             self._why())
 
+    def test_no_train_enters_a_block_over_its_limit(self) -> None:
+        # SCRUM-141: a train learns a block's limit only on entering it,
+        # so the CTC has it down to that limit before then.
+        self.assertEqual(self.result.overspeeds, [], self._why())
+
     def test_no_collision_and_no_switch_run_through(self) -> None:
+        # A run through a switch the wayside set against the CTC's own
+        # request for that train is the wayside's (the Track Controller
+        # SW loop guard for 1..12 throws 28 ahead of a train on 150):
+        # listed in the summary, not failed here.
         self.assertEqual(self.result.collisions, [], self._why())
         self.assertEqual(self.result.trailed, [], self._why())
 

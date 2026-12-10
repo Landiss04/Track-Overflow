@@ -45,21 +45,33 @@ def _limit_mps(line: str, block_id: str) -> int:
 
 def _expected_speed(line: str, block_id: str,
                     ahead: tuple[str, ...]) -> int:
-    """The suggested speed for a block: a little under its limit, and
-    no faster than a train can stop from over the blocks ``ahead``,
-    running on ``STOP_REACTION_S`` before it brakes."""
-    distance = sum(_BLOCKS[(line, b)].length_m for b in ahead)
-    if not distance:
+    """The suggested speed for a block: a little under its limit, no
+    faster than a train can stop from over the blocks ``ahead``, and no
+    faster than it can be down to each block's limit by that block,
+    running on ``STOP_REACTION_S`` before it brakes (SCRUM-141)."""
+    if not ahead:
         return 0
-    braking = sum(
-        _BLOCKS[(line, b)].length_m
-        * (SERVICE_BRAKE_FORCE_N / FULL_TRAIN_MASS_KG + GRAVITY_MPS2
-           * math.sin(math.atan(_BLOCKS[(line, b)].grade_percent / 100)))
-        for b in ahead) / distance
-    lag = braking * STOP_REACTION_S
-    can_stop = int(-lag + math.sqrt(lag * lag + 2 * braking * distance))
+
+    def braking(block: str) -> float:
+        return (SERVICE_BRAKE_FORCE_N / FULL_TRAIN_MASS_KG + GRAVITY_MPS2
+                * math.sin(math.atan(_BLOCKS[(line, block)].grade_percent
+                                     / 100)))
+
+    def slowed(blocks: tuple[str, ...], target: float) -> float:
+        distance = sum(_BLOCKS[(line, b)].length_m for b in blocks)
+        rate = (sum(_BLOCKS[(line, b)].length_m * braking(b)
+                    for b in blocks) / distance
+                if distance else braking(block_id))
+        lag = rate * STOP_REACTION_S
+        return -lag + math.sqrt(lag * lag + target * target
+                                + 2 * rate * distance)
+
+    speed = slowed(ahead, 0.0)
+    for i, block in enumerate(ahead):
+        target = _BLOCKS[(line, block)].speed_limit_kmh / 3.6
+        speed = min(speed, max(target, slowed(ahead[:i], target)))
     return min(max(0, _limit_mps(line, block_id)
-                   - SUGGESTED_SPEED_MARGIN_MPS), can_stop)
+                   - SUGGESTED_SPEED_MARGIN_MPS), max(0, int(speed)))
 
 
 def _for(suggestions: tuple[TrainSuggestion, ...],

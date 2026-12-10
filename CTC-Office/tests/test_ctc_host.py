@@ -241,13 +241,47 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(host.setSwitch("Green", "12", 1), "")
         self.assertEqual(host.switchDetail("Green", "12"), {
             "normal": "12-13", "reverse": "1-13",
-            "reported": "—", "commanded": "reverse"})
+            "reported": "—", "commanded": "reverse", "held": ""})
         self.assertIn("08:30", host.dispatchTrain("T1", "Green", "65",
                                                   "8.30"))
         self.assertIn("has no block", host.closeBlock("Red", "150"))
         self.assertEqual(host.dispatchTrain("T1", "Green", "65", "08:30"),
                          "")
         self.assertEqual(module.snapshot().orders[0].arrival_s, 30600.0)
+
+    def test_a_held_switch_says_why(self) -> None:
+        # SCRUM-222: Red 15 commanded reverse, reported normal. A train on
+        # 16, its points block, holds it there; with 16 clear the wayside
+        # just has not moved it yet.
+        host, module, clock = _host()
+        host.setMaintenanceMode(True)
+        self.assertEqual(host.setSwitch("Red", "15", 1), "")
+        normal = [SwitchReport("Red", "15", "normal")]
+        _report(host, module, at("T1", "16", "Red"), switches=normal)
+        clock.clock.tick()
+        detail = host.switchDetail("Red", "15")
+        self.assertEqual((detail["reported"], detail["commanded"]),
+                         ("normal", "reverse"))
+        self.assertIn("block 16", detail["held"])
+        self.assertIn("locks the switch", detail["held"])
+        _report(host, module, at("T1", "18", "Red"), switches=normal)
+        clock.clock.tick()
+        self.assertIn("Not moved yet", host.switchDetail("Red", "15")["held"])
+        reverse = [SwitchReport("Red", "15", "reverse")]
+        _report(host, module, at("T1", "18", "Red"), switches=reverse)
+        clock.clock.tick()
+        self.assertEqual(host.switchDetail("Red", "15")["held"], "")
+
+    def test_a_train_at_its_destination_says_so(self) -> None:
+        # SCRUM-221: not "En route" once it stands in its destination.
+        host, module, clock = _host()
+        host.dispatchTrain("T1", "Green", "65", "")
+        _report(host, module, at("T1", "64"))
+        clock.clock.tick()
+        self.assertEqual(host.trainDetail("T1")["status"], "En route")
+        _report(host, module, at("T1", "65"))
+        clock.clock.tick()
+        self.assertEqual(host.trainDetail("T1")["status"], "At destination")
 
     def test_dispatch_preview(self) -> None:
         # Shown before Dispatch; nothing is ordered by it.
