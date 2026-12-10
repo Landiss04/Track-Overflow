@@ -268,6 +268,7 @@ class ConsoleBackend(QObject):
 
     @brake_note.setter
     def brake_note(self, text: str) -> None:
+        """Set the emergency-brake message for the selected train."""
         self.notes[self.selected] = text
 
     # ------------------------------------------------------- read side

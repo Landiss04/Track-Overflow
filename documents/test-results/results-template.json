@@ -1,0 +1,110 @@
+{
+ "module": "[Module name, e.g. Track Model]",
+ "module_subtitle": "[Short description, e.g. Track Model Module]",
+ "version": "1.0",
+ "date": "[YYYY-MM-DD the report was written]",
+ "prepared_by": "[Your name] ([Module] owner)",
+ "project": "ECE1140 Train Management System — Team 3 “Track Overflow”",
+ "project_short": "ECE1140 Train Management System",
+ "test_plan": "[Your test plan file name] v[version] ([date])",
+ "purpose": "This report records the execution of the [Module] Test Plan v[version] against the module on [branch]: what was run, how, the result of every test case with who ran it and when, the defects found and the requirements they affect. It is the WP3 executed test plan deliverable for the module.",
+ "environment": [
+  ["Date run", "[YYYY-MM-DD, start–end local time]"],
+  ["Machine", "[Computer name, Windows version, CPU, memory]"],
+  ["Toolchain", "[Python x.y.z, PySide6 x.y.z, pytest x.y.z (which venv)]"],
+  ["Display", "[Live window, or Qt offscreen with QT_QPA_FONTDIR=C:\\Windows\\Fonts]"],
+  ["Source", "[Branch @ commit hash tested]"],
+  ["Hardware", "[Raspberry Pi model and link, or None]"]
+ ],
+ "how_run": [
+  "[Automated module tests: the exact command and folder, e.g. from TrackModel/, python -m pytest tests]",
+  "[Integration tests: the exact files run from the repository root]",
+  "[Manual or scripted window cases: who drove the window, how, and where the screenshots are]",
+  "[Anything not run, and why]"
+ ],
+ "verdict": "[One paragraph: how many cases failed, blocked or were not run, which defects caused them, and whether any safety case failed. The report prints Passed. or Not passed. in front of this by itself.]",
+ "automated_totals": "[e.g. Module: 120 passed, 0 failed, 2 skipped. Integration: 30 passed.]",
+ "results_intro": "Result per case of the plan, with the tester and date. Evidence names what was observed; figures are in §7. Colours: green pass, red fail, amber blocked, grey not run.",
+ "items": [
+  {
+   "title": "[Test item name, as in your plan, e.g. Physics]",
+   "plan_ref": "plan §[section]",
+   "cases": [
+    {
+     "id": "[XX-01]",
+     "result": "PASS",
+     "evidence": "[What you saw, with numbers: e.g. 1/1 passed: test_launch_acceleration; or speed 12.2 mph after 8 s. Name the screenshot.]",
+     "tester": "[Who ran it]",
+     "date": "[YYYY-MM-DD]",
+     "requirements": ["FUNC-039"]
+    },
+    {
+     "id": "[XX-02]",
+     "result": "FAIL",
+     "evidence": "[What you saw instead of the expected output.] Failure: [why, and the Jira key].",
+     "tester": "[Who ran it]",
+     "date": "[YYYY-MM-DD]",
+     "requirements": ["FUNC-040"]
+    }
+   ]
+  },
+  {
+   "title": "[Next test item]",
+   "plan_ref": "plan §[section]",
+   "cases": [
+    {
+     "id": "[XX-03]",
+     "result": "BLOCKED",
+     "evidence": "[What prevented the run, e.g. waits on another module's fix (SCRUM-nnn).]",
+     "tester": "[Who]",
+     "date": "[YYYY-MM-DD]",
+     "requirements": ["FUNC-041"]
+    },
+    {
+     "id": "[XX-04]",
+     "result": "NOT RUN",
+     "evidence": "[Why it was not run, e.g. needs an operator at the live window.]",
+     "tester": "[Who would run it]",
+     "date": "[YYYY-MM-DD]",
+     "requirements": ["FUNC-041"]
+    },
+    {
+     "id": "[XX-05]",
+     "result": "FAIL",
+     "evidence": "[An earlier failure that was fixed.] Failure: [cause]. Fixed in [commit].",
+     "tester": "[Who]",
+     "date": "[YYYY-MM-DD]",
+     "requirements": ["FUNC-042"],
+     "superseded_by": "XX-06"
+    },
+    {
+     "id": "XX-06",
+     "result": "PASS",
+     "evidence": "[Retest of XX-05 after the fix: what you saw.]",
+     "tester": "[Who]",
+     "date": "[YYYY-MM-DD]",
+     "requirements": ["FUNC-042"]
+    }
+   ]
+  }
+ ],
+ "defects_intro": "Entered in Jira (project SCRUM). Severity: Critical (unsafe, no work-around), Major (wrong behaviour of a requirement), Minor (work-around, environment or test fault), Cosmetic.",
+ "defects": [
+  {"id": "D1", "severity": "[Major]", "description": "[SCRUM-nnn: what is wrong and what it affects.]", "cases": "[XX-02]", "owner": "[Name]"}
+ ],
+ "requirements": [
+  {"id": "FUNC-039", "feature": "[Requirement text from the SRS]"},
+  {"id": "FUNC-040", "feature": "[Requirement text]"},
+  {"id": "FUNC-041", "feature": "[Requirement text]"},
+  {"id": "FUNC-042", "feature": "[Requirement text]"}
+ ],
+ "risks": [
+  {"id": "R1", "risk": "[A risk from your plan]", "status": "[Open / Mitigated / Closed]", "note": "[What this run showed about it]"}
+ ],
+ "evidence_intro": "[Where the screenshots came from (live or offscreen, window size) and where the raw results (JUnit XML, logs, scripts) are kept.]",
+ "figures": [],
+ "approvals": [
+  {"name": "[Module owner]", "role": "[Module] owner, tester", "date": "[YYYY-MM-DD]"},
+  {"name": "Landis Strohecker", "role": "QA lead, reviewer", "date": "Pending"}
+ ]
+}

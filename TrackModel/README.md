@@ -88,8 +88,9 @@ completed process integration:
 
 Ticket sales go to the CTC Office directly, as `(count, station)` pairs: the
 tickets sold this tick. The Track Model keeps no running total and
-sends none. Sales are time-based: about 12 tickets per simulated minute
-per station (`TrackConfig.tickets_per_minute`), the chance of a sale each
+sends none. Sales are time-based: a base rate of about 0.2 tickets per
+simulated minute per station, scaled by the trains on the line and the
+wait at the station (`TrackConfig.tickets_per_minute`), the chance of a sale each
 tick being derived from the tick length so the rate holds at any tick. The CTC Office reads everything else (occupancy, device state)
 through the Track Controller.
 

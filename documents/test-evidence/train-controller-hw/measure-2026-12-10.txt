@@ -1,0 +1,28 @@
+== speed 1
+The system as wired, one train (G1:Green:73), at 1x, 0 bytes of filler per stub reply
+  front end:       headless
+  hardware Pis:    track-controller-hw process, train-controller-hw process
+  startup:         2.88 s until every module was ready
+  measured:        30.03 s real time
+  ready to step:   100.77 ms until first STEP
+  ticks:           301 of 300 due
+  speed achieved:  1.00x
+  round trip (ms): mean 10.19, median 9.69, p95 14.68, p99 17.83, max 35.01
+  budget per tick: 100 ms
+  ticks slipped:   0 in 0 slips
+  late replies:    0
+  harness CPU:     4% of one core
+== speed 10
+The system as wired, one train (G1:Green:73), at 10x, 0 bytes of filler per stub reply
+  front end:       headless
+  hardware Pis:    track-controller-hw process, train-controller-hw process
+  startup:         3.64 s until every module was ready
+  measured:        30.13 s real time
+  ready to step:   11.77 ms until first STEP
+  ticks:           2012 of 3013 due
+  speed achieved:  6.68x
+  round trip (ms): mean 12.64, median 12.33, p95 16.41, p99 19.88, max 133.92
+  budget per tick: 10 ms
+  ticks slipped:   950 in 1 slips
+  late replies:    0
+  harness CPU:     35% of one core

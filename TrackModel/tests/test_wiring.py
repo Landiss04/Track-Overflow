@@ -430,11 +430,11 @@ def test_ticket_sales_are_reproducible_with_a_seed() -> None:
 
 
 def test_ticket_rate_holds_at_any_tick_length() -> None:
-    """Check sales are time-based: the default 12 a minute per station
+    """Check sales are time-based: 12 a minute per station
     holds whether the tick is 0.1 s or 0.5 s (TM-1). Measured over the
     first minute, before the wait at a station changes the rate."""
     for dt in (0.1, 0.5):
-        model = make_model(12.0, seed=3)   # the default rate
+        model = make_model(12.0, seed=3)
         sold: dict[str, int] = {}
         for _ in range(round(60 / dt)):
             for station, count in model.step(

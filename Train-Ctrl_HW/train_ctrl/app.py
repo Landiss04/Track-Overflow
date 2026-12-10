@@ -83,10 +83,16 @@ def run_bench(auto_gain: bool = False) -> int:
     consoles: dict[int, tuple[QQmlContext, str, Any]] = {}
 
     def console_window(name: str) -> QWindow:
+        """Find an open console window by its object name."""
         return next(w for w in app.topLevelWindows()
                     if w.objectName() == name)
 
     def open_console(backend: ConsoleBackend) -> None:
+        """Show the console for one backend, creating it the first time.
+
+        Each variant (HW, SW) has one console window, named
+        ``console-HW`` or ``console-SW``, kept for the rest of the run.
+        """
         if id(backend) not in consoles:
             context = QQmlContext(root, root)
             context.setContextProperty("controller", backend)

@@ -103,7 +103,7 @@ WAIT_PEAK_FACTOR = 1.5
 WAIT_GIVE_UP_FACTOR = 0.5
 #: PROVISIONAL: most people waiting at one station. Past this, no more
 #: tickets sell until a train takes some.
-MAX_WAITING = 300
+MAX_WAITING = 50
 #: PROVISIONAL: a train that has not moved for this long adds no supply.
 IDLE_NO_SUPPLY_S = 120.0
 #: Failures that cut the block's track circuit.
