@@ -111,7 +111,8 @@ def clock(seconds: float) -> str:
             f"{seconds % 60:02d}")
 
 
-# ---------------------------------------------------------------- records
+# ----------------------------------------------------------------
+# records
 
 
 @dataclass(frozen=True)
@@ -155,10 +156,10 @@ class Freeze:
     """Two trains standing in neighbouring blocks. The CTC never lets
     that happen (``keep_gap``: one empty block between trains), so one
     of them has run past its authority; and a wayside holds a train with
-    an occupied neighbour (Red's ``AUTH_n``; Green's ``AUTH_n`` holds one
-    whose next block is occupied), so neither may move again. ``why_a``
-    and ``why_b`` say what held each when it was found: the CTC's
-    authority, and whether the wayside zeroed its suggestion."""
+    an occupied neighbour (Red's ``AUTH_n``; Green's ``AUTH_n`` holds
+    one whose next block is occupied), so neither may move again.
+    ``why_a`` and ``why_b`` say what held each when it was found: the
+    CTC's authority, and whether the wayside zeroed its suggestion."""
 
     start_s: float
     train_a: str
@@ -270,7 +271,8 @@ class Result:
         return "\n".join(lines)
 
 
-# ---------------------------------------------------------------- waysides
+# ----------------------------------------------------------------
+# waysides
 
 
 class _Wayside:
@@ -327,7 +329,8 @@ class _Wayside:
 
 
 class RedHwWayside(_Wayside):
-    """The HW Track Controller with the three Red integration programs."""
+    """The HW Track Controller with the three Red integration
+    programs."""
 
     line = "Red"
 
@@ -430,7 +433,8 @@ class GreenSwWayside(_Wayside):
         return circuits, commands
 
 
-# ---------------------------------------------------------------- railway
+# ----------------------------------------------------------------
+# railway
 
 
 class RealisticRailway:
@@ -748,8 +752,8 @@ class RealisticRailway:
         else:
             target = self._stop_speed(train, auth, float(speed_cmd))
         if v > target + 1e-6:
-            # The brake comes on ``reaction_s`` after it is first wanted;
-            # this tick runs from ``now - dt``.
+            # The brake comes on ``reaction_s`` after it is first
+            # wanted; this tick runs from ``now - dt``.
             if train.brake_wanted_since is None:
                 train.brake_wanted_since = self.now - self.dt
             if (self.now - self.dt - train.brake_wanted_since
@@ -893,7 +897,8 @@ class RealisticRailway:
 
     def _describe(self) -> list[str]:
         """What every train on the line is doing, and waiting for."""
-        lines = [f"nothing moved since {clock(SIMULATION_START_S + self._last_progress)}"]
+        since = clock(SIMULATION_START_S + self._last_progress)
+        lines = [f"nothing moved since {since}"]
         runs = {r.train_id: r for r in self._snap.scheduled_runs}
         for train in sorted(self.trains.values(),
                             key=lambda t: int(t.train_id[1:])):

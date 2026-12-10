@@ -244,7 +244,8 @@ class ReleaseTest(unittest.TestCase):
         # 63 clear, but T2 in 64 is next to it.
         self.assertEqual(_released(_step(ctc, "64")), [])
         self.assertEqual(_released(_step(ctc, "64", "65")), [])
-        # One block clear behind T2, and its authority runs on from there.
+        # One block clear behind T2, and its authority runs on from
+        # there.
         self.assertEqual(_released(_step(ctc, "65")), [("T1", "Green")])
 
     def test_a_released_train_holds_its_exit_block(self) -> None:

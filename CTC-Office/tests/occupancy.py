@@ -69,14 +69,16 @@ def own_block(suggestions: Iterable[TrainSuggestion],
               train_id: str = "T1") -> TrainSuggestion:
     """A train's suggestion for the block it is in. While its authority
     is at least 1 it also has one for the next block on its route, with
-    authority one less (``suggested-speed``, ``suggested-authority``)."""
+    authority one less (``suggested-speed``,
+    ``suggested-authority``)."""
     return max((s for s in suggestions if s.train_id == train_id),
                key=lambda s: s.authority_blocks)
 
 
 def ready_office() -> StubCtcOffice:
     """A CTC Office whose Track Controller has reported every line ready
-    (staged, so no time has passed): one a train can be dispatched on."""
+    (staged, so no time has passed): one a train can be dispatched
+    on."""
     ctc = StubCtcOffice()
     ctc.stage_inputs(reports())
     return ctc

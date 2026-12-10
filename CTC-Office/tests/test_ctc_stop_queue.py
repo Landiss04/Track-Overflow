@@ -157,7 +157,8 @@ class AdvanceTest(unittest.TestCase):
         # Not there yet: no dwell counts.
         _wait(ctc, 2 * DWELL_S, at("T1", "64"))
         self.assertEqual(_stops(ctc), ["65", "73", "77"])
-        # Stopped at Glenbury: on to Dormont after the dwell, not before.
+        # Stopped at Glenbury: on to Dormont after the dwell, not
+        # before.
         _stop(ctc, "T1", "65")
         _wait(ctc, DWELL_S - 2, at("T1", "65"))
         self.assertEqual(_order(ctc), "65")
@@ -570,9 +571,9 @@ def _drive(line: str, stops: list[str], reorder: bool = False,
     """One manual train given ``stops`` on ``line`` of the realistic
     railway (``realistic_railway``: real waysides, trains that take time
     to stop). Returns what happened: ``(time, "stopped", block)`` each
-    time it comes to a stand at its stop, ``(time, "order", block)`` each
-    time its order changes. With ``reorder``, once it is on its way to
-    its second stop the third is moved ahead of it."""
+    time it comes to a stand at its stop, ``(time, "order", block)``
+    each time its order changes. With ``reorder``, once it is on its way
+    to its second stop the third is moved ahead of it."""
     ctc = ready_office()
     railway = RealisticRailway(ctc, line)
     train_id = f"{line[0]}1"
@@ -633,12 +634,13 @@ class RealisticRailwayTest(unittest.TestCase):
 
     def test_a_stop_it_cannot_stop_for_is_refused_and_never_overrun(
             self) -> None:
-        # G1 runs for Mt Lebanon (77) at full speed; in 65 the dispatcher
-        # moves block 66, just ahead, to the top. A full train stops in
-        # 66's 200 m, after the 3 s it runs on before braking, only from
-        # 17 m/s or less: going faster it is refused, and it runs on to
-        # 77 first. (Not 67 from 66: since SCRUM-141 a train is already
-        # down to 67's 11 m/s limit in 66, and could stop there.)
+        # G1 runs for Mt Lebanon (77) at full speed; in 65 the
+        # dispatcher moves block 66, just ahead, to the top. A full
+        # train stops in 66's 200 m, after the 3 s it runs on before
+        # braking, only from 17 m/s or less: going faster it is refused,
+        # and it runs on to 77 first. (Not 67 from 66: since SCRUM-141 a
+        # train is already down to 67's 11 m/s limit in 66, and could
+        # stop there.)
         ctc = ready_office()
         railway = RealisticRailway(ctc, "Green")
         ctc.queue_stop("G1", "Green", "77")

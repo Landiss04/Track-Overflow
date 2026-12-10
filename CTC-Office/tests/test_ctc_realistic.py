@@ -1,4 +1,5 @@
-"""Whole schedule_v4 lines on a realistic railway (``realistic_railway``).
+"""Whole schedule_v4 lines on a realistic railway
+(``realistic_railway``).
 
 Each line's ten runs are dispatched by the CTC Office through the real
 waysides (Red: the HW Track Controller with the integration PLC

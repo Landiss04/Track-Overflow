@@ -4,9 +4,9 @@ Authority is the number of blocks ahead of a train's current block that
 it may still enter (decision D013, proposed on ``ctc-interfacing``). The
 CTC recomputes it every step: the count runs along the train's route
 toward its destination and ends at the earliest of the destination, the
-block before the first closed block, and the
-block before a switch not reported set for the route
-(``authority-stops-before-obstruction``, proposed on ``ctc-interfacing``),
+block before the first closed block, and the block before a switch not
+reported set for the route (``authority-stops-before-obstruction``,
+proposed on ``ctc-interfacing``),
 or a block further back where that block would lock the switch: the one
 the switch is listed on, or its points block (``locking_blocks``).
 No block is within two trains' authorities (``exclusive-authority``):
@@ -145,7 +145,8 @@ class TrackGraph:
             block.block_id: frozenset(block.next_blocks)
             for block in line.blocks if block.next_blocks is not None}
 
-        # switch -> the blocks a train locks it from (``locking_blocks``).
+        # switch -> the blocks a train locks it from
+        # (``locking_blocks``).
         self._locking: dict[str, frozenset[str]] = {}
         switches: list[tuple[str, list[tuple[str, str]]]] = []
         far_ends: set[str] = set()
@@ -249,7 +250,8 @@ class TrackGraph:
         return self._locking.get(switch_id, frozenset())
 
     def end(self, block_id: str, neighbor: str) -> str:
-        """The end of ``block_id`` ("low" or "high") ``neighbor`` joins."""
+        """The end of ``block_id`` ("low" or "high") ``neighbor``
+        joins."""
         return self._ends[(block_id, neighbor)]
 
     def can_run(self, here: str, after: str) -> bool:

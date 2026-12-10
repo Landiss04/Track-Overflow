@@ -83,7 +83,8 @@ class StubModuleTest(unittest.TestCase):
         out = ctc.step(DT_S, reports())
         self.assertEqual(out.track_controller.suggestions, ())
         self.assertEqual(out.new_trains, (NewTrain("T1", "Green"),))
-        # Green 63, the yard exit, becomes occupied: T1 has left the yard.
+        # Green 63, the yard exit, becomes occupied: T1 has left the
+        # yard.
         out = ctc.step(DT_S, reports(occupied=[("Green", "63")]))
         self.assertEqual(out.new_trains, ())
         suggestion = own_block(out.track_controller.suggestions)
@@ -118,7 +119,8 @@ class StubModuleTest(unittest.TestCase):
     def test_blocks_are_checked_against_the_layout(self) -> None:
         ctc = ready_office()
         ctc.set_maintenance_mode(True)
-        # Red has 76 blocks, Green 150: the same number, different lines.
+        # Red has 76 blocks, Green 150: the same number, different
+        # lines.
         ctc.set_block_closed("Green", "150", True)
         for line, block in (("Red", "150"), ("Blue", "1"), ("Green", "")):
             with self.subTest(line=line, block=block):

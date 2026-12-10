@@ -95,8 +95,8 @@ class AuthoritySafetyTest(unittest.TestCase):
 
 
 class TrackControllerReadyTest(unittest.TestCase):
-    """The waysides are vital: the CTC sends the Track Controller nothing
-    until it reports ready (a PLC program on every wayside)."""
+    """The waysides are vital: the CTC sends the Track Controller
+    nothing until it reports ready (a PLC program on every wayside)."""
 
     def _set_up(self) -> StubCtcOffice:
         # T1 out of the yard on Green 63 toward 65; a closure and a

@@ -2,9 +2,10 @@
 
 Switch 76 is '76-77;77-101': normal 76 to 77, reverse 77 to 101 (77 is
 its points block and Mt Lebanon station). Section N (77 to 85) is a
-two-way zone: trains go up it, round the one-way loop 86 to 100, and come
-back down it and out through 76 reverse to 101. These tests put trains
-where they would be and check what the scheduler and the model make of
+two-way zone: trains go up it, round the one-way loop 86 to 100, and
+come back down it and out through 76 reverse to 101. These tests put
+trains where they would be and check what the scheduler and the model
+make of
 it: authorities, hold reasons, route requests and run statuses.
 
 Facts about the Green wayside that the CTC cannot see are written into
@@ -41,7 +42,6 @@ from tests.occupancy import at, ready_office, step_at  # noqa: E402
 from tests.test_ctc_scheduler import (  # noqa: E402
     GREEN_ORDER,
     SCHEDULE,
-    _GRAPHS,
     _Railway,
     _loaded,
 )
@@ -66,7 +66,8 @@ def _limit(ctc: StubCtcOffice, train_id: str):
 
 
 def _requests(ctc: StubCtcOffice) -> dict[str, str]:
-    """The Green switch positions the CTC asks the Track Controller for."""
+    """The Green switch positions the CTC asks the Track Controller
+    for."""
     return {c.switch_id: c.position
             for c in ctc.snapshot().outputs.track_controller.route_requests
             if c.line == "Green"}
@@ -84,7 +85,8 @@ def _plans(ctc: StubCtcOffice):
 
 def _down_in_n(ctc: StubCtcOffice, block: str = "80",
                train_id: str = "G1") -> None:
-    """``train_id`` coming back down N at ``block`` on its way to 105."""
+    """``train_id`` coming back down N at ``block`` on its way to
+    105."""
     path = _plans(ctc)[train_id].path
     ctc._auto.progress[train_id] = Progress(
         EN_ROUTE, GREEN_ORDER.index("105"),
@@ -110,8 +112,8 @@ def _done_at_dormont(ctc: StubCtcOffice, train_id: str) -> None:
 
 
 def _in_the_loop(ctc: StubCtcOffice, train_id: str, block: str) -> None:
-    """``train_id`` sent up N and round the loop, now at ``block`` in it,
-    heading for 105."""
+    """``train_id`` sent up N and round the loop, now at ``block`` in
+    it, heading for 105."""
     auto = ctc._auto
     plan = _plans(ctc)[train_id]
     back = [s for s in auto._spans[train_id] if s[0] == "77"][1]
@@ -249,8 +251,8 @@ class UpTrainsFollowingTest(unittest.TestCase):
         self.assertEqual(_requests(ctc).get("76"), "normal")
 
     def test_follower_closes_up_as_the_leader_goes(self) -> None:
-        # G1 on 76: G2 on 74 stays; G1 on 77: G2 may go to 75, leaving 76
-        # empty.
+        # G1 on 76: G2 on 74 stays; G1 on 77: G2 may go to 75, leaving
+        # 76 empty.
         ctc = self._two_up("76", "74")
         self.assertEqual(_limit(ctc, "G2").blocks, 0)
         step_at(ctc, at("G1", "77"), at("G2", "74"), switches=_normal())
@@ -297,7 +299,8 @@ class ReturningTrainTest(unittest.TestCase):
 
     def _g4_waiting_g3_up_in_n_g5_at_73(self) -> StubCtcOffice:
         # G3 is up N (at 80) for Poplar, so G4, round the loop, waits at
-        # 99; G5 is done at Dormont and would go up N for the first time.
+        # 99; G5 is done at Dormont and would go up N for the first
+        # time.
         ctc = _loaded()
         step_at(ctc)
         auto = ctc._auto
@@ -361,10 +364,10 @@ class ReturningTrainTest(unittest.TestCase):
 
 class GiveWayTest(unittest.TestCase):
     """A train sent up N but not in it yet gives its pass up to a train
-    that starts waiting at 99 to come back, if it can still stop short of
-    N. One that cannot keeps it: cut off on 75 at speed, it ran on onto
-    76, where the switch the waiting train needs reverse is locked under
-    it (full-system run, 2026-11-12)."""
+    that starts waiting at 99 to come back, if it can still stop short
+    of N. One that cannot keeps it: cut off on 75 at speed, it ran on
+    onto 76, where the switch the waiting train needs reverse is locked
+    under it (full-system run, 2026-11-12)."""
 
     def _g3_up_at(self, block: str) -> StubCtcOffice:
         """G3 sent up N to Mt Lebanon and at ``block``; then G4, round
@@ -503,11 +506,12 @@ class LoopCapTest(unittest.TestCase):
 
     def test_new_entries_wait_while_76_to_100_would_hold_over_five(
             self) -> None:
-        # With six trains in 76 to 100 the Green wayside zeroes the train
-        # on 75 whatever authority the CTC gives it, and the CTC cannot
-        # see that: given its pass into N, that train would hold N, which
-        # the trains round the loop wait for. The cap of four keeps the
-        # CTC from ever sending it.
+        # With six trains in 76 to 100 the Green wayside zeroes the
+        # train on 75 whatever authority the CTC gives it, and the CTC
+        # cannot
+        # see that: given its pass into N, that train would hold N,
+        # which the trains round the loop wait for. The cap of four
+        # keeps the CTC from ever sending it.
         ctc = self._loop_with(6)
         self.assertEqual(_status(ctc, "G8"), HELD)
         self.assertEqual(ctc._auto.hold_at("G8"), "75")
@@ -515,10 +519,10 @@ class LoopCapTest(unittest.TestCase):
 
 class _Green76Railway(_Railway):
     """The Green line as the Track Model and wayside make it, for the
-    parts the CTC depends on at 76: every switch is set only to the CTC's
-    request and never while a block that locks it is occupied; the train
-    on 75 is held (zero speed, and it does not go on) while more than
-    ``WAYSIDE_LIMIT`` of the blocks 76 to 100 are occupied."""
+    parts the CTC depends on at 76: every switch is set only to the
+    CTC's request and never while a block that locks it is occupied; the
+    train on 75 is held (zero speed, and it does not go on) while more
+    than ``WAYSIDE_LIMIT`` of the blocks 76 to 100 are occupied."""
 
     def __init__(self, ctc: StubCtcOffice) -> None:
         super().__init__(ctc, "Green")
@@ -577,8 +581,9 @@ class _Green76Railway(_Railway):
 
 
 class FullGreenScheduleTest(unittest.TestCase):
-    """All ten Green runs of schedule_v4, with the CTC and a railway that
-    obeys the wayside's rules at 76 and nothing else between them."""
+    """All ten Green runs of schedule_v4, with the CTC and a railway
+    that obeys the wayside's rules at 76 and nothing else between
+    them."""
 
     DT = 4.0
     #: Latest finish: 10:15, in seconds after the 05:00 start. Since
@@ -613,7 +618,7 @@ class FullGreenScheduleTest(unittest.TestCase):
             if cls.problem is not None:
                 break
             cls.elapsed_s += cls.DT
-                    # The schedule is planned again when it starts.
+            # The schedule is planned again when it starts.
             auto = cls.ctc._auto
             if cls.room is None:
                 cls.room = auto._loop_room(

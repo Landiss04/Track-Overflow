@@ -86,6 +86,7 @@ class Tracked:
 
     @property
     def head(self) -> str:
+        """The block the train's head is in."""
         return self.blocks[-1]
 
 
@@ -136,8 +137,8 @@ class TrainTracker:
         self._now_s = 0.0
 
     def place(self, train_id: str, line: str, block_id: str) -> None:
-        """Track a train at a block, standing at its start: for tests and
-        for seeding a scenario."""
+        """Track a train at a block, standing at its start: for tests
+        and for seeding a scenario."""
         self.trains[train_id] = Tracked(line, (block_id,))
         self.lost.discard(train_id)
         self.failures.discard((line, block_id))

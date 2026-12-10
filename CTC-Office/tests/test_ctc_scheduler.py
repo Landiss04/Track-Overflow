@@ -219,8 +219,8 @@ class ZoneTest(unittest.TestCase):
             {str(n) for n in range(13, 29)},
             {str(n) for n in range(77, 86)}])
         # Red: out from 16 to 52 and back, but out on the main line and
-        # back on the sidings beside 28 to 32 and 39 to 43, which are one
-        # way each; so is the loop 53 to 66.
+        # back on the sidings beside 28 to 32 and 39 to 43, which are
+        # one way each; so is the loop 53 to 66.
         red: dict[str, set[str]] = {}
         for block, zone in zones["Red"].items():
             red.setdefault(zone, set()).add(block)
@@ -245,8 +245,8 @@ class ZoneTest(unittest.TestCase):
     def _waiting_at_99_and_g9_in_yard(self):
         # G4 waits round the 86-100 loop (at 99) to come back through
         # N; G9 was ordered out through N before G4 got there and is
-        # still in the yard: the state the schedule v4 run locked in.
-        # As the file lists it, G9's first stop (Pioneer, 2) is beyond N.
+        # still in the yard: the state the schedule v4 run locked in. As
+        # the file lists it, G9's first stop (Pioneer, 2) is beyond N.
         auto = _loaded(schedule=SCHEDULE)._auto
         plan = auto._plan["G4"]
         back = [s for s in auto._spans["G4"] if s[0] == "77"][1]
@@ -349,8 +349,8 @@ class ZoneTest(unittest.TestCase):
         return ctc
 
     def test_no_pass_onto_one_way_track_with_no_room(self) -> None:
-        # R4 and R5 are up on the main line beside the 67-71 siding (39 to
-        # 43), which holds two a block apart. R6, coming up to Steel
+        # R4 and R5 are up on the main line beside the 67-71 siding (39
+        # to 43), which holds two a block apart. R6, coming up to Steel
         # Plaza (35) in 33..38, would stand in 33..38 with nowhere to go
         # on to: it waits short of it, at 31. Once R5 is on into 44..52,
         # it goes.
@@ -379,10 +379,10 @@ class ZoneTest(unittest.TestCase):
         self.assertIsNone(ctc._auto.hold_at("R6"))
 
     def test_a_train_that_has_turned_waits_round_the_loop(self) -> None:
-        # R1 would come back down 44..52 past R2: it is given its order on
-        # to Shadyside (7), but its authority stops at 65, round the loop
-        # (in at 53, out from 66) a block short of 66 (by switch 52),
-        # where it waits. It is held only once it waits there.
+        # R1 would come back down 44..52 past R2: it is given its order
+        # on to Shadyside (7), but its authority stops at 65, round the
+        # loop (in at 53, out from 66) a block short of 66 (by switch
+        # 52), where it waits. It is held only once it waits there.
         ctc = self._r1_turned()
         step_at(ctc, at("R1", "60", "Red"), at("R2", "46", "Red"),
                 dt=DWELL_S)
@@ -617,12 +617,13 @@ class HarnessTimeTest(unittest.TestCase):
 
 class _Railway:
     """A stand-in for the rest of the system, for a whole run, as the
-    harness will be: each train the CTC releases (``new_trains``) is
-    put at its line's yard exit block, trains run at their suggested
-    speed within their authority (holding both blocks for one step as
-    they cross a boundary), the waysides throw switches for the trains'
+    harness will be: each train the CTC releases (``new_trains``) is put
+    at its line's yard exit block, trains run at their suggested speed
+    within their authority (holding both blocks for one step as they
+    cross a boundary), the waysides throw switches for the trains'
     routes where no train is on them or authorized over them, and each
-    train the CTC retires (``retired_trains``) is taken off the track."""
+    train the CTC retires (``retired_trains``) is taken off the
+    track."""
 
     def __init__(self, ctc: StubCtcOffice, line: str) -> None:
         self.ctc = ctc
@@ -790,11 +791,11 @@ class EndToEndTest(unittest.TestCase):
         self._run_line("Red", ("1", "2", "3"))
 
     def test_all_red_runs_pass_at_the_sidings(self) -> None:
-        # All ten, three minutes apart: out on the main line, back on the
-        # sidings beside 28 to 32 and 39 to 43, passing there. With one
-        # zone from 16 to 52 they went one at a time, the last done at
-        # 10:27; nor may the sidings and the main line beside them fill
-        # up both ways at once (all ten stood still at 06:00).
+        # All ten, three minutes apart: out on the main line, back on
+        # the sidings beside 28 to 32 and 39 to 43, passing there. With
+        # one zone from 16 to 52 they went one at a time, the last done
+        # at 10:27; nor may the sidings and the main line beside them
+        # fill up both ways at once (all ten stood still at 06:00).
         self._run_line("Red", tuple(str(n) for n in range(1, 11)))
         snap = self.ctc.snapshot()
         self.assertLess(snap.elapsed_s, 2 * 3600)

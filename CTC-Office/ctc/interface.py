@@ -63,6 +63,7 @@ class BlockOccupancy:
 
 @dataclass(frozen=True, slots=True)
 class SwitchReport:
+    """A switch's position, as the wayside reports it."""
     line: str
     switch_id: str
     position: SwitchPosition
@@ -70,6 +71,7 @@ class SwitchReport:
 
 @dataclass(frozen=True, slots=True)
 class CrossingReport:
+    """A crossing's state, as the wayside reports it."""
     line: str
     crossing_id: str
     state: CrossingState
@@ -135,6 +137,7 @@ class TrackModelInputs:
 
 @dataclass(frozen=True, slots=True)
 class CtcInputs:
+    """Everything the CTC Office reads in one step."""
     track_controller: TrackControllerInputs = TrackControllerInputs()
     track_model: TrackModelInputs = TrackModelInputs()
 
@@ -243,6 +246,7 @@ class RetiredTrain:
 
 @dataclass(frozen=True, slots=True)
 class CtcOutputs:
+    """Everything the CTC Office sends in one step."""
     track_controller: TrackControllerOutputs = TrackControllerOutputs()
     # Clock speedup command, for the central harness to relay to every
     # module so all run at one speed: True for 10x, False for 1x.
@@ -441,7 +445,8 @@ class CtcOffice(Protocol):
         ...
 
     def validate_inputs(self, inputs: CtcInputs) -> None:
-        """Raise if ``step`` would reject these inputs. No side effects."""
+        """Raise if ``step`` would reject these inputs. No side
+        effects."""
         ...
 
     def stage_inputs(self, inputs: CtcInputs) -> None:
@@ -537,7 +542,8 @@ class CtcOffice(Protocol):
         ...
 
     def set_clock_paused(self, paused: bool) -> None:
-        """Command the shared clock to pause (True) or resume (False)."""
+        """Command the shared clock to pause (True) or resume
+        (False)."""
         ...
 
     def load_schedule(self, schedule: Schedule) -> None:

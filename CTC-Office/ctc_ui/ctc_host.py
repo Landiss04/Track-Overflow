@@ -431,7 +431,8 @@ class CtcHost(QObject):
             self._server.push()
 
     def _notify_notices(self) -> None:
-        """Make the panels re-read the notices, whatever was last sent."""
+        """Make the panels re-read the notices, whatever was last
+        sent."""
         self._shown.pop("notices", None)
         self.noticesChanged.emit()
 
@@ -454,10 +455,12 @@ class CtcHost(QObject):
 
     @Property(list, constant=True)
     def lineNames(self) -> list[str]:  # noqa: N802
+        """The lines of the loaded layout, by name."""
         return list(self._layout)
 
     @Slot(str, result=list)
     def blockOptions(self, line: str) -> list[str]:  # noqa: N802
+        """Every block ID on ``line``, for a block picker."""
         layout_line = self._layout.get(line)
         if layout_line is None:
             return []
@@ -465,6 +468,7 @@ class CtcHost(QObject):
 
     @Slot(str, result=list)
     def switchOptions(self, line: str) -> list[dict[str, str]]:  # noqa
+        """Every switch on ``line``, with its legs."""
         layout_line = self._layout.get(line)
         if layout_line is None:
             return []
@@ -476,6 +480,7 @@ class CtcHost(QObject):
 
     @Slot(str, result=list)
     def stationOptions(self, line: str) -> list[dict[str, str]]:  # noqa
+        """Every station block on ``line``, named."""
         layout_line = self._layout.get(line)
         if layout_line is None:
             return []
@@ -636,8 +641,8 @@ class CtcHost(QObject):
         """A train's route for the Selected train panel.
 
         ``chips``: its own block, then the blocks within authority (the
-        first ``ROUTE_CHIPS``, then ``{more: n}`` for the rest), then the
-        block the authority stops before, if a block stops it; each
+        first ``ROUTE_CHIPS``, then ``{more: n}`` for the rest), then
+        the block the authority stops before, if a block stops it; each
         ``{block, occupancy}`` for a TrackBlock (style guide 6.4).
         ``summary``: one line on the rest of the way.
         """
@@ -689,7 +694,8 @@ class CtcHost(QObject):
     def trainOptions(self, line: str) -> list[dict[str, str]]:  # noqa
         """Trains on a line, then a new train with the next free ID,
         named as the schedule names its runs: the line's initial and a
-        number, not one a run of the loaded schedule has or will have."""
+        number, not one a run of the loaded schedule has or will
+        have."""
         snap = self._module.snapshot()
         known = self._train_lines(snap)
         options = [{"value": train_id, "text": train_id}
@@ -704,7 +710,8 @@ class CtcHost(QObject):
         options.append({"value": new_id, "text": f"New train ({new_id})"})
         return options
 
-    # -- Track state ----------------------------------------------------
+    # -- Track state
+    # ----------------------------------------------------
 
     @Property(dict, notify=blockStatesChanged)
     def blockStates(self) -> dict[str, str]:  # noqa: N802
@@ -722,7 +729,8 @@ class CtcHost(QObject):
 
     @Property(list, notify=mapTrainsChanged)
     def mapTrains(self) -> list[dict[str, Any]]:  # noqa: N802
-        """Trains to draw on the map: ``{train, line, block, fraction}``.
+        """Trains to draw on the map: ``{train, line, block,
+        fraction}``.
 
         A train the module is following sits at the middle of its head
         block (where in the block is not known); the block behind it,
@@ -828,6 +836,7 @@ class CtcHost(QObject):
 
     @Property(int, notify=switchCommandCountChanged)
     def switchCommandCount(self) -> int:  # noqa: N802
+        """How many switches the dispatcher commands."""
         return self._view("switchCommandCount")
 
     def _view_switchCommandCount(  # noqa: N802
@@ -838,7 +847,8 @@ class CtcHost(QObject):
 
     def _view_throughput(self, snap: CtcSnapshot) -> dict[str, str]:
         """Tickets per hour on each line since the simulation started,
-        keyed by line name; a dash until a simulated minute has passed."""
+        keyed by line name; a dash until a simulated minute has
+        passed."""
         hours = snap.elapsed_s / 3600
         sold = {line: 0 for line in sorted(self._layout)}
         for station, tickets in snap.tickets_sold.items():
@@ -849,6 +859,7 @@ class CtcHost(QObject):
 
     @Property(dict, notify=throughputChanged)
     def throughput(self) -> dict[str, str]:
+        """Tickets per hour on each line since 05:00."""
         return self._view("throughput")
 
     # -- Notices ------------------------------------------------------
@@ -988,7 +999,8 @@ class CtcHost(QObject):
                 "authorityBlocks": str(preview.authority_blocks),
                 "error": ""}
 
-    # -- Stops (Manual mode) --------------------------------------------
+    # -- Stops (Manual mode)
+    # --------------------------------------------
 
     @Property(dict, notify=stopQueuesChanged)
     def stopQueues(self) -> dict[str, list[dict[str, Any]]]:  # noqa: N802
@@ -1118,6 +1130,7 @@ class CtcHost(QObject):
 
     @Slot(str, str, result=str)
     def reopenBlock(self, line: str, block_id: str) -> str:  # noqa: N802
+        """Reopen a closed block; the refusal's text, or ""."""
         return self._act(self._module.set_block_closed, line, block_id,
                          False)
 
@@ -1132,12 +1145,14 @@ class CtcHost(QObject):
 
     @Slot(str, str, result=str)
     def releaseSwitch(self, line: str, switch_id: str) -> str:  # noqa
+        """Release a commanded switch; refusal or ""."""
         return self._act(self._module.release_switch, line, switch_id)
 
     # -- Operating mode and clock speed -------------------------------
 
     @Property(bool, notify=maintenanceModeChanged)
     def maintenanceMode(self) -> bool:  # noqa: N802
+        """Whether the module is in maintenance mode."""
         return self._module.snapshot().maintenance_mode
 
     @Slot(bool)
@@ -1148,11 +1163,13 @@ class CtcHost(QObject):
 
     @Property(bool, notify=clockSpeedupChanged)
     def clockSpeedup(self) -> bool:  # noqa: N802
+        """Whether the module asks for 10x (True) or 1x."""
         return self._module.snapshot().outputs.clock_speedup
 
     @Slot(bool)
     def setClockSpeedup(self, active: bool) -> None:  # noqa: N802
-        """Apply the window's clock speed (10x is True) to the module."""
+        """Apply the window's clock speed (10x is True) to the
+        module."""
         if active != self.clockSpeedup:
             self._act(self._module.set_clock_speedup, active)
 
@@ -1167,10 +1184,12 @@ class CtcHost(QObject):
 
     @Property(str, notify=scheduleChanged)
     def scheduleFile(self) -> str:  # noqa: N802
+        """The loaded schedule's file name, or ""."""
         return self._schedule_file
 
     @Property(str, notify=scheduleChanged)
     def scheduleError(self) -> str:  # noqa: N802
+        """Why the last schedule failed to load, or ""."""
         return self._schedule_error
 
     @Property(str, notify=scheduleChanged)
@@ -1208,6 +1227,7 @@ class CtcHost(QObject):
 
     @Property(bool, notify=scheduleChanged)
     def dispatchPaused(self) -> bool:  # noqa: N802
+        """Whether automatic dispatch is paused."""
         return self._module.snapshot().dispatch_paused
 
     @Slot(bool)

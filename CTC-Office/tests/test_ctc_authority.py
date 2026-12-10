@@ -113,7 +113,8 @@ def _line_from(blocks: list[dict]) -> Line:
 class RouteCacheTest(unittest.TestCase):
     """A graph remembers the routes it found (issue #66): the same
     question gets the same answer as a search would give, whatever was
-    asked in between, and nothing a caller does afterwards changes it."""
+    asked in between, and nothing a caller does afterwards changes
+    it."""
 
     def _questions(self, graph: TrackGraph, line: str, count: int,
                    seed: int) -> list[tuple]:
@@ -333,7 +334,6 @@ class CountTest(unittest.TestCase):
                 self.assertEqual(
                     (limit.blocks, limit.end_block_id, limit.reason,
                      limit.at), (*expected, "switch", switch))
-
 
     def test_other_stops_never_leave_it_on_a_locking_block(self) -> None:
         # SCRUM-140: the switch is checked before any other reason in
@@ -759,8 +759,9 @@ class PreviewTest(unittest.TestCase):
 
 
 class RouteRequestTest(unittest.TestCase):
-    """The CTC asks the Track Controller to set each switch for the train
-    routed over it (``route_requests``); a request, not a command."""
+    """The CTC asks the Track Controller to set each switch for the
+    train routed over it (``route_requests``); a request, not a
+    command."""
 
     def _two_trains(self, urgent: str) -> StubCtcOffice:
         # A, at Red 25, is sent into the 72-76 siding (74): switch 27

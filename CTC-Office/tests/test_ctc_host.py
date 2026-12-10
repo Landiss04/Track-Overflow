@@ -113,8 +113,8 @@ class TickTest(unittest.TestCase):
                           WaysideStatus("R1", "Red", True))),
             track_model=_green(4))
         host._receive_inputs(inputs)
-        # Paused: the update is staged. The window keeps showing the last
-        # applied reports, with a notice, until the clock runs.
+        # Paused: the update is staged. The window keeps showing the
+        # last applied reports, with a notice, until the clock runs.
         self.assertEqual(host.mapTrains, [])
         self.assertIsNone(module.snapshot().inputs)
         self.assertTrue(module.snapshot().inputs_staged)
@@ -250,9 +250,9 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(module.snapshot().orders[0].arrival_s, 30600.0)
 
     def test_a_held_switch_says_why(self) -> None:
-        # SCRUM-222: Red 15 commanded reverse, reported normal. A train on
-        # 16, its points block, holds it there; with 16 clear the wayside
-        # just has not moved it yet.
+        # SCRUM-222: Red 15 commanded reverse, reported normal. A train
+        # on 16, its points block, holds it there; with 16 clear the
+        # wayside just has not moved it yet.
         host, module, clock = _host()
         host.setMaintenanceMode(True)
         self.assertEqual(host.setSwitch("Red", "15", 1), "")

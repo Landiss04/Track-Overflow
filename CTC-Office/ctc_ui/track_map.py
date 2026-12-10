@@ -284,8 +284,9 @@ class TrackMapModel(QObject):
         super().__init__(parent)
         self._map = build_map(load_layout() if layout is None else layout)
         # Every block's entry by "Line:block". QML asks for the few it
-        # needs through blockInfo and blocksIn: looping over ``blocks`` in
-        # QML re-reads the whole list on every element, which is slow.
+        # needs through blockInfo and blocksIn: looping over ``blocks``
+        # in QML re-reads the whole list on every element, which is
+        # slow.
         self._by_key = {f"{b['line']}:{b['blockId']}": b
                         for b in self._map["blocks"]}
         # Each signal light by the block it stands on.
@@ -322,13 +323,14 @@ class TrackMapModel(QObject):
 
     @Slot(str, result="QVariantMap")
     def blockInfo(self, key: str) -> dict[str, Any]:  # noqa: N802
-        """One block's entry by ``Line:block``; empty if there is none."""
+        """One block's entry by ``Line:block``; empty if there is
+        none."""
         return self._by_key.get(key, {})
 
     @Slot(list, result=list)
     def blocksIn(self, keys: list[str]) -> list[dict[str, Any]]:  # noqa
-        """The entries of the blocks named by ``Line:block`` keys, in map
-        order."""
+        """The entries of the blocks named by ``Line:block`` keys, in
+        map order."""
         wanted = set(keys)
         return [entry for key, entry in self._by_key.items()
                 if key in wanted]
@@ -358,18 +360,22 @@ class TrackMapModel(QObject):
 
     @Property(list, constant=True)
     def blocks(self) -> list[dict[str, Any]]:
+        """Every block's drawn path, line and ID."""
         return self._map["blocks"]
 
     @Property(list, constant=True)
     def labels(self) -> list[dict[str, Any]]:
+        """Section labels and where to draw them."""
         return self._map["labels"]
 
     @Property(list, constant=True)
     def stations(self) -> list[dict[str, Any]]:
+        """Every station marker and its name."""
         return self._map["stations"]
 
     @Property(list, constant=True)
     def crossings(self) -> list[dict[str, Any]]:
+        """Every railway crossing marker."""
         return self._map["crossings"]
 
     @Property(list, constant=True)
@@ -386,16 +392,20 @@ class TrackMapModel(QObject):
 
     @Property(list, constant=True)
     def spurs(self) -> list[dict[str, Any]]:
+        """The short tracks into and out of the yard."""
         return self._map["spurs"]
 
     @Property(list, constant=True)
     def yard(self) -> list[float]:
+        """The yard's rectangle: x, y, width, height."""
         return list(YARD_RECT)
 
     @Property(int, constant=True)
     def mapWidth(self) -> int:  # noqa: N802
+        """The drawing's width, in map units."""
         return MAP_WIDTH
 
     @Property(int, constant=True)
     def mapHeight(self) -> int:  # noqa: N802
+        """The drawing's height, in map units."""
         return MAP_HEIGHT

@@ -330,10 +330,12 @@ class CtcTestHarness(QObject):
 
     @Property(list, notify=inputsChanged)
     def inputs(self) -> list[dict[str, Any]]:
+        """The input rows the test UI shows and edits."""
         return self._rows(INPUT_DEFAULTS)
 
     @Property(list, constant=True)
     def lineNames(self) -> list[str]:  # noqa: N802
+        """The lines of the loaded layout, by name."""
         return list(self._layout)
 
     @Property(dict, constant=True)
@@ -343,26 +345,31 @@ class CtcTestHarness(QObject):
 
     @Property(list, notify=outputsChanged)
     def outputs(self) -> list[dict[str, Any]]:
+        """The CTC's outputs, as rows in display units."""
         return self._outputs
 
     @Property(bool, notify=connectedChanged)
     def connected(self) -> bool:
+        """Whether the test UI reaches the CTC Office."""
         return self._link.connected
 
     @Property(str, notify=statusChanged)
     def status(self) -> str:
+        """The status line's text."""
         return self._status
 
     @Property(bool, notify=statusChanged)
     def statusIsError(self) -> bool:  # noqa: N802
+        """Whether the status line reports an error."""
         return self._status_error
 
     # -- Edits --------------------------------------------------------
 
-    # Typed edits (text and numbers) are stored without re-publishing the
-    # rows, so the editor being typed in keeps its focus. Anything drawn
-    # from the row's value (a toggle, a dropdown, the list of entries) is
-    # re-published; clicking it has already committed any typed text.
+    # Typed edits (text and numbers) are stored without re-publishing
+    # the rows, so the editor being typed in keeps its focus. Anything
+    # drawn from the row's value (a toggle, a dropdown, the list of
+    # entries) is re-published; clicking it has already committed any
+    # typed text.
 
     @Slot(str, "QVariant")
     def setInput(self, name: str, value: Any) -> None:  # noqa: N802
@@ -394,6 +401,7 @@ class CtcTestHarness(QObject):
 
     @Slot(str, int)
     def removeEntry(self, name: str, index: int) -> None:  # noqa: N802
+        """Remove entry ``index`` of list input ``name``."""
         if self._kind(name) != "list":
             return
         entries = self._values[name]

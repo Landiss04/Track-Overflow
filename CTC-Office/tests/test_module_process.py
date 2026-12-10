@@ -55,7 +55,8 @@ SCHEDULE_FILE = (
 
 
 def waysides(ready: bool = True) -> list[dict[str, Any]]:
-    """The Green Line's six waysides, as the Track Controller reports."""
+    """The Green Line's six waysides, as the Track Controller
+    reports."""
     return [
         {"wayside_id": f"GTC-0{n}", "line": "Green", "ready": ready,
          "reason": "" if ready else "no PLC program"}
@@ -84,7 +85,8 @@ def wire_inputs(
 
 
 def wait_for(condition: Callable[[], bool], timeout_s: float = 3.0) -> bool:
-    """Spin the event loop until ``condition`` holds or time runs out."""
+    """Spin the event loop until ``condition`` holds or time runs
+    out."""
     deadline = time.monotonic() + timeout_s
     while not condition() and time.monotonic() < deadline:
         _APP.processEvents()
@@ -230,7 +232,8 @@ class ProcessTest(_ProcessCase):
         ))
 
     def test_the_redraw_interval_stretches_at_10x(self) -> None:
-        # EXPERIMENT (10x-pi-speed): a slower redraw while the clock is at 10x.
+        # EXPERIMENT (10x-pi-speed): a slower redraw while the clock is
+        # at 10x.
         self.step()
         self.assertEqual(self.process._redraw.interval(), WINDOW_REFRESH_MS)
         self.process._redraw.stop()

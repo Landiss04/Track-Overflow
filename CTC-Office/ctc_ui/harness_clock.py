@@ -76,7 +76,8 @@ class HarnessClockBridge(QObject):
         host.setClockSpeedup(False)
 
     def controls(self) -> dict[str, bool]:
-        """The CTC Office's two clock outputs, as the harness reads them."""
+        """The CTC Office's two clock outputs, as the harness reads
+        them."""
         return {"clock_paused": self._paused, "clock_speedup": self._speedup}
 
     def show_time(self, sim_time_s: float) -> None:
