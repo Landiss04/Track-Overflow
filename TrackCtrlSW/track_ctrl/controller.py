@@ -34,7 +34,6 @@ input and obeys it. It has no control of its own to enter or leave it.
 from __future__ import annotations
 
 import copy
-import hashlib
 import math
 from dataclasses import replace
 from datetime import datetime
@@ -56,7 +55,9 @@ from track_ctrl.plc import (
     Diagnostic,
     Program,
     blocks_commit,
+    checksum_problem,
     compile_program,
+    source_checksum,
 )
 from track_ctrl.vital import VitalOverride
 
@@ -371,14 +372,26 @@ class TrackController:
         """How many programs have been committed to this controller."""
         return self._iteration
 
-    def commit(self, source: str, file_name: str) -> Program:
+    def commit(
+        self, source: str, file_name: str, checksum: str | None = None
+    ) -> Program:
         """Promote a program to the live controller.
 
         The caller is responsible for having run it first. A program
         with any diagnostic, warning or error, is refused here as well,
         because a controller with no valid program falls back to
         restrictive outputs rather than running stale logic.
+
+        ``checksum`` is the sender's SHA-256 of the program it checked:
+        whole, or its first 12 or more hex digits. The program is installed
+        only if it is exactly that one. Otherwise it is refused, and the
+        program already running stays, so a program changed after it was
+        run, approved or sent never reaches the track.
         """
+        if checksum is not None:
+            problem = checksum_problem(source, checksum)
+            if problem:
+                raise ValueError(f"{file_name} was not committed: {problem}")
         program = compile_program(source)
         diagnostics = self.diagnose(program)
         if blocks_commit(diagnostics):
@@ -397,9 +410,7 @@ class TrackController:
         )
         entry.prepare()
         self._program = entry
-        self._checksum = hashlib.sha256(
-            source.encode("utf-8")
-        ).hexdigest()[:12]
+        self._checksum = source_checksum(source)[:12]
         self.channel_fault = ""
         # Newest first, and only the most recent few stay readable.
         self.history.insert(0, entry)

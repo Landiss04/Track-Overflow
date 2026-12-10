@@ -50,10 +50,12 @@ with no track and an empty editor.
 1. If no track is loaded, press **Load track…** and choose `green_line.json`. Check the summary
    and press **Load**.
 2. Pick **GTC-01** in **Controller**, then open the **Program** tab.
-3. Press **Load .plc file** and open `TrackCtrlSW/programs/green/gtc01_starter.plc`.
+3. Press **Load .plc file** and open `programs/green/green-1.plc` (in the repository root).
 4. Press **Run**. The **Parser** pane shows no messages.
 5. Press **Commit iteration**. The editor shows **Committed**.
-6. Repeat steps 2 to 5 for GTC-02 and GTC-03, each with its own file.
+6. Repeat steps 2 to 5 for GTC-02 and GTC-03 (`green-2.plc`, `green-3.plc`), and for the Red
+   waysides RTC-01 to RTC-03 with `programs/red/red-1.plc` to `red-3.plc`. Commit the same file in
+   the HW window too: both Track Controllers must run the same program on every wayside.
 
 The header's **NOT READY** clears once all three waysides have a program. Each wayside starts
 working as soon as its own program is committed.
@@ -74,7 +76,7 @@ The dialog says so before you confirm. This cannot be undone.
 ### Write or load a program
 - **New** empties the editor so you can write a program from scratch.
 - **Load .plc file** puts a file from disk in the editor. To start from a working program, load
-  the wayside's starter from `TrackCtrlSW/programs/green/` and edit it.
+  the wayside's program from `programs/green/` or `programs/red/` and edit it.
 
 Nothing reaches the track until you commit.
 
@@ -91,6 +93,12 @@ Run changes nothing on the track.
 ### Put a program on the track: Commit iteration
 **Commit iteration** is enabled only after a clean **Run** of exactly the text in the editor. A
 warning blocks it as much as an error. If you edit after running, run again.
+
+**Checksum.** Loading a file and a clean **Run** both log the program's checksum, the first 12
+hex digits of its SHA-256. **Commit iteration** sends the checksum of the text that ran, and
+the wayside recomputes it over what it installs. If they differ, the commit is refused and
+the program already running stays. Compare the checksum with the one in
+`programs/checksums.json` to confirm that a shared program is the approved one.
 
 The wayside keeps its last five committed iterations. Open one from the **File explorer** to
 read it; it opens read-only. The vital code can be read there too, as `vital.plc`.
@@ -204,7 +212,7 @@ Each rule below shows in **VITAL OVERRIDES** by the name given when it changes a
 | `speed_clamped` | A speed above the block's posted limit is cut to the limit, whether the program or the CTC Office set it. |
 
 ### The starter programs
-The generated starters (the files in `programs/green/`) set each switch in this
+The generated Green starters (under the header of each file in `programs/green/`) set each switch in this
 order: the CTC Office's maintenance command, a loop guard, the CTC Office's route request, then
 their own rule. They hold a train whose next block is occupied, and the train on 75 while more than
 five of blocks 76–100 are. `TrackCtrlSW/STARTER_LOG.md`
@@ -240,6 +248,7 @@ records what they do and how they have changed.
 | COMMIT is blocked: *n* error(s), *m* warning(s) | Fix every message in the **Parser** pane, then press **Run** again. |
 | Run this exact buffer first | You edited after the last run. Press **Run**. |
 | no PLC program | Run, then commit a program on this wayside. |
+| commit refused — … checksum mismatch: expected *a*, received *b* | What reached the wayside is not the text that ran. Nothing was installed. Press **Run** again, then **Commit iteration**. If it happens again, report it. |
 | Wayside *X* is not ready: … | This wayside is fine, but *X* holds the line. Fix what it says about *X*. |
 | Channels A and B disagree on … | The wayside evaluated its program two ways and got different answers. It stays stopped until you commit a program again. Report it. |
 | No track is loaded | Press **Load track…** |
@@ -288,7 +297,7 @@ field.
 
 | Path | What it is |
 |---|---|
-| `TrackCtrlSW/programs/green/gtc0n_starter.plc` | the Green starter program for each wayside |
+| `programs/green/green-n.plc`, `programs/red/red-n.plc` | the program each wayside runs, the same on both Track Controllers (`programs/README.md`) |
 | `TrackCtrlSW/samples/gtc01_valid.plc`, `gtc01_invalid.plc` | a valid and an invalid program for GTC-01, for demonstrations |
 | `TrackCtrlSW/STARTER_LOG.md` | what the starters do and how they changed |
 | `documents/sdd/track_ctrl_sw_plc_language.md` | the full language specification |

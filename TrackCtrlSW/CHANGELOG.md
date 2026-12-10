@@ -4,6 +4,34 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-10 — Program checksums on commit and upload
+
+- **A program is installed only with the checksum it was checked with.**
+  `TrackController.commit` and `SwTrackController.load_program` take an optional `checksum`,
+  the SHA-256 of the program (whole, or at least its first 12 hex digits). They recompute it
+  and refuse a mismatch, and the program already running stays (`plc.source_checksum`,
+  `plc.checksum_problem`).
+- **The window's commit sends the checksum of the text that ran clean.** Loading a file, a
+  clean run and the commit each log the checksum.
+- **`--load-starters` commits only approved programs**, checked against
+  `programs/checksums.json` (`utils/starter_programs.py`, with `--approve` and a check).
+- Tests: `tests/test_checksums.py`, `common/harness/tests/test_program_checksums.py`.
+
+## 2026-12-10 — One set of wayside programs for both variants
+
+- **The six programs both Track Controllers run are now one shared set**, in `programs/` at
+  the repository root (`programs/README.md`): `green/green-1.plc` to `green-3.plc` and
+  `red/red-1.plc` to `red-3.plc`, each a short header above the program. The Green bodies
+  are the generated starters; the Red bodies are Braden's Red programs.
+- **`TrackCtrlSW/programs/green/` is gone**: its three files are now the Green ones above.
+  `tests/test_program_files.py` checks all six load, and that the Green bodies still match
+  the generator.
+- **Ownership is unchanged and still in `config/waysides.json`**: SW drives Green-1, Green-3
+  and Red-2, and HW drives Green-2, Red-1 and Red-3, so each variant owns three of the six.
+  With three waysides a line, one variant takes two on each line.
+- The docs no longer mention a **Load starters** button. It was removed from the window
+  earlier, and `--load-starters` on the harness is the only way to commit all six at once.
+
 ## 2026-12-04 — Both lines at once
 
 Both Track Controllers now run both lines, and the harness passes on each wayside's

@@ -333,12 +333,15 @@ class TrackController(Protocol):
     # Track Controller UI actions. Not cross-module inputs.
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> ProgramInfo:
         """Commit a PLC program to one wayside.
 
         Raises ``InvalidProgramError``, changing nothing, if the program
-        has an error or a warning, or does not fit the wayside.
+        has an error or a warning, or does not fit the wayside, or if
+        ``checksum`` is given and is not the program's SHA-256 (whole or
+        its first 12 or more hex digits).
         """
         ...
 

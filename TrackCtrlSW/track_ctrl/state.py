@@ -22,7 +22,12 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
 from track_ctrl.controller import TrackController, default_program_source
-from track_ctrl.plc import SEVERITY_ERROR, compile_program, has_errors
+from track_ctrl.plc import (
+    SEVERITY_ERROR,
+    compile_program,
+    has_errors,
+    source_checksum,
+)
 from track_ctrl.display import mps_to_mph
 from track_ctrl.models import BlockListModel, list_property
 from track_ctrl.interface import (
@@ -248,18 +253,20 @@ class TrackControllerState(QObject):
         self.controllerChanged.emit()
 
     def load_programs(
-        self, programs: Mapping[str, tuple[str, str]]
+        self, programs: Mapping[str, tuple[str, str, str | None]]
     ) -> None:
         """Commit a program to each of these waysides at launch.
 
         Args:
-            programs: The source and file name by wayside ID.
+            programs: The source, file name and expected SHA-256 (or
+                ``None``) by wayside ID.
 
         Raises:
-            InvalidProgramError: If one is refused.
+            InvalidProgramError: If one is refused, its checksum
+                included.
         """
-        for wayside_id, (source, file_name) in programs.items():
-            self._system.load_program(wayside_id, source, file_name)
+        for wayside_id, (source, file_name, checksum) in programs.items():
+            self._system.load_program(wayside_id, source, file_name, checksum)
         self._show_loaded(list(programs))
 
     def set_clock_status(self, paused: bool, speed: int) -> None:
@@ -733,8 +740,8 @@ class TrackControllerState(QObject):
         self._sandbox = {}
         self._diagnostics = []
         self._log(
-            f"[{self._stamp()}] loaded {file_name} into the buffer "
-            "— run it before committing"
+            f"[{self._stamp()}] loaded {file_name} into the buffer, checksum "
+            f"{source_checksum(source)[:12]} — run it before committing"
         )
         self.bufferChanged.emit()
         self.terminalChanged.emit()
@@ -862,7 +869,8 @@ class TrackControllerState(QObject):
         if clean:
             self._log(
                 f"[{stamp}] run complete — COMMIT will put this on "
-                f"{controller.config.controller_id}"
+                f"{controller.config.controller_id}, checksum "
+                f"{source_checksum(self._buffer)[:12]}"
             )
         else:
             self._log(
@@ -894,13 +902,26 @@ class TrackControllerState(QObject):
             self._log(f"[{stamp}] commit refused — no track is loaded")
             self.terminalChanged.emit()
             return
-        entry = controller.commit(self._buffer, self._buffer_file)
+        # The checksum of the text that ran clean goes with the commit,
+        # and the wayside recomputes it over what it installs: only the
+        # program that was run can reach the track.
+        assert self._verified_source is not None
+        checksum = source_checksum(self._verified_source)
+        try:
+            entry = controller.commit(
+                self._buffer, self._buffer_file, checksum)
+        except ValueError as error:
+            self._verified_source = None
+            self._log(f"[{stamp}] commit refused — {error}")
+            self.bufferChanged.emit()
+            self.terminalChanged.emit()
+            return
         self._system.rescan(controller.config.controller_id)
 
         self._log(
             f"[{stamp}] committed iteration #{entry.number} to "
             f"{controller.config.controller_id} — {entry.file_name} is "
-            "now executing"
+            f"now executing; checksum {checksum[:12]} verified"
         )
         self._verified_source = None
 

@@ -4,6 +4,22 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-10 — Program checksums on load and upload
+
+Asked for by Harry Tye, for both variants, so that only the program that was checked can
+run. Here:
+
+- **`load_program` takes an optional `checksum`** (`HwTrackController`, `Wayside`, the
+  `TrackController` Protocol). This is the SHA-256 of the program, whole or at least its first
+  12 hex digits. A program that does not match it is refused with `PlcError`, and the program already
+  running stays (`plc.source_checksum`, `plc.checksum_problem`).
+- **The window sends the checksum of the file it read** (`state.loadProgram`).
+- **Uploads to the Pi carry the checksum** (`common/hw_link/remote_track.py`,
+  `cores.py`). The Pi verifies it before installing, and the host checks the checksum the Pi
+  reports back. A Pi still running older code ignores the extra field, so deploy this code to
+  the Pi to get the check there.
+- Tests: `tests/test_checksums.py`, `common/hw_link/tests/test_program_checksum.py`.
+
 ## 2026-12-04 — Both lines at once
 
 Both Track Controllers now run both lines, and the harness passes on each wayside's

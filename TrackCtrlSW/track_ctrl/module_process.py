@@ -20,11 +20,11 @@ simulation time, unwrapped (D017), which the window shows as the time
 of day. The reply is the module's outputs, in the same form.
 
 Startup is a person's (R44): a PLC program committed on every wayside,
-from the window (RUN then COMMIT on each, or Load starters). Until then
+from the window (RUN then COMMIT on each, the file from ``programs/``). Until then
 the module is not ready, says so in every wayside's report, and drives
 only its fail-safe outputs; the clock runs on regardless.
 ``--load-starters`` commits the programs both variants share
-(``utils/starter_programs.py``) at launch instead, for tests and
+(``programs/``, through ``utils/starter_programs.py``) at launch instead, for tests and
 demonstrations.
 
 Invalid inputs refuse the whole tick and change nothing
@@ -70,7 +70,10 @@ from track_ctrl.theme import build_theme  # noqa: E402
 from track_ctrl.wire import inputs_from_wire, outputs_to_wire  # noqa: E402
 from utils.module_link import ModuleLink, TickRejectedError  # noqa: E402
 from utils.module_window import keep_windows_open  # noqa: E402
-from utils.starter_programs import starter_program  # noqa: E402
+from utils.starter_programs import (  # noqa: E402
+    approved_checksum,
+    starter_program,
+)
 
 #: This module's name, as the harness knows it.
 MODULE_NAME = "track-controller-sw"
@@ -112,9 +115,16 @@ def red_line() -> LineLayout:
 
 
 def load_starters(state: TrackControllerState) -> None:
-    """Commit to every wayside the program both variants share."""
+    """Commit to every wayside the program both variants share.
+
+    Only the approved programs, each with its approved checksum, which
+    the wayside verifies again before installing it.
+    """
     state.load_programs({
-        config.controller_id: starter_program(line.key, number)
+        config.controller_id: (
+            *starter_program(line.key, number),
+            approved_checksum(line.key, number),
+        )
         for line in state.system.lines
         for number, config in enumerate(line.controllers, start=1)
     })

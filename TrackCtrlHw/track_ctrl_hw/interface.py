@@ -430,14 +430,17 @@ class TrackController(Protocol):
         ...
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> ProgramInfo:
         """Replace a wayside's PLC program.
 
         The new program takes effect at the next scan. Until then every
         signal of that wayside shows red and every track circuit sends
         speed 0, authority 0. A program with an error or a warning is
-        refused, and nothing changes.
+        refused, and nothing changes. So is one whose SHA-256 is not
+        ``checksum``, when given (whole or its first 12 or more hex
+        digits): it did not arrive as sent.
         """
         ...
 

@@ -83,7 +83,8 @@ class TrackCore:
         if name == "load_program":
             return pack(
                 self.controller.load_program(
-                    args["wayside_id"], args["source"], args["file_name"]
+                    args["wayside_id"], args["source"], args["file_name"],
+                    args.get("checksum"),
                 )
             )
         if name == "set_switch":

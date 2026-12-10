@@ -59,7 +59,7 @@ programs, one dispatches a train, and one sets the train's gains.
    Red (see [Both Track Controllers on both lines](#both-track-controllers-on-both-lines)).
    They start not ready (R44, R70). A person loads the same PLC program for each wayside
    in both windows. `--load-starters` commits one set of programs to both at launch
-   instead (`utils/starter_programs.py`), for tests and demonstrations.
+   instead (`programs/`, through `utils/starter_programs.py`), for tests and demonstrations.
 4. Until then the clock runs and nothing is released. The harness logs
    `WAYSIDES_NOT_READY` with the waysides and the reason, and `WAYSIDES_READY` once every
    wayside on the line is ready. The CTC Office sends nothing for the line and refuses a
@@ -566,7 +566,7 @@ python -m PyInstaller --noconfirm --onedir --name track-overflow \
   --add-data "$PWD/TrackModel/green_line.json:TrackModel" \
   --add-data "$PWD/TrackModel/red_line.json:TrackModel" \
   --add-data "$PWD/TrackCtrlSW/ui:TrackCtrlSW/ui" \
-  --add-data "$PWD/TrackCtrlSW/programs:TrackCtrlSW/programs" \
+  --add-data "$PWD/programs:programs" \
   --add-data "$PWD/TrackCtrlHw/data:TrackCtrlHw/data" \
   --add-data "$PWD/CTC-Office/ctc_ui/ui:CTC-Office/ctc_ui/ui" \
   --add-data "$PWD/TrainModel/ui:TrainModel/ui" \

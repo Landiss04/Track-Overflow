@@ -17,7 +17,7 @@ from PySide6.QtCore import QTimer, QStandardPaths
 from PySide6.QtGui import QGuiApplication
 from utils.module_link import ModuleLink
 from utils.module_window import keep_windows_open
-from utils.starter_programs import starter_program
+from utils.starter_programs import approved_checksum, starter_program
 from . import protocol as p
 from .cores import ROOT
 from .relay import HardwareRelay
@@ -231,7 +231,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 remote.load_territory(territory)
                 remote.load_program(
-                    territory.wayside_id, *starter_program(line, number)
+                    territory.wayside_id, *starter_program(line, number),
+                    approved_checksum(line, number),
                 )
         if options.module == "train-controller-hw" and options.engineer_gains:
             relay.call_action(

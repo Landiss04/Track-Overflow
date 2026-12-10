@@ -116,18 +116,21 @@ class HwTrackController:
         return tuple(notices)
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> ProgramInfo:
         """Replace a wayside's PLC program; see ``TrackController``.
 
         Raises:
             PlcError: If the program has an error or a warning or does
-                not fit, or no such wayside is loaded.
+                not fit, or no such wayside is loaded, or ``checksum`` is
+                given and the program does not have it.
         """
         wayside = self._waysides.get(wayside_id)
         if wayside is None:
             raise PlcError(f"No wayside {wayside_id} is loaded.")
-        return wayside.load_program(source, file_name, self._time_s)
+        return wayside.load_program(
+            source, file_name, self._time_s, checksum)
 
     def set_switch(
         self, wayside_id: str, switch_id: str,

@@ -89,7 +89,7 @@ from track_ctrl_hw.interface import (
     VitalInfo,
     WaysideSnapshot,
 )
-from track_ctrl_hw.plc import Program, compile_program
+from track_ctrl_hw.plc import Program, checksum_problem, compile_program
 from track_ctrl_hw.vital import (  # noqa: F401 (speed_limit_whole_mps)
     OUT,
     overrides,
@@ -303,14 +303,24 @@ class Wayside:
         return self._scan_info.channel_fault
 
     def load_program(
-        self, source: str, file_name: str, time_s: float | None
+        self, source: str, file_name: str, time_s: float | None,
+        checksum: str | None = None,
     ) -> ProgramInfo:
         """Compile and install a program; it runs from the next scan.
 
+        ``checksum`` is the sender's SHA-256 of the program, whole or its
+        first 12 or more hex digits. With it, the program is installed only
+        if it arrived exactly as sent. Otherwise it is refused and the
+        program already running stays.
+
         Raises:
             PlcError: If the program has an error or a warning, or does
-                not fit.
+                not fit, or does not have the expected checksum.
         """
+        if checksum is not None:
+            problem = checksum_problem(source, checksum)
+            if problem:
+                raise PlcError(f"{file_name} was not loaded: {problem}.")
         program = compile_program(source)
         errors, warnings = check_program(program, self._territory)
         problems = (*errors, *warnings)
