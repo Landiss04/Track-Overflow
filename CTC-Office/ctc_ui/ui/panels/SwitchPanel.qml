@@ -90,6 +90,15 @@ Panel {
         label: qsTr("Commanded by CTC")
         value: root.detail.commanded || "—"
     }
+    // Why a commanded switch is not where it was commanded: a train on
+    // a block that locks it, or the wayside has not moved it yet
+    // (CtcHost.switchDetail, SCRUM-222).
+    HelperText {
+        Layout.fillWidth: true
+        visible: (root.detail.held || "") !== ""
+        color: theme.warning
+        text: root.detail.held || ""
+    }
 
     RowLayout {
         Layout.fillWidth: true

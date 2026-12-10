@@ -581,8 +581,10 @@ class FullGreenScheduleTest(unittest.TestCase):
     obeys the wayside's rules at 76 and nothing else between them."""
 
     DT = 4.0
-    #: Latest finish: 09:30, in seconds after the 05:00 start.
-    FINISH_BY_S = 4.5 * 3600
+    #: Latest finish: 10:15, in seconds after the 05:00 start. Since
+    #: SCRUM-141 a train is down to a slower block's limit before it
+    #: enters it (about 09:58 on this railway, 09:05 before).
+    FINISH_BY_S = 5.25 * 3600
     #: Longest a train may stand with no authority near 76 or 99 to 101.
     STAND_MAX_S = 600
     #: No train changing block for this long ends the run: it is stuck.
@@ -668,7 +670,7 @@ class FullGreenScheduleTest(unittest.TestCase):
         # of 76 to 100 are occupied: the CTC never lets it get there.
         self.assertLessEqual(self.railway.most_in_76_100, WAYSIDE_LIMIT)
 
-    def test_all_ten_runs_finish_by_0930(self) -> None:
+    def test_all_ten_runs_finish_by_1015(self) -> None:
         # With seven let into the loop, six trains stood in 76 to 100,
         # the wayside zeroed the train on 75, and it held N, which the
         # trains round the loop waited for: a deadlock. LOOP_LIMITS (4)

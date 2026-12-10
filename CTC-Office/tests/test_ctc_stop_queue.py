@@ -633,31 +633,33 @@ class RealisticRailwayTest(unittest.TestCase):
 
     def test_a_stop_it_cannot_stop_for_is_refused_and_never_overrun(
             self) -> None:
-        # G1 runs for Mt Lebanon (77) at full speed; halfway through 66
-        # the dispatcher moves block 67, just ahead, to the top. The
-        # train could not stop there: refused, and it runs on to 77
-        # first.
+        # G1 runs for Mt Lebanon (77) at full speed; in 65 the dispatcher
+        # moves block 66, just ahead, to the top. A full train stops in
+        # 66's 200 m, after the 3 s it runs on before braking, only from
+        # 17 m/s or less: going faster it is refused, and it runs on to
+        # 77 first. (Not 67 from 66: since SCRUM-141 a train is already
+        # down to 67's 11 m/s limit in 66, and could stop there.)
         ctc = ready_office()
         railway = RealisticRailway(ctc, "Green")
         ctc.queue_stop("G1", "Green", "77")
-        ctc.queue_stop("G1", "Green", "67")
+        ctc.queue_stop("G1", "Green", "66")
         refused = None
         while railway.now < 300 and refused is None:
             railway.tick()
             train = railway.trains.get("G1")
-            if (train is not None and train.block == "66"
-                    and train.pos_m > 100 and train.speed_mps > 15):
+            if (train is not None and train.block == "65"
+                    and train.speed_mps > 17.5):
                 with self.assertRaisesRegex(UnsafeActionError,
                                             "too fast") as caught:
                     ctc.move_stop("G1", 1, 0)
                 refused = caught
         self.assertIsNotNone(refused)
-        self.assertEqual(_stops(ctc, "G1"), ["77", "67"])
+        self.assertEqual(_stops(ctc, "G1"), ["77", "66"])
         while railway.now < 400:
             railway.tick()
         self.assertEqual(railway.result.overruns, [])
-        # It made Mt Lebanon, then went on for 67.
-        self.assertEqual(_stops(ctc, "G1"), ["67"])
+        # It made Mt Lebanon, then went on for 66.
+        self.assertEqual(_stops(ctc, "G1"), ["66"])
 
     def test_red_reordered_on_its_way_takes_the_new_next_stop(
             self) -> None:

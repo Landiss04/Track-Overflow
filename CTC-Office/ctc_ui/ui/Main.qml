@@ -54,6 +54,7 @@ ScaledWindow {
         spacing: 0
 
         CtcHeader {
+            id: header
             Layout.fillWidth: true
             moduleName: qsTr("CTC Office — Dispatcher Console")
             // Fixed: the CTC has a single, named operator.
@@ -77,33 +78,6 @@ ScaledWindow {
             onPauseRequested: simClock.pause()
             onResumeRequested: simClock.resume()
             onSpeedRequested: function (speed) { simClock.setSpeed(speed); }
-        }
-
-        // Notices: a Track Controller update staged while the clock is
-        // paused, and orders the CTC cancelled itself (block closed or
-        // failed).
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: theme.space_3
-            Layout.rightMargin: theme.space_3
-            Layout.topMargin: theme.space_3
-            visible: ctc.notices.length > 0
-            spacing: theme.space_3
-
-            Callout {
-                Layout.fillWidth: true
-                variant: "warning"
-                heading: qsTr("Notice")
-                body: ctc.notices.join("\n")
-            }
-
-            AppButton {
-                Layout.alignment: Qt.AlignVCenter
-                variant: "secondary"
-                size: "small"
-                text: qsTr("Dismiss")
-                onClicked: ctc.dismissNotices()
-            }
         }
 
         RowLayout {
@@ -171,6 +145,45 @@ ScaledWindow {
                 }
 
                 MaintenanceView { host: ctc }
+            }
+        }
+    }
+
+    // Notices: a Track Controller update staged while the clock is
+    // paused, and orders the CTC cancelled itself (block closed or
+    // failed). Laid over the panels just under the header, not in the
+    // column, so a notice appearing never moves a control from under
+    // the dispatcher's pointer (SCRUM-220).
+    Rectangle {
+        objectName: "notice-banner"
+        x: theme.space_3
+        y: header.height + theme.space_3
+        width: parent.width - 2 * theme.space_3
+        height: noticeRow.implicitHeight
+        z: 5
+        visible: ctc.notices.length > 0
+        color: theme.bg_surface
+        radius: theme.radius_md
+
+        RowLayout {
+            id: noticeRow
+            anchors.fill: parent
+            spacing: theme.space_3
+
+            Callout {
+                Layout.fillWidth: true
+                variant: "warning"
+                heading: qsTr("Notice")
+                body: ctc.notices.join("\n")
+            }
+
+            AppButton {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.rightMargin: theme.space_2
+                variant: "secondary"
+                size: "small"
+                text: qsTr("Dismiss")
+                onClicked: ctc.dismissNotices()
             }
         }
     }

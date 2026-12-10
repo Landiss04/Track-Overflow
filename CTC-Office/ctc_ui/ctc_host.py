@@ -54,6 +54,7 @@ from ctc.model import (
     StubCtcOffice,
     ready_lines,
 )
+from ctc.routing import TrackGraph
 from ctc.schedule import load_schedule
 from ctc.scheduler import SIMULATION_START_S
 from ctc.socket_link import CtcLinkServer
@@ -125,12 +126,14 @@ def _run_status(run: ScheduledRun) -> str:
 
 
 def _status(tracked: bool, order: DispatchOrder | None,
-            lost: bool) -> str:
-    """A train's Status column: where it is, as far as the CTC knows."""
+            lost: bool, at_destination: bool = False) -> str:
+    """A train's Status column: where it is, as far as the CTC knows.
+    "At destination" once it stands wholly in its order's block, as the
+    stop list's "at stop" (SCRUM-221)."""
     if order is None:
         return "No order" if tracked else NO_VALUE
     if tracked:
-        return "En route"
+        return "At destination" if at_destination else "En route"
     # Dropped quietly: the order stands, but where the train is is not
     # known.
     return "Not located" if lost else "In yard"
@@ -541,7 +544,10 @@ class CtcHost(QObject):
                     if order and order.arrival_s is not None
                     else NO_VALUE),
             "status": _status(tracked is not None, order,
-                              train_id in snap.lost_trains),
+                              train_id in snap.lost_trains,
+                              tracked is not None and order is not None
+                              and tracked.blocks
+                              == (order.destination_block_id,)),
             "tracked": tracked is not None,
         }
 
@@ -783,22 +789,41 @@ class CtcHost(QObject):
     @Slot(str, str, result="QVariantMap")
     def switchDetail(self, line: str,  # noqa: N802
                      switch_id: str) -> dict[str, str]:
-        """A switch's connections, reported and commanded positions."""
+        """A switch's connections, reported and commanded positions, and
+        ``held``: why a commanded switch is not where it was commanded
+        ("" when it is, or nothing is commanded). A train on a block
+        that locks it (its listed block or its points block,
+        ``TrackGraph.locking_blocks``) holds it there; otherwise the
+        wayside has not moved it yet (SCRUM-222)."""
         layout_line = self._layout.get(line)
         block = layout_line.block(switch_id) if layout_line else None
         if block is None or not block.switch:
             return {}
         normal, reverse = _switch_legs(line, switch_id, block.switch)
+        applied = self._applied().track_controller
         reported = {(s.line, s.switch_id): s.position
-                    for s in self._applied().track_controller.switches}
+                    for s in applied.switches}
         commanded = {
             (c.line, c.switch_id): c.position
             for c in self._module.snapshot().switch_commands}
+        now = reported.get((line, switch_id))
+        wanted = commanded.get((line, switch_id))
+        held = ""
+        if wanted is not None and now is not None and wanted != now:
+            occupied = {o.block_id for o in applied.occupancy
+                        if o.occupied and o.line == line}
+            locking = sorted(
+                TrackGraph(layout_line).locking_blocks(switch_id)
+                & occupied, key=_block_number)
+            held = (f"Held {now}: a train is on block {locking[0]}, which "
+                    "locks the switch until it leaves." if locking
+                    else f"Not moved yet: the wayside still reports {now}.")
         return {
             "normal": normal,
             "reverse": reverse,
-            "reported": reported.get((line, switch_id), NO_VALUE),
-            "commanded": commanded.get((line, switch_id), NO_VALUE),
+            "reported": now if now is not None else NO_VALUE,
+            "commanded": wanted if wanted is not None else NO_VALUE,
+            "held": held,
         }
 
     @Property(int, notify=switchCommandCountChanged)
