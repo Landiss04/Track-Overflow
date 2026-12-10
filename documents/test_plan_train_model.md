@@ -170,4 +170,4 @@ These results use the Python launchers in TM-17. The team's
 | Name | Role | Approval |
 |---|---|---|
 | Kevin Schillinger | Train Model owner and tester of record | Pending |
-| Landis Strohecker | QA lead | Approved 12/10 |
+| Landis Strohecker | QA lead | Pending |
