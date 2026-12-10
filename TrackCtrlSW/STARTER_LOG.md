@@ -145,7 +145,7 @@ for each controller.
 
 ## Saved program files
 
-The Green starters are also saved as `programs/green/gtc0N_starter.plc`, one for each of its three waysides, to load
+The Green starters are also saved, under a short header, as `programs/green/green-N.plc` at the repository root (the one set both Track Controllers load, `programs/README.md`), to load
 in the Track Controller window at start-up. `tests/test_program_files.py` fails when a file no
 longer matches the generated starter: whenever the starter changes on purpose, regenerate the
 files (write `default_program_source(controller)` for each Green wayside) and update the table above.

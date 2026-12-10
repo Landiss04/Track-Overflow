@@ -667,3 +667,44 @@ def _usage_warnings(
                 WARNING, 0, f"output {name} is never assigned; it stays 0"
             ))
     return warnings
+
+
+# --- program checksums ------------------------------------------------------
+
+#: The fewest hex digits of a SHA-256 an expected checksum may give: the
+#: 12 of the fingerprint every report and window shows.
+CHECKSUM_MIN_DIGITS = 12
+_HEX = re.compile(r"[0-9a-f]{12,64}")
+
+
+def source_checksum(source: str) -> str:
+    """The SHA-256 of a program's source text, as 64 hex digits.
+
+    Both Track Controllers compute it the same way, over the UTF-8 text,
+    and show its first 12 digits as the program's fingerprint.
+    """
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+
+def checksum_problem(source: str, expected: str) -> str:
+    """Why ``source`` does not have the checksum ``expected``, or "".
+
+    ``expected`` is the sender's SHA-256 of the program, whole or its first
+    12 or more hex digits. A program that arrives changed, by a fault on
+    the way or an edit after it was run or approved, does not match, and
+    must not be installed.
+    """
+    wanted = expected.strip().lower()
+    if not _HEX.fullmatch(wanted):
+        return (
+            f"the expected checksum {expected!r} is not {CHECKSUM_MIN_DIGITS}"
+            " to 64 hex digits of a SHA-256"
+        )
+    found = source_checksum(source)
+    if not found.startswith(wanted):
+        return (
+            f"checksum mismatch: expected {wanted[:CHECKSUM_MIN_DIGITS]}, "
+            f"received {found[:CHECKSUM_MIN_DIGITS]}; this is not the program "
+            "that was checked"
+        )
+    return ""

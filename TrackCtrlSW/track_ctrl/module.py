@@ -537,12 +537,18 @@ class SwTrackController:
     # --- programs ------------------------------------------------------------
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> ProgramInfo:
-        """Commit a PLC program to one wayside."""
+        """Commit a PLC program to one wayside.
+
+        With ``checksum`` (the sender's SHA-256 of the program) it is
+        committed only if it is exactly that program; see
+        ``TrackController.commit``.
+        """
         controller = self._wayside(wayside_id)
         try:
-            controller.commit(source, file_name)
+            controller.commit(source, file_name, checksum)
         except ValueError as error:
             raise InvalidProgramError(str(error)) from error
         return self._program_info(controller) or ProgramInfo(

@@ -18,6 +18,7 @@ from track_ctrl_hw import display, views
 from track_ctrl_hw.controller import HwTrackController
 from track_ctrl_hw.errors import PlcError, TrackControllerError
 from track_ctrl_hw.interface import WaysideSnapshot
+from track_ctrl_hw.plc import source_checksum
 from track_ctrl_hw.link import TestLinkServer
 from track_ctrl_hw.rows_model import RowsModel
 from track_ctrl_hw.territory import load_territory_file
@@ -131,7 +132,10 @@ class TrackControllerState(QObject):
                 raise PlcError(f"{path.name} is too large to be a program.")
             with open(path, encoding="utf-8") as program_file:
                 source = program_file.read()
-            self._controller.load_program(self._selected, source, path.name)
+            # The file's checksum goes with it, so the wayside installs
+            # only what was read here, over any link.
+            self._controller.load_program(
+                self._selected, source, path.name, source_checksum(source))
         except PlcError as error:
             self.problem.emit(
                 "PLC program not loaded", str(error), list(error.diagnostics)

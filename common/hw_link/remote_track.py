@@ -82,18 +82,33 @@ class RemoteTrackController:
             raise TerritoryError(str(error)) from error
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> Any:
-        from track_ctrl_hw.errors import PlcError
+        """Upload a program to the Pi, with its checksum.
 
+        The SHA-256 of what is sent (or ``checksum``, the approved one, when
+        given) goes with it. The Pi recomputes it over what arrived and
+        refuses a program that does not match, and the checksum the Pi
+        reports back must be the same, or the upload is an error.
+        """
+        from track_ctrl_hw.errors import PlcError
+        from track_ctrl_hw.plc import checksum_problem, source_checksum
+
+        if checksum is not None:
+            problem = checksum_problem(source, checksum)
+            if problem:
+                raise PlcError(f"{file_name} was not sent: {problem}.")
+        sent = source_checksum(source)
         try:
-            return unpack(
+            info = unpack(
                 self.relay.call_action(
                     "load_program",
                     {
                         "wayside_id": wayside_id,
                         "source": source,
                         "file_name": file_name,
+                        "checksum": sent,
                     },
                 )
             )
@@ -101,6 +116,14 @@ class RemoteTrackController:
             raise PlcError(
                 str(error), getattr(error, "diagnostics", ())
             ) from error
+        received = getattr(info, "checksum", None)
+        if received != sent[:12]:
+            raise PlcError(
+                f"{file_name} reached wayside {wayside_id} with checksum "
+                f"{received}, not {sent[:12]}: load it again before "
+                "running the line."
+            )
+        return info
 
     def set_switch(
         self, wayside_id: str, switch_id: str, position: str | None

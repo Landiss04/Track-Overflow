@@ -1,3 +1,11 @@
+// Wayside Green-3 (GTC-03 on the Track Controller SW, Green-3 on the HW).
+// Green Line, blocks 102..144.
+//
+// Both Track Controllers commit this one file on this wayside and must
+// agree on its outputs every tick. Which one's outputs reach the track
+// is set in config/waysides.json, not here (programs/README.md).
+// From the Track Controller SW's generated starter for this wayside.
+// ----------------------------------------------------------------------
 // GTC-03  Green Line  blocks 102..144
 // OCC_n and CLOSED_n report block n. AUTH_n passes the CTC Office's authority for
 // block n to the train in it (1), or sends speed 0, authority 0 (0). CMD_n_0..4 is

@@ -24,8 +24,8 @@ run, for tests and demonstrations only.
 
 People start the run, as in the system itself. One loads a PLC program
 on every wayside in the Track Controller's window (R44): RUN then
-COMMIT on each, or Load starters. ``--load-starters`` commits the
-starter programs at launch instead. The dispatcher dispatches a train
+COMMIT on each, the file from ``programs/``. ``--load-starters``
+commits those programs at launch instead. The dispatcher dispatches a train
 from the yard in the CTC Office's window; ``--dispatch
 TRAIN:LINE:BLOCK`` gives that dispatch for a demonstration, once the
 line is ready. And the train moves once an engineer sets its gains in
