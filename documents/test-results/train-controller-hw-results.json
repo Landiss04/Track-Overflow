@@ -1,0 +1,858 @@
+{
+ "module": "Train Controller (Hardware)",
+ "module_subtitle": "Train Controller HW Module (Raspberry Pi 5)",
+ "prepared_by": "Ivan Zheng (Train Controller HW owner); executed in Jonathan Tsang's session",
+ "test_plan": "test_plan_train_controller_hw.md v1.0 (2026-12-10)",
+ "purpose": "This report records the execution of the Train Controller HW Test Plan v1.0: the Pi bundle and handshake, the link, the HW console, the system with the Pi agents simulated, and the dated real-Pi records, with who ran each case and when. It is the WP3 executed test plan deliverable for the module.",
+ "environment": [
+  [
+   "Date run",
+   "2026-12-10, 13:30–17:00 local time (EST)"
+  ],
+  [
+   "Machine",
+   "JT, Microsoft Windows 11 Home build 26300, Intel Core i7-1165G7, 16 GB"
+  ],
+  [
+   "Toolchain",
+   "Python 3.14.3, PySide6 6.11.2, pytest 9.2.0, flake8 7.4.1 (Train-Ctrl_HW/.venv); meets the toolchain convention (Python 3.10+, PySide6 6.11+)"
+  ],
+  [
+   "Display",
+   "Qt offscreen platform (QT_QPA_PLATFORM=offscreen) with QT_QPA_FONTDIR=C:\\Windows\\Fonts"
+  ],
+  [
+   "Source",
+   "Branch hw_pi_test @ 2b3c58d (bundle, link, system); console cases @ 206d10e, same controller code. Pi agent hash d01bd06e…"
+  ],
+  [
+   "Hardware",
+   "No Raspberry Pi attached on 2026-12-10: Pi cases used the Pi agent as a local process. Real-Pi results are from the 2026-11-04 and 2026-11-15 records (Raspberry Pi 5, Raspberry Pi OS Debian 13, USB-C to the PC)."
+  ]
+ ],
+ "how_run": [
+  "Bundle and handshake (§5.1): python -m common.hw_link.provision --module train-controller-hw; hello_check.py sent the current host's HELLO to the agent from the new bundle and from the bundle shared on 12-10.",
+  "Link tests: python -m pytest common/hw_link/tests, and the same on f0629fe (before this month's Train Controller commits) to tell new failures from old ones.",
+  "HW console cases (§5.2): hw_console_cases.py started the real bench offscreen and drove G-1 on the HW console, as for SW; SCRUM-147 by hw_scrum147_case.py. On the bench the HW console's core runs on the PC.",
+  "System (§5.3): test_harness_hw_system.py three times; python -m common.harness.measure --system --test-pi process --seconds 30 at --speed 1 and 10.",
+  "Real Pi (§5.4, §5.5): taken from documents/pi_hw_results/results.md (e3077ae) and bench/pi_hw_results/10x-final-report.md (6e110f9). The §5.5 runs are to be made on the real Pi with the rebuilt bundle."
+ ],
+ "verdict": "One case failed this run: TC-HW-34, the open defect SCRUM-147, as on SW. TC-HW-38 missed 10x on this laptop (6.68x) with the Pi simulated; the real-Pi record reached 10.00x (TC-HW-39). TC-HW-40 and TC-HW-45 are earlier failures, superseded and fixed. Four real-Pi cases are not yet run on this build, and the stale bundle is not yet replaced on the Pi.",
+ "automated_totals": "Link tests: 261 passed, 16 failed, 4 skipped; all 16 also fail before this month's commits (18 there) and need the Pi's Linux. HW system tests: 3 of 3 passed in each of 3 runs. Measure: 1.00x at 1x, 0 slipped; 6.68x at 10x. Console script: 35 of 36 as expected, 1 failed (SCRUM-147).",
+ "results_intro": "Result per case of the plan, with the tester and date. Rows from the real-Pi records name the record. Colours: green pass, red fail, amber blocked, grey not run.",
+ "defects_intro": "Entered in Jira (project SCRUM). Severity: Critical (unsafe, no work-around), Major (wrong behaviour of a requirement), Minor (work-around, environment or test fault), Cosmetic.",
+ "defects": [
+  {
+   "id": "D1",
+   "severity": "Major",
+   "description": "SCRUM-147: on a station block before arrival, the driver can open the doors on the side away from the platform at a stand. The fix changes rule M6 and needs the owners' decision.",
+   "cases": "TC-HW-34, TC-HW-48",
+   "owner": "Ivan Zheng / Jonathan Tsang"
+  },
+  {
+   "id": "D2",
+   "severity": "Major",
+   "description": "The train-pi.tar.gz shared on 12-10 was built from 564f6fe and is refused at HELLO by the current host. A rebuilt bundle is accepted; it must be installed on the Pi before the demo.",
+   "cases": "TC-HW-03, TC-HW-47",
+   "owner": "Ivan Zheng"
+  },
+  {
+   "id": "D3",
+   "severity": "Minor (environment)",
+   "description": "At 10x with the Pi agents simulated, this laptop reached 6.68x; the whole system on one host misses the 10 ms slot. Re-run on the demo PC.",
+   "cases": "TC-HW-38",
+   "owner": "Ivan Zheng"
+  },
+  {
+   "id": "D4",
+   "severity": "Minor (test)",
+   "description": "16 Pi agent tests cannot pass on Windows (file replace over an open file, systemctl, POSIX paths). They are for the Pi; not new.",
+   "cases": "TC-HW-08",
+   "owner": "Harness owner"
+  },
+  {
+   "id": "D5",
+   "severity": "Minor (test)",
+   "description": "After 34ff758 the red-loop and seven-module tests asserted the old routing. Fixed in 601712a; passed on retest.",
+   "cases": "TC-HW-45, TC-HW-46",
+   "owner": "Jonathan Tsang"
+  }
+ ],
+ "risks": [
+  {
+   "id": "R1",
+   "risk": "The Pi runs a bundle from another build",
+   "status": "Open",
+   "note": "Confirmed: the 12-10 bundle is refused (TC-HW-03). Rebuild and install before the demo (TC-HW-47)."
+  },
+  {
+   "id": "R2",
+   "risk": "The system misses 10x at the demo",
+   "status": "Open",
+   "note": "6.68x on this laptop simulated; 10.00x recorded with the real Train Pi (TC-HW-39). Measure on the demo PC (TC-HW-44)."
+  },
+  {
+   "id": "R3",
+   "risk": "Doors open away from the platform",
+   "status": "Open",
+   "note": "Confirmed by TC-HW-34 (SCRUM-147)."
+  },
+  {
+   "id": "R4",
+   "risk": "The Pi link drops during a run",
+   "status": "Mitigated",
+   "note": "Loss and reboot recovered in 3 of 3 runs (TC-HW-36)."
+  }
+ ],
+ "approvals": [
+  {
+   "name": "Ivan Zheng",
+   "role": "Train Controller HW owner, tester of record",
+   "date": "Pending"
+  },
+  {
+   "name": "Landis Strohecker",
+   "role": "QA lead, reviewer",
+   "date": "Pending"
+  }
+ ],
+ "evidence_intro": "Screenshots of the HW console taken by the scripted run, offscreen at 800 × 500. The 1x and 10x measurements are in measure-2026-12-10.txt; scripts in documents/test-evidence/train-controller-hw/.",
+ "version": "1.0",
+ "date": "2026-12-10",
+ "project": "ECE1140 Train Management System — Team 3 “Track Overflow”",
+ "project_short": "ECE1140 Train Management System",
+ "items": [
+  {
+   "title": "Bundle, handshake and link",
+   "plan_ref": "plan §5.1",
+   "cases": [
+    {
+     "id": "TC-HW-01",
+     "result": "PASS",
+     "evidence": "Built; SHA-256 46b2e971f1c48076873c8eb7b68c4fd6d568ee90d01496e940df87d73f7792c2; revision 2b3c58d.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "INTF-007",
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-HW-02",
+     "result": "PASS",
+     "evidence": "Host expects d01bd06ebd29…, agent reports d01bd06ebd29…: ACCEPTED.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "D021"
+     ]
+    },
+    {
+     "id": "TC-HW-03",
+     "result": "PASS",
+     "evidence": "Agent reports a195995533d7…: PI_HELLO_REJECTED. Failure: None (the stale bundle must be rebuilt before the demo; see section 6)",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "D021"
+     ]
+    },
+    {
+     "id": "TC-HW-04",
+     "result": "PASS",
+     "evidence": "Accepted, hello_s 0.044 s, hash 37fa5446… (results.md, committed e3077ae by Kevin Schillinger).",
+     "tester": "Recorded in results.md",
+     "date": "2026-11-04",
+     "requirements": [
+      "D021"
+     ]
+    },
+    {
+     "id": "TC-HW-05",
+     "result": "PASS",
+     "evidence": "13.93 s and 16.99 s (results.md).",
+     "tester": "Recorded in results.md",
+     "date": "2026-11-04",
+     "requirements": [
+      "NFR-002"
+     ]
+    },
+    {
+     "id": "TC-HW-06",
+     "result": "PASS",
+     "evidence": "RTT max 3.607 / 3.244 / 8.310 ms (results.md).",
+     "tester": "Recorded in results.md",
+     "date": "2026-11-04",
+     "requirements": [
+      "NFR-002"
+     ]
+    },
+    {
+     "id": "TC-HW-07",
+     "result": "PASS",
+     "evidence": "mean 0.83, p99 2.55, max 5.21 ms; 0 of 60,001 over 10 ms (10x-final-report.md, 6e110f9).",
+     "tester": "Recorded in 10x-final-report.md",
+     "date": "2026-11-15",
+     "requirements": [
+      "NFR-002"
+     ]
+    },
+    {
+     "id": "TC-HW-08",
+     "result": "PASS",
+     "evidence": "261 passed, 16 failed, 4 skipped. All 16 also fail on f0629fe, before this month's Train Controller commits (18 failed there). They need Linux: file replace over an open file (WinError 5), systemctl, POSIX paths. Failure: 16 Linux-only agent tests cannot pass on a Windows host; they are for the Pi.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": []
+    }
+   ]
+  },
+  {
+   "title": "HW console cases",
+   "plan_ref": "plan §5.2",
+   "cases": [
+    {
+     "id": "TC-HW-09",
+     "result": "PASS",
+     "evidence": "HW [G-1], SW [R-2, G-3].",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-HW-10",
+     "result": "PASS",
+     "evidence": "01-signed-out.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-HW-11",
+     "result": "PASS",
+     "evidence": "Operator stayed empty.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-HW-12",
+     "result": "PASS",
+     "evidence": "02-gains-popup.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4"
+     ]
+    },
+    {
+     "id": "TC-HW-13",
+     "result": "PASS",
+     "evidence": "\"Kp and Ki cannot be negative.\" 03-negative-kp-refused.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4",
+      "NFR-003/004",
+      "ST-14"
+     ]
+    },
+    {
+     "id": "TC-HW-14",
+     "result": "PASS",
+     "evidence": "\"Set to Kp 400000, Ki 8000. Fixed for this run.\" 04-gains-set.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4"
+     ]
+    },
+    {
+     "id": "TC-HW-15",
+     "result": "PASS",
+     "evidence": "Operator stayed driver.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-HW-16",
+     "result": "PASS",
+     "evidence": "Manual; commanded 40.0, authority 20.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0"
+     ]
+    },
+    {
+     "id": "TC-HW-17",
+     "result": "PASS",
+     "evidence": "75.0, 80.0, 60.0, 68.0 °F.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.1"
+     ]
+    },
+    {
+     "id": "TC-HW-18",
+     "result": "PASS",
+     "evidence": "25.30 mph.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.5",
+      "M14"
+     ]
+    },
+    {
+     "id": "TC-HW-19",
+     "result": "PASS",
+     "evidence": "40.00 mph.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "M1"
+     ]
+    },
+    {
+     "id": "TC-HW-20",
+     "result": "PASS",
+     "evidence": "12.34 mph at 480 kW. 05-driving.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0"
+     ]
+    },
+    {
+     "id": "TC-HW-21",
+     "result": "PASS",
+     "evidence": "Doors closed.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "M6"
+     ]
+    },
+    {
+     "id": "TC-HW-22",
+     "result": "PASS",
+     "evidence": "Both on; then interior off, exterior on.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.7",
+      "M8"
+     ]
+    },
+    {
+     "id": "TC-HW-23",
+     "result": "PASS",
+     "evidence": "9.36 mph, 0 kW. 06-service-brake.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.3"
+     ]
+    },
+    {
+     "id": "TC-HW-24",
+     "result": "PASS",
+     "evidence": "\"Cannot release: the train is still moving.\" 07-ebrake.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.2",
+      "M2"
+     ]
+    },
+    {
+     "id": "TC-HW-25",
+     "result": "PASS",
+     "evidence": "0.00 mph; released.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.2",
+      "4.10"
+     ]
+    },
+    {
+     "id": "TC-HW-26",
+     "result": "PASS",
+     "evidence": "Opened, then closed. 08-doors.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8"
+     ]
+    },
+    {
+     "id": "TC-HW-27",
+     "result": "PASS",
+     "evidence": "Nothing sent.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.9",
+      "M7"
+     ]
+    },
+    {
+     "id": "TC-HW-28",
+     "result": "PASS",
+     "evidence": "Detected with e-brake (09-fail-engine.png); latched after the bench cleared it; resolved after the release.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "ST-10"
+     ]
+    },
+    {
+     "id": "TC-HW-29",
+     "result": "PASS",
+     "evidence": "Detected with e-brake (09-fail-brake.png); resolved after the press.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "M4"
+     ]
+    },
+    {
+     "id": "TC-HW-30",
+     "result": "PASS",
+     "evidence": "Detected, 0.00 mph (09-fail-signal_pickup.png); resolved on the next Track Signal.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038"
+     ]
+    },
+    {
+     "id": "TC-HW-31",
+     "result": "PASS",
+     "evidence": "Target 40.00; 8.48 mph rising. 10-automatic.png",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "FUNC-026"
+     ]
+    },
+    {
+     "id": "TC-HW-32",
+     "result": "PASS",
+     "evidence": "Rate 10; clock held at 05:00:58.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M11"
+     ]
+    },
+    {
+     "id": "TC-HW-33",
+     "result": "PASS",
+     "evidence": "SW [R-2, G-3, R-4]; HW [G-5].",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-HW-34",
+     "result": "FAIL",
+     "evidence": "Right doors opened. 11-scrum-147-right-door.png Failure: Open defect SCRUM-147, assigned to Ivan. The fix changes rule M6; needs Ivan's and Jonathan's decision.",
+     "tester": "Ivan Zheng (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "M6"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "System with the Pi agents simulated on the host",
+   "plan_ref": "plan §5.3",
+   "cases": [
+    {
+     "id": "TC-HW-35",
+     "result": "PASS",
+     "evidence": "Passed in 3 of 3 runs.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13",
+      "INTF-010"
+     ]
+    },
+    {
+     "id": "TC-HW-36",
+     "result": "PASS",
+     "evidence": "Both cases passed in 3 of 3 runs. (Before 12-10 one case failed about half the time on a missing cache-log line; not seen today.)",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "D021"
+     ]
+    },
+    {
+     "id": "TC-HW-37",
+     "result": "PASS",
+     "evidence": "1.00×; 301 of 300 ticks; RTT mean 10.19, p99 17.83 ms against 100 ms; 0 slipped (measure-2026-12-10.txt).",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-001",
+      "M11"
+     ]
+    },
+    {
+     "id": "TC-HW-38",
+     "result": "FAIL",
+     "evidence": "6.68×; 2012 of 3013 ticks; RTT mean 12.64, p99 19.88 ms against 10 ms; 950 ticks slipped. Failure: On this laptop the whole system (seven modules plus two simulated Pis) misses the 10 ms slot. Host-bound, not the Pi: TC-HW-39 reached 10.00× with the real Train Pi on a quieter host. Re-run on the demo PC.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-002",
+      "M11"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "System with the real Train Pi",
+   "plan_ref": "plan §5.4",
+   "cases": [
+    {
+     "id": "TC-HW-39",
+     "result": "PASS",
+     "evidence": "10.00×; RTT mean 8.12, p99 23.50 ms; Train Pi rarely the slowest module (10x-final-report.md, 6e110f9).",
+     "tester": "Recorded in 10x-final-report.md",
+     "date": "2026-11-15",
+     "requirements": [
+      "FUNC-002"
+     ]
+    },
+    {
+     "id": "TC-HW-40",
+     "result": "FAIL",
+     "evidence": "7.60×; Train Pi reply 5.84 ms mean, slowest module in 3.4% of ticks; the tail was the CTC Office (same report). Failure: Host and CTC Office tail, not the Train Pi; superseded by TC-HW-39.",
+     "tester": "Recorded in 10x-final-report.md",
+     "date": "2026-11-15",
+     "requirements": [
+      "FUNC-002"
+     ],
+     "superseded_by": "TC-HW-39"
+    }
+   ]
+  },
+  {
+   "title": "Real-Pi runs still to make on this build (agent hash d01bd06e…)",
+   "plan_ref": "plan §5.5",
+   "cases": [
+    {
+     "id": "TC-HW-41",
+     "result": "NOT RUN",
+     "evidence": "Last recorded: accepted at 1d53b5d (TC-HW-04). Not yet run on this build.",
+     "tester": "Ivan Zheng",
+     "date": "2026-11-04 (last record)",
+     "requirements": [
+      "D021"
+     ]
+    },
+    {
+     "id": "TC-HW-42",
+     "result": "NOT RUN",
+     "evidence": "Last recorded: gains given to both controllers in the 600 s physical run (TC-HW-39). Not yet run on this build.",
+     "tester": "Ivan Zheng",
+     "date": "2026-11-15 (last record)",
+     "requirements": [
+      "4.4"
+     ]
+    },
+    {
+     "id": "TC-HW-43",
+     "result": "NOT RUN",
+     "evidence": "Last recorded: TC-HW-39 ran the stress schedule with the Train Pi for 600 s. Not yet run on this build.",
+     "tester": "Ivan Zheng",
+     "date": "2026-11-15 (last record)",
+     "requirements": [
+      "4.2",
+      "4.9",
+      "ST-02"
+     ]
+    },
+    {
+     "id": "TC-HW-44",
+     "result": "NOT RUN",
+     "evidence": "Last recorded: 10.00× (TC-HW-39). Not yet run on this build.",
+     "tester": "Ivan Zheng",
+     "date": "2026-11-15 (last record)",
+     "requirements": [
+      "FUNC-002"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Defects and retests",
+   "plan_ref": "plan §6",
+   "cases": [
+    {
+     "id": "TC-HW-45",
+     "result": "FAIL",
+     "evidence": "3 failed, plus 2 Pi-loss cases (test-run-2026-12-10.md). Failure: Tests still asserted Green SW / Red HW. Test fault.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ],
+     "superseded_by": "TC-HW-46"
+    },
+    {
+     "id": "TC-HW-46",
+     "result": "PASS",
+     "evidence": "Passed; again today 3 of 3 (TC-HW-35, TC-HW-36).",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-HW-47",
+     "result": "NOT RUN",
+     "evidence": "Rebuilt at 2b3c58d and accepted (TC-HW-01, TC-HW-02); not yet installed on the Pi. Failure: The shared bundle is stale; install the rebuilt one.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "D021"
+     ]
+    },
+    {
+     "id": "TC-HW-48",
+     "result": "BLOCKED",
+     "evidence": "Not yet retestable: the fix waits on the M6 decision. Failure: SCRUM-147 open.",
+     "tester": "Ivan Zheng (run by Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8"
+     ]
+    }
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "4.0",
+   "feature": "Manual: regulate to the driver's setpoint"
+  },
+  {
+   "id": "4.1",
+   "feature": "Set the cabin temperature setpoint"
+  },
+  {
+   "id": "4.2",
+   "feature": "Driver emergency brake"
+  },
+  {
+   "id": "4.3",
+   "feature": "Driver service brake"
+  },
+  {
+   "id": "4.4",
+   "feature": "Engineer sets Kp and Ki"
+  },
+  {
+   "id": "4.5",
+   "feature": "Driver increases and decreases speed"
+  },
+  {
+   "id": "4.7",
+   "feature": "Lights on and off"
+  },
+  {
+   "id": "4.8",
+   "feature": "Doors open and close"
+  },
+  {
+   "id": "4.9",
+   "feature": "Announce stations; stop correctly at each station"
+  },
+  {
+   "id": "4.10",
+   "feature": "Stop when authority is exhausted, or a failure is detected"
+  },
+  {
+   "id": "FUNC-001",
+   "feature": "Run at 1× and 10×"
+  },
+  {
+   "id": "FUNC-002",
+   "feature": "Run at 1× and 10×"
+  },
+  {
+   "id": "FUNC-026",
+   "feature": "Automatic: regulate to the commanded speed"
+  },
+  {
+   "id": "FUNC-038",
+   "feature": "Detect engine, signal pickup and brake failures"
+  },
+  {
+   "id": "M1",
+   "feature": "The target is capped by the commanded speed only, in both modes"
+  },
+  {
+   "id": "M2",
+   "feature": "Emergency brake"
+  },
+  {
+   "id": "M4",
+   "feature": "Brake failure"
+  },
+  {
+   "id": "M6",
+   "feature": "Doors and station boarding"
+  },
+  {
+   "id": "M7",
+   "feature": "Announcements are commands"
+  },
+  {
+   "id": "M8",
+   "feature": "Automatic lights, in both modes"
+  },
+  {
+   "id": "M9",
+   "feature": "Kp/Ki"
+  },
+  {
+   "id": "M11",
+   "feature": "Time follows the harness"
+  },
+  {
+   "id": "M13",
+   "feature": "The SW and HW variants are this one module"
+  },
+  {
+   "id": "M14",
+   "feature": "Driver speed changes are in 0.1 mph steps"
+  },
+  {
+   "id": "NFR-002",
+   "feature": "Each tick within its budget (10 ms at 10x)"
+  },
+  {
+   "id": "NFR-003/004",
+   "feature": "Validate input; reject without changing state"
+  },
+  {
+   "id": "INTF-007",
+   "feature": "Separate hardware variation"
+  },
+  {
+   "id": "INTF-010",
+   "feature": "HW and SW interfaces equivalent"
+  },
+  {
+   "id": "D021",
+   "feature": "HW variant: the PC relays each tick to the Pi and checks its agent hash (truth D021)"
+  },
+  {
+   "id": "ST-02",
+   "feature": "Group system test: dispatch on the Green Line"
+  },
+  {
+   "id": "ST-10",
+   "feature": "Group system test: train failure"
+  },
+  {
+   "id": "ST-14",
+   "feature": "Group system test: invalid input"
+  }
+ ],
+ "figures": [
+  {
+   "path": "../test-evidence/train-controller-hw/01-signed-out.png",
+   "caption": "HW console — sign-in view; the train is waiting for its gains (01-signed-out.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/02-gains-popup.png",
+   "caption": "HW console — the engineer's Control gains pop-up (02-gains-popup.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/03-negative-kp-refused.png",
+   "caption": "HW console — Kp −5 refused: \"Kp and Ki cannot be negative.\" (03-negative-kp-refused.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/04-gains-set.png",
+   "caption": "HW console — gains set (Kp 400000, Ki 8000); console handed to the driver (04-gains-set.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/05-driving.png",
+   "caption": "HW console — Manual, target 30 mph, accelerating at 480 kW (05-driving.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/06-service-brake.png",
+   "caption": "HW console — service brake applied, speed falling (06-service-brake.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/07-ebrake.png",
+   "caption": "HW console — emergency brake on; release refused while moving (07-ebrake.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/08-doors.png",
+   "caption": "HW console — right doors open at a stand away from a station (08-doors.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/09-fail-brake.png",
+   "caption": "HW console — brake failure detected; emergency brake on (09-fail-brake.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/09-fail-engine.png",
+   "caption": "HW console — engine failure detected; emergency brake on (09-fail-engine.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/09-fail-signal_pickup.png",
+   "caption": "HW console — signal pickup failure detected; commanded speed and authority shown as -- (09-fail-signal_pickup.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/10-automatic.png",
+   "caption": "HW console — Automatic, following the commanded 40 mph (10-automatic.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-hw/11-scrum-147-right-door.png",
+   "caption": "HW console — SCRUM-147: right doors opened on DORMONT's block with the platform on the left (11-scrum-147-right-door.png)",
+   "width": 5.2
+  }
+ ]
+}

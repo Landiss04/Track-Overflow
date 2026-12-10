@@ -197,9 +197,9 @@ Totals for TC-SW-52 to TC-SW-54: **73 passed, 97 subtests passed, 0 failed** in 
 |---|---|---|---|---|---|---|---|---|
 | TC-SW-56 | 4.6, 4.9, ST-02/03 | `test_harness_train_loop.py` StationStopTest: dispatch G1 to Glenbury. | Runs block by block; doors only at a stand on the platform side; 45 s dwell; no power with a door open; route ends at a stand with no authority. | 16 passed. | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
 | TC-SW-57 | 4.9, 4.10 | ReturnToYardTest, `TRACK_OVERFLOW_ROUND_TRIP=1`: the whole line round to the yard. | Stops at its station, retired once at 57, no e-brake or pickup failure. | 5 passed (147.8 s). | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
-| TC-SW-58 **S** | FUNC-037.2, ST-09 | FailureTest: broken rail ahead. | Stops before it. | Passed. | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
+| TC-SW-58 **S** | FUNC-037.2 | FailureTest: broken rail ahead. | Stops before it. | Passed. | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
 | TC-SW-59 **S** | FUNC-038, ST-10 | SignalPickupTest: null Track Signal. | Train stops. | Passed. | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
-| TC-SW-60 **S** | FUNC-047, ST-04 | EmergencyBrakeTest: passenger pull and driver release. | Latches; the driver's release is not undone. | 2 passed. | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
+| TC-SW-60 **S** | FUNC-047, ST-09 | EmergencyBrakeTest: passenger pull and driver release. | Latches; the driver's release is not undone. | 2 passed. | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
 | TC-SW-61 | M13, 4.9 | `test_harness_red_loop.py`: mixed Green and Red dispatch; the second train runs on the **SW** controller. | Each train only on its assigned controller; dwell held. | 2 passed (83.7 s, 17.7 s). | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
 | TC-SW-62 | M13, INTF-010 | `test_harness_hw_system.py` seven real modules with simulated Pis. | Every train on its assigned controller; at most one HW. | Passed (15.5 s). | Pass | None | Jonathan Tsang (Claude Code) | 2026-12-10 |
 
