@@ -1,0 +1,26 @@
+{
+  "Green-1": {
+    "file": "green/green-1.plc",
+    "sha256": "ee230f4e346d0fac5a19a3eea43bf2849e1246cb4473c81bde71e9af28d14823"
+  },
+  "Green-2": {
+    "file": "green/green-2.plc",
+    "sha256": "aa8f87efc2c57f4528d1d06f4b6737a3211eb7da60b4244c82a43c29a5c72740"
+  },
+  "Green-3": {
+    "file": "green/green-3.plc",
+    "sha256": "f4a741c3f3f49a0204c66d3f37bdfaf341943e250321c4a8e45b5b9357b09659"
+  },
+  "Red-1": {
+    "file": "red/red-1.plc",
+    "sha256": "b0efba4657fda2082b12e07233505ff2a270eba8b88f8e367ff2fcf06ba319e8"
+  },
+  "Red-2": {
+    "file": "red/red-2.plc",
+    "sha256": "94bc72e97765cd6ff0ee7fb49966401a7ea03a1372d926a58107e7d39d484a9a"
+  },
+  "Red-3": {
+    "file": "red/red-3.plc",
+    "sha256": "fcb5342b1cea34e9ef029571d7b459d2fec2daa6867cf065b7451e7ca6dd897b"
+  }
+}

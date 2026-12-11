@@ -26,6 +26,7 @@ for path in (str(REPO_ROOT), str(MODULE_DIR)):
         sys.path.insert(0, path)
 
 from test_ui.harness import TrackModelTestHarness  # noqa: E402
+from ui.app_icon import install_app_icon  # noqa: E402
 from ui.aspect_lock import install_window_scaling  # noqa: E402
 from ui.theme import build_theme  # noqa: E402
 
@@ -36,6 +37,7 @@ def main() -> int:
     """Start the Qt event loop with the test window loaded."""
     app = QGuiApplication(sys.argv)
     app.setApplicationName("Track Model Test UI")
+    install_app_icon(app, "track-model")
     # The Basic style is the only one that honours custom control
     # templates; the native Windows style would ignore them.
     QQuickStyle.setStyle("Basic")

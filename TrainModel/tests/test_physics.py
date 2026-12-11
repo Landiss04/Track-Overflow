@@ -3,7 +3,8 @@
 The model is treated as a black box: only the public protocol and the
 ``TrainConfig`` properties are consulted, never the implementation.
 Expectations are computed from the configuration wherever possible; the
-literals in test 1 and test 3 are the datasheet design values themselves.
+literals in test 1 and test 3 are the datasheet design values
+themselves.
 """
 
 from __future__ import annotations
@@ -46,7 +47,8 @@ def make_inputs(
     exterior: bool = False,
     station: str | None = None,
 ) -> TrainModelInputs:
-    """Return the standard input set with the named overrides applied."""
+    """Return the standard input set with the named overrides applied.
+    """
     return TrainModelInputs(
         controller=ControllerCommands(
             power_cmd_w=power_w,
@@ -116,7 +118,8 @@ def test_design_constants() -> None:
     config = TrainConfig()
     # 2/3 of the datasheet load: 40.9 t empty, 56.7 t loaded.
     assert config.m_ref_kg == pytest.approx(51_433, abs=1.0)
-    # Holds a full train on the datasheet's 60 per mille maximum gradient.
+    # Holds a full train on the datasheet's 60 per mille maximum
+    # gradient.
     assert config.f_max_n == pytest.approx(35_459, abs=1.0)
     # The instructor's values: 51,433 kg x 1.2 and x 2.73.
     assert config.f_service_n == pytest.approx(61_720, abs=1.0)
@@ -124,7 +127,9 @@ def test_design_constants() -> None:
 
 
 def test_first_tick_acceleration_two_thirds_load() -> None:
-    """Check first-tick acceleration at two-thirds load matches the balance."""
+    """Check first-tick acceleration at two-thirds load matches the
+    balance.
+    """
     config = TrainConfig()
     model = TrainModel(config)
     board(model, round(config.capacity * config.ref_load_fraction))
@@ -142,7 +147,9 @@ def test_first_tick_acceleration_two_thirds_load() -> None:
 def test_emergency_stop_distance(
     n_passengers: int, expected_m: float
 ) -> None:
-    """Check the full-speed emergency stop distance meets the design value."""
+    """Check the full-speed emergency stop distance meets the design
+    value.
+    """
     model = TrainModel(TrainConfig())
     board(model, n_passengers)
     run_until_speed(model, model.config.v_max_mps)
@@ -174,7 +181,9 @@ def test_full_train_grade_threshold() -> None:
 
 
 def test_full_train_climbs_5_percent() -> None:
-    """Check a full train under full power holds and climbs a 5 percent grade."""
+    """Check a full train under full power holds and climbs a 5 percent
+    grade.
+    """
     config = TrainConfig()
     model = TrainModel(config)
     board(model, config.capacity)
@@ -189,10 +198,11 @@ def test_full_train_climbs_5_percent() -> None:
 
 
 def test_full_train_stalls_on_6_5_percent() -> None:
-    """Check a full train under full power never gains ground on 6.5 percent.
+    """Check a full train under full power never gains ground on 6.5
+    percent.
 
-    Past the rating, gravity beats traction plus rolling resistance, so it
-    rolls back slowly instead of climbing.
+    Past the rating, gravity beats traction plus rolling resistance, so
+    it rolls back slowly instead of climbing.
     """
     config = TrainConfig()
     model = TrainModel(config)
@@ -204,7 +214,8 @@ def test_full_train_stalls_on_6_5_percent() -> None:
 
 
 def test_service_brake_holds_full_train_on_6_percent() -> None:
-    """Check the service brake holds a full train on a 6 percent grade."""
+    """Check the service brake holds a full train on a 6 percent grade.
+    """
     config = TrainConfig()
     model = TrainModel(config)
     board(model, config.capacity)
@@ -219,7 +230,8 @@ def test_brake_failure_rolls_back_on_6_percent() -> None:
     model = TrainModel(config)
     board(model, config.capacity)
     model.set_failures(FailureState(brake=True))
-    # The spec does not fix the horizon; 500 ticks is long enough for any
+    # The spec does not fix the horizon; 500 ticks is long enough for
+    # any
     # rolling resistance to be overwhelmed by the grade.
     for _ in range(500):
         model.step(DT_S, make_inputs(service=True, grade_deg=pct_to_deg(6.0)))
@@ -229,7 +241,8 @@ def test_brake_failure_rolls_back_on_6_percent() -> None:
 @pytest.mark.parametrize("target_mps", [1.0, 5.0, 12.0, 19.0])
 @pytest.mark.parametrize("brake", ["service", "emergency"])
 def test_braking_never_reverses(target_mps: float, brake: str) -> None:
-    """Check braking stops the train at exactly zero without reversing."""
+    """Check braking stops the train at exactly zero without reversing.
+    """
     model = TrainModel(TrainConfig())
     run_until_speed(model, target_mps)
     kwargs = {"service": brake == "service", "emergency": brake == "emergency"}
@@ -257,7 +270,8 @@ def test_engine_failure_power_has_no_effect() -> None:
         model_off.step(DT_S, make_inputs(power_w=0.0))
         model_on.step(DT_S, make_inputs(
             power_w=model_on.config.p_max_w))
-        # Producer commands differ; the entire physical state must agree.
+        # Producer commands differ; the entire physical state must
+        # agree.
         assert replace(model_off.snapshot(), inputs=None) == replace(
             model_on.snapshot(), inputs=None
         )
@@ -265,14 +279,16 @@ def test_engine_failure_power_has_no_effect() -> None:
 
 
 def test_all_failures_compose() -> None:
-    """Check all failures leave only rolling resistance under service."""
+    """Check all failures leave only rolling resistance under service.
+    """
     config = TrainConfig()
     model = TrainModel(config)
     run_until_speed(model, 10.0)
     assert model.snapshot().velocity_mps > 0.0
     model.set_failures(FailureState(True, True, True))
     expected_accel = -config.c_rr * config.g_mps2
-    # The train is coasting at ~10 m/s and decelerating at c_rr * g, so it
+    # The train is coasting at ~10 m/s and decelerating at c_rr * g, so
+    # it
     # is still moving comfortably after this many ticks.
     for _ in range(500):
         assert model.snapshot().velocity_mps > 0.0
@@ -286,7 +302,9 @@ def test_all_failures_compose() -> None:
 
 
 def test_passenger_bounds_and_capacity() -> None:
-    """Check the passenger count stays clamped between zero and capacity."""
+    """Check the passenger count stays clamped between zero and
+    capacity.
+    """
     config = TrainConfig()
     model = TrainModel(config)
 
@@ -348,7 +366,8 @@ def test_brake_state_reports_engaged_brakes(
     failed: bool,
     expected: tuple[bool, bool],
 ) -> None:
-    """Check Brake State reports the engaged brakes, not the commands."""
+    """Check Brake State reports the engaged brakes, not the commands.
+    """
     model = TrainModel(TrainConfig())
     model.set_failures(FailureState(brake=failed))
     if pulled:
@@ -422,7 +441,7 @@ def script_input(tick: int) -> TrainModelInputs:
 
 
 def run_scripted(model: TrainModel) -> tuple[list[TrainModelOutputs],
-                                            list[TrainModelSnapshot]]:
+                                             list[TrainModelSnapshot]]:
     """Step a model through the scripted 500-tick input sequence."""
     outputs: list[TrainModelOutputs] = []
     snapshots: list[TrainModelSnapshot] = []

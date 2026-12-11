@@ -49,9 +49,9 @@ REF_LOAD = round(CFG.capacity * CFG.ref_load_fraction)
 STATION = "GLENBURY"
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Helpers
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def pct(grade_percent: float) -> float:
     """Return the angle in degrees of a grade given in percent."""
@@ -176,7 +176,8 @@ def launch(
 def run_to_stop(
     model: TrainModel, make: Callable[[], TrainModelInputs]
 ) -> TrainModelOutputs:
-    """Step until the velocity is exactly zero; return the last outputs."""
+    """Step until the velocity is exactly zero; return the last outputs.
+    """
     for _ in range(20_000):
         out = model.step(DT_S, make())
         if vel(model) == 0.0:
@@ -191,7 +192,8 @@ def next_stop(model: TrainModel) -> None:
 
 
 def solve_grade(threshold: Callable[[float], float]) -> float:
-    """Bisect for the grade in degrees where ``threshold`` crosses zero."""
+    """Bisect for the grade in degrees where ``threshold`` crosses zero.
+    """
     lo, hi = 0.0, 60.0
     for _ in range(200):
         mid = (lo + hi) / 2.0
@@ -219,8 +221,8 @@ def brake_inputs(
 def analytic_launch(power_w: float, t_end: float) -> tuple[float, float]:
     """Return exact (v, x) after ``t_end`` s of a flat launch from rest.
 
-    Force-limited at F_max up to v_b = P / F_max, then m dv/dt = P/v - R,
-    integrated in closed form and inverted for v by bisection.
+    Force-limited at F_max up to v_b = P / F_max, then m dv/dt = P/v -
+    R, integrated in closed form and inverted for v by bisection.
     """
     m = mass_of(0)
     r = roll_n(m)
@@ -270,9 +272,9 @@ class Recorder:
         return self.model.snapshot()
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # A. Configuration and derived constants
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("cfg", [
     TrainConfig(),
@@ -281,11 +283,14 @@ class Recorder:
     TrainConfig(ref_load_fraction=0.5),
 ], ids=["default", "lighter", "heavier-load", "half-load"])
 def test_derived_forces_follow_primitives(cfg: TrainConfig) -> None:
-    """Check the reference mass and all forces recompute from primitives."""
+    """Check the reference mass and all forces recompute from
+    primitives.
+    """
     m_ref = cfg.m_empty_kg + cfg.ref_load_fraction * (
         cfg.m_loaded_kg - cfg.m_empty_kg)
     assert cfg.m_ref_kg == pytest.approx(m_ref, rel=1e-12)
-    m_full = cfg.m_empty_kg + (cfg.capacity + cfg.n_crew) * cfg.passenger_mass_kg
+    m_full = cfg.m_empty_kg + \
+        (cfg.capacity + cfg.n_crew) * cfg.passenger_mass_kg
     th = math.atan(cfg.max_gradient)
     assert cfg.f_max_n == pytest.approx(
         m_full * cfg.g_mps2 * (math.sin(th) + cfg.c_rr * math.cos(th)),
@@ -319,7 +324,9 @@ def test_config_is_immutable() -> None:
 
 
 def test_traction_exceeds_medium_rate_at_reference_mass() -> None:
-    """Check F_max beats the datasheet 0.5 m/s^2 medium rate at 2/3 load."""
+    """Check F_max beats the datasheet 0.5 m/s^2 medium rate at 2/3
+    load.
+    """
     assert CFG.f_max_n / CFG.m_ref_kg > CFG.accel_ref_mps2
 
 
@@ -341,14 +348,15 @@ def test_reference_mass_is_two_thirds_of_datasheet_load() -> None:
 
 
 def test_base_speed_where_power_limit_takes_over() -> None:
-    """Check P_max / F_max is about 13.5 m/s, below the maximum speed."""
+    """Check P_max / F_max is about 13.5 m/s, below the maximum speed.
+    """
     base = CFG.p_max_w / CFG.f_max_n
     assert 13.0 < base < CFG.v_max_mps
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # B. Mass
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("n", [0, 1, 37, REF_LOAD, FULL - 1, FULL])
 def test_operating_mass_after_boarding(n: int) -> None:
@@ -386,9 +394,9 @@ def test_crew_in_operating_mass_not_in_reference_mass() -> None:
         CFG.m_empty_kg + (CFG.n_crew + REF_LOAD) * CFG.passenger_mass_kg)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # C. Traction
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("n", [0, FULL])
 @pytest.mark.parametrize("power_w", [100_000.0, 480_000.0, 2_000_000.0])
@@ -460,7 +468,8 @@ def test_reported_accel_is_instantaneous(
 
 @pytest.mark.parametrize("n", [0, REF_LOAD, FULL])
 def test_traction_never_exceeds_force_or_power_limit(n: int) -> None:
-    """Check implied traction stays within F_max and P_max every tick."""
+    """Check implied traction stays within F_max and P_max every tick.
+    """
     model = fresh(n)
     m = mass_of(n)
     for _ in range(600):
@@ -507,7 +516,8 @@ def test_newton_second_law_force_limited_regime(n: int) -> None:
 @pytest.mark.parametrize("power_w", [-1e-9, -1.0, -CFG.p_max_w])
 def test_negative_power_is_rejected_without_side_effects(
         power_w: float) -> None:
-    """Check negative power is refused, not applied as a hidden brake."""
+    """Check negative power is refused, not applied as a hidden brake.
+    """
     model = fresh(20)
     launch(model, 10.0)
     before = model.snapshot()
@@ -620,9 +630,9 @@ def test_speed_is_not_governed_by_the_model() -> None:
     assert vel(model) > CFG.v_max_mps
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # D. Grade
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("grade_pct", [-6.0, -3.0, -1.0, 0.0, 1.0, 3.0, 6.0])
 def test_grade_force_on_moving_train(grade_pct: float) -> None:
@@ -639,7 +649,9 @@ def test_grade_force_on_moving_train(grade_pct: float) -> None:
 
 @pytest.mark.parametrize("n", [0, 111, FULL])
 def test_gravity_acceleration_is_mass_independent(n: int) -> None:
-    """Check an unbraked start downhill accelerates the same at any load."""
+    """Check an unbraked start downhill accelerates the same at any
+    load.
+    """
     model = fresh(n)
     th = math.radians(pct(-4.0))
     model.step(DT_S, inp(0.0, grade_deg=pct(-4.0)))
@@ -704,9 +716,9 @@ def test_rolling_resistance_uses_cosine_of_grade(grade_deg: float) -> None:
     assert acc(model) == pytest.approx(expected, rel=1e-12)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # E. Brakes
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("n", [0, REF_LOAD, FULL])
 @pytest.mark.parametrize("kind", ["service", "emergency", "passenger"])
@@ -751,7 +763,8 @@ def test_simultaneous_brakes_add_their_forces() -> None:
 def test_combined_brake_force_and_stop(
     n: int, passenger: bool, failed: bool, rollback: bool,
 ) -> None:
-    """Independent brakes oppose either motion and hold after stopping."""
+    """Independent brakes oppose either motion and hold after stopping.
+    """
     model = fresh(n)
     if rollback:
         for _ in range(100):
@@ -781,7 +794,7 @@ def test_combined_brake_force_and_stop(
     held_offset = model.snapshot().outputs.track.offset_m
     for _ in range(20):
         model.step(DT_S, inp(service=True, emergency=not passenger,
-                            grade_deg=10.0))
+                             grade_deg=10.0))
     assert vel(model) == 0.0
     assert model.snapshot().outputs.track.offset_m == held_offset
 
@@ -816,7 +829,8 @@ def test_a_pull_during_the_release_is_kept() -> None:
 
 
 def test_passenger_brake_latches_and_holds() -> None:
-    """Check a passenger pull stops the train and holds it under power."""
+    """Check a passenger pull stops the train and holds it under power.
+    """
     model = fresh()
     launch(model, 10.0)
     model.pull_passenger_emergency_brake()
@@ -855,7 +869,8 @@ def test_brake_failure_blocks_the_service_brake() -> None:
 
 @pytest.mark.parametrize("kind", ["emergency", "passenger"])
 def test_brake_failure_leaves_the_emergency_brake(kind: str) -> None:
-    """Check the emergency brake still brakes fully under brake failure."""
+    """Check the emergency brake still brakes fully under brake failure.
+    """
     model = fresh()
     launch(model, 10.0)
     model.set_failures(FailureState(brake=True))
@@ -923,7 +938,8 @@ def test_brakes_arrest_a_rollback_without_reversing(kind: str) -> None:
 
 
 def test_service_brake_cannot_hold_full_train_on_steep_downgrade() -> None:
-    """Check gravity beats the service brake on a 15 percent downgrade."""
+    """Check gravity beats the service brake on a 15 percent downgrade.
+    """
     model = fresh(FULL)
     launch(model, 5.0)
     v_start = vel(model)
@@ -933,7 +949,8 @@ def test_service_brake_cannot_hold_full_train_on_steep_downgrade() -> None:
 
 
 def test_emergency_brake_stops_full_train_on_downgrade() -> None:
-    """Check the emergency brake stops a full train on 10 percent down."""
+    """Check the emergency brake stops a full train on 10 percent down.
+    """
     model = fresh(FULL)
     launch(model, 10.0)
     downgrade = pct(-10.0)
@@ -945,7 +962,8 @@ def test_emergency_brake_stops_full_train_on_downgrade() -> None:
 
 @pytest.mark.parametrize("kind", ["service", "emergency"])
 def test_traction_adds_to_braking_when_both_commanded(kind: str) -> None:
-    """Check traction is not cut while braking: the controller decides."""
+    """Check traction is not cut while braking: the controller decides.
+    """
     model = fresh()
     launch(model, 10.0)
     model.step(DT_S, brake_inputs(kind, power_w=CFG.p_max_w))
@@ -956,9 +974,9 @@ def test_traction_adds_to_braking_when_both_commanded(kind: str) -> None:
     assert acc(model) == pytest.approx(expected, rel=1e-12)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # F. Integration and numerics
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def _scenario_coast(model: Recorder) -> None:
     """Launch, then coast on rolling resistance alone."""
@@ -992,7 +1010,8 @@ def _scenario_uphill(model: Recorder) -> None:
 ], ids=["coast", "brake", "grade", "uphill"])
 def test_unpowered_ticks_are_exact_kinematics(
         scenario: Callable[[Recorder], None]) -> None:
-    """Check constant-force ticks: dv = a dt and dx = dt (v0 + v1) / 2."""
+    """Check constant-force ticks: dv = a dt and dx = dt (v0 + v1) / 2.
+    """
     recorder = Recorder(fresh())
     scenario(recorder)
     history = recorder.history
@@ -1009,7 +1028,9 @@ def test_unpowered_ticks_are_exact_kinematics(
 
 @pytest.mark.parametrize("grade_pct", [-2.0, 0.0, 2.0])
 def test_power_limited_ticks_balance_energy(grade_pct: float) -> None:
-    """Check KE gain + resistive work = P dt on every power-limited tick."""
+    """Check KE gain + resistive work = P dt on every power-limited
+    tick.
+    """
     g_deg = pct(grade_pct)
     model = fresh()
     launch(model, 19.0)
@@ -1179,9 +1200,9 @@ def test_halving_dt_gives_the_same_trajectory() -> None:
     assert pos(coarse) == pytest.approx(pos(fine), rel=1e-6)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # G. Energy and momentum
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_work_energy_coasting_on_flat() -> None:
     """Check lost kinetic energy equals rolling resistance work."""
@@ -1224,7 +1245,8 @@ def test_impulse_momentum_force_limited_launch() -> None:
 
 @pytest.mark.parametrize("n", [0, FULL])
 def test_emergency_stop_dissipates_kinetic_energy(n: int) -> None:
-    """Check the braking work over the stop equals the kinetic energy."""
+    """Check the braking work over the stop equals the kinetic energy.
+    """
     model = fresh(n)
     launch(model, CFG.v_max_mps)
     v1, x1 = vel(model), pos(model)
@@ -1235,7 +1257,8 @@ def test_emergency_stop_dissipates_kinetic_energy(n: int) -> None:
 
 
 def test_power_limited_regime_energy_balance() -> None:
-    """Check energy in at P_max equals kinetic gain plus rolling losses."""
+    """Check energy in at P_max equals kinetic gain plus rolling losses.
+    """
     model = fresh()
     launch(model, 19.0)
     v1, x1 = vel(model), pos(model)
@@ -1249,9 +1272,9 @@ def test_power_limited_regime_energy_balance() -> None:
         work_in, rel=1e-9)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # H. Stopping behaviour
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("grade_pct", [-3.0, 0.0, 3.0])
 @pytest.mark.parametrize("kind", ["service", "emergency"])
@@ -1302,14 +1325,16 @@ def test_stop_tick_never_moves_train_backward() -> None:
                 break
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # I. Position and block changes
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("flip_ticks", [
     (40,), (40, 80), (20, 40, 60, 80, 100)])
 def test_polarity_flip_resets_offset(flip_ticks: tuple[int, ...]) -> None:
-    """Check a polarity flip flags a block change and restarts the offset."""
+    """Check a polarity flip flags a block change and restarts the
+    offset.
+    """
     model = fresh()
     polarity = True
     for tick in range(120):
@@ -1369,13 +1394,14 @@ def test_block_id_passes_through() -> None:
         assert model.step(DT_S, inp(block_id=block)).track.block_id == block
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # J. Door interlock
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 # The door interlock is commented out of the model, not deleted: whether
 # the Train Model enforces it is with the course instructor, and Kevin
-# believes it does not (2026-10-06). Its tests are kept, skipped, to come
+# believes it does not (2026-10-06). Its tests are kept, skipped, to
+# come
 # back with it.
 INTERLOCK_OFF = pytest.mark.skip(
     reason="door interlock commented out pending the course instructor")
@@ -1495,7 +1521,8 @@ def test_door_closes_on_command_at_rest() -> None:
 
 
 def test_disembark_waits_for_the_interlocked_door() -> None:
-    """Check nobody leaves while moving; the draw happens at the stop."""
+    """Check nobody leaves while moving; the draw happens at the stop.
+    """
     changed = False
     for seed in range(10):
         model = fresh(FULL, TrainConfig(seed=seed))
@@ -1523,9 +1550,9 @@ def test_door_reported_open_only_at_zero_speed() -> None:
             assert out.track.actual_speed_mps == 0.0
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # K. Passengers
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize(("left", "right"), [
     (True, False), (False, True), (True, True)])
@@ -1540,7 +1567,9 @@ def test_boarding_at_a_station_with_a_door_open(
 
 @pytest.mark.parametrize("station", [None, ""])
 def test_boarding_at_a_stop_away_from_a_station(station: str | None) -> None:
-    """Check an open door at rest boards, station or not (Kevin 2026-10-07)."""
+    """Check an open door at rest boards, station or not (Kevin
+    2026-10-07).
+    """
     model = TrainModel(CFG)
     model.step(DT_S, inp(boarded=40, door_left=True, station=station))
     assert onboard(model) == 40
@@ -1554,7 +1583,8 @@ def test_no_boarding_with_doors_closed_at_a_station() -> None:
 
 
 def test_no_boarding_while_moving_at_a_station() -> None:
-    """Check boarding cannot happen while the interlock holds the doors."""
+    """Check boarding cannot happen while the interlock holds the doors.
+    """
     model = fresh()
     launch(model, 3.0)
     model.step(DT_S, inp(boarded=40, door_left=True, station=STATION))
@@ -1562,7 +1592,8 @@ def test_no_boarding_while_moving_at_a_station() -> None:
 
 
 def test_refused_boarding_count_is_not_deferred() -> None:
-    """Check a refused count is dropped, not applied when a door opens."""
+    """Check a refused count is dropped, not applied when a door opens.
+    """
     model = TrainModel(CFG)
     model.step(DT_S, inp(boarded=40, station=STATION))
     model.step(DT_S, inp(door_left=True, station=STATION))
@@ -1657,7 +1688,8 @@ def test_disembark_bounded_by_onboard(n_onboard: int) -> None:
 
 
 def test_capacity_output_is_after_the_draw() -> None:
-    """Check reported capacity reflects the disembark of the same tick."""
+    """Check reported capacity reflects the disembark of the same tick.
+    """
     model = fresh(FULL, TrainConfig(seed=3))
     next_stop(model)
     out = model.step(DT_S, inp(door_left=True))
@@ -1674,9 +1706,9 @@ def test_boarding_after_disembark_respects_capacity() -> None:
     assert out.track.passenger_capacity == 0
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # L. Cabin temperature
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("setpoint", [10.0, 16.0, 20.0, 25.0, 30.0])
 def test_cabin_temperature_first_order_lag(setpoint: float) -> None:
@@ -1690,7 +1722,8 @@ def test_cabin_temperature_first_order_lag(setpoint: float) -> None:
 
 
 def test_cabin_temperature_is_dt_invariant() -> None:
-    """Check the exact discretisation gives the same result at any dt."""
+    """Check the exact discretisation gives the same result at any dt.
+    """
     fine = fresh()
     coarse = fresh()
     for _ in range(3000):
@@ -1731,9 +1764,9 @@ def test_cabin_temperature_single_tick_exact() -> None:
     assert out.controller.cabin_temp_c == pytest.approx(expected, abs=1e-12)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # M. Outputs and failures
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_track_signal_passes_through() -> None:
     """Check commanded speed and authority reach the controller."""
@@ -1875,8 +1908,12 @@ def test_a_beacon_heard_leaving_a_station_is_not_reported() -> None:
 
 @pytest.mark.parametrize("side", ["L", "R", "LR"])
 def test_every_platform_side_passes_through(side: str) -> None:
-    """Check L, R and LR (platforms on both sides) are accepted as sent."""
-    beacon = Beacon("Dormont", side, underground=False)  # type: ignore[arg-type]
+    """Check L, R and LR (platforms on both sides) are accepted as sent.
+    """
+    beacon = Beacon(
+        "Dormont",
+        side,
+        underground=False)  # type: ignore[arg-type]
     model = fresh()
     model.step(DT_S, inp(beacon=beacon))
     out = model.step(DT_S, inp(station="Dormont", polarity=False))
@@ -1897,12 +1934,14 @@ def test_failure_shown_now_and_acts_on_the_next_step() -> None:
     assert acc(model) == pytest.approx(-CFG.c_rr * G, rel=1e-12)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # N. Randomised invariants
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_random_runs_keep_physical_invariants() -> None:
-    """Check finite state, monotone travel, interlock and boarding rules."""
+    """Check finite state, monotone travel, interlock and boarding
+    rules.
+    """
     rng = random.Random(2026)
     for trial in range(40):
         model = TrainModel(TrainConfig(seed=trial))

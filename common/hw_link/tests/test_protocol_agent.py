@@ -1,4 +1,5 @@
-"""Stream framing, durable duplicate suppression and Pi-only extensions."""
+"""Stream framing, durable duplicate suppression and Pi-only extensions.
+"""
 
 import json
 import sys
@@ -10,6 +11,7 @@ from utils.harness_protocol import ProtocolError, step_message
 
 
 def hello(session="test", version=p.VERSION):
+    """Build a HELLO request for the agent."""
     return p.message(
         p.HELLO,
         1,
@@ -22,12 +24,14 @@ def hello(session="test", version=p.VERSION):
 
 
 def step(tick=1):
+    """Advance the fixture by one step."""
     return step_message(
         tick + 10, tick, 0.1, 18000 + tick / 10, {"trains": {}}
     )
 
 
 def test_chunked_split_unicode_and_probes():
+    """Check chunked split unicode and probes."""
     logs = []
     server = PiLinkServer("train-controller-hw", log=logs.append)
     wire = (
@@ -47,6 +51,7 @@ def test_chunked_split_unicode_and_probes():
 
 
 def test_version_and_identity_checked():
+    """Check version and identity checked."""
     server = PiLinkServer("train-controller-hw")
     assert server.handle(hello(version=999))[0]["op"] == "REJECTED"
     assert server.handle(step())[0]["reason"] == "HELLO required"
@@ -58,11 +63,13 @@ def test_version_and_identity_checked():
 
 
 def test_duplicate_and_durable_reboot(tmp_path):
+    """Check duplicate and durable reboot."""
     journal = tmp_path / "agent.jsonl"
     server = PiLinkServer("train-controller-hw", journal)
     server.handle(hello())
     first = server.handle(step())[0]
     assert server.handle(step()) == [first]
+    server.wait_durable()
     rebooted = PiLinkServer("train-controller-hw", journal)
     assert rebooted.handle(hello())[0]["resumed"]
     assert rebooted.handle(step()) == [first]
@@ -77,6 +84,7 @@ def test_duplicate_and_durable_reboot(tmp_path):
 def test_host_agent_journal_skips_fsync_but_survives_restart(
     tmp_path, monkeypatch
 ):
+    """Check host agent journal skips fsync but survives restart."""
     import common.hw_link.agent as agent
 
     synced = []
@@ -95,6 +103,7 @@ def test_host_agent_journal_skips_fsync_but_survives_restart(
 
 
 def test_quit_resets_session_and_cache(tmp_path):
+    """Check quit resets session and cache."""
     server = PiLinkServer("train-controller-hw", tmp_path / "agent")
     server.handle(hello())
     server.handle(step())
@@ -104,10 +113,12 @@ def test_quit_resets_session_and_cache(tmp_path):
 
 
 def test_partial_journal_tail_is_not_a_committed_tick(tmp_path):
+    """Check partial journal tail is not a committed tick."""
     journal = tmp_path / "agent"
     server = PiLinkServer("train-controller-hw", journal)
     server.handle(hello())
     first = server.handle(step())[0]
+    server.wait_durable()
     with journal.open("ab") as stream:
         stream.write(b'{"request":')
     rebooted = PiLinkServer("train-controller-hw", journal)
@@ -117,6 +128,7 @@ def test_partial_journal_tail_is_not_a_committed_tick(tmp_path):
 
 
 def test_roundtrip_preserves_state_and_rejects_nested_invalid():
+    """Check roundtrip preserves state and rejects nested invalid."""
     value = p.message(
         "STATE", state={"clock_paused": False, "nested": {"x": 2}}
     )
@@ -130,6 +142,7 @@ def test_roundtrip_preserves_state_and_rejects_nested_invalid():
 
 
 def test_action_cache_restores_actual_train_state(tmp_path):
+    """Check action cache restores actual train state."""
     server = PiLinkServer("train-controller-hw", tmp_path / "journal")
     server.handle(hello())
     request = step()
@@ -158,6 +171,7 @@ def test_action_cache_restores_actual_train_state(tmp_path):
         args={"train_id": "R1", "field": "target_temp_c", "value": 23},
     )
     first = server.handle(action)[0]
+    server.wait_durable()
     rebooted = PiLinkServer("train-controller-hw", tmp_path / "journal")
     assert rebooted.core.fleet.get("R1").state.target_temp_c == 23
     rebooted.handle(hello())
@@ -165,6 +179,9 @@ def test_action_cache_restores_actual_train_state(tmp_path):
 
 
 def test_replayed_station_dwell_integral_and_latches_match_reference(tmp_path):
+    """Check replayed station dwell integral and latches match
+    reference.
+    """
     from common.hw_link.tests.test_transports_recovery import request
 
     server = PiLinkServer("train-controller-hw", tmp_path / "journal")
@@ -192,6 +209,7 @@ def test_replayed_station_dwell_integral_and_latches_match_reference(tmp_path):
         frame["inputs"]["trains"]["R1"]["inputs"]["beacon_station"] = "TEST"
         server.handle(frame)
     before = server.core.fleet.get("R1")
+    server.wait_durable()
     restored = PiLinkServer("train-controller-hw", tmp_path / "journal")
     after = restored.core.fleet.get("R1")
     assert vars(before.state) == vars(after.state)
@@ -205,6 +223,7 @@ def test_replayed_station_dwell_integral_and_latches_match_reference(tmp_path):
 
 
 def test_agent_import_is_standard_library_only():
+    """Check agent import is standard library only."""
     import subprocess
 
     run = subprocess.run(
@@ -221,6 +240,7 @@ def test_agent_import_is_standard_library_only():
 
 
 def test_view_messages_are_throttled_by_wall_time(monkeypatch):
+    """Check view messages are throttled by wall time."""
     import common.hw_link.agent as agent
 
     now = [10.0]
@@ -238,10 +258,12 @@ def test_view_messages_are_throttled_by_wall_time(monkeypatch):
 
 
 def test_restored_session_requires_fresh_successful_hello(tmp_path):
+    """Check restored session requires fresh successful hello."""
     journal = tmp_path / "journal"
     server = PiLinkServer("train-controller-hw", journal)
     server.handle(hello())
     server.handle(step())
+    server.wait_durable()
     rebooted = PiLinkServer("train-controller-hw", journal)
     assert rebooted.handle(step(2))[0]["reason"] == "HELLO required"
     assert rebooted.handle(hello(version=999))[0]["op"] == "REJECTED"
@@ -252,6 +274,7 @@ def test_restored_session_requires_fresh_successful_hello(tmp_path):
 
 def run_with_actions(journal, ticks):
     # A train, its gains set by actions, then ``ticks`` steps.
+    """Run the agent with the supplied test actions."""
     from common.hw_link.tests.test_transports_recovery import request
 
     server = PiLinkServer("train-controller-hw", journal)
@@ -269,6 +292,8 @@ def run_with_actions(journal, ticks):
     replies = [server.handle(action)[0] for action in actions]
     for tick in range(2, ticks + 1):
         server.handle(request(tick))
+        server.settle()  # A checkpoint finishes beside the next step.
+    server.wait_durable()  # The journal thread has written everything.
     return server, actions, replies
 
 
@@ -276,6 +301,7 @@ def run_with_actions(journal, ticks):
 def test_checkpoint_bounds_journal_cache_and_restart(
     tmp_path, monkeypatch, ticks
 ):
+    """Check checkpoint bounds journal cache and restart."""
     import common.hw_link.agent as agent
     from common.hw_link.tests.test_transports_recovery import request
 
@@ -283,6 +309,7 @@ def test_checkpoint_bounds_journal_cache_and_restart(
     journal = tmp_path / "journal"
     server, actions, replies = run_with_actions(journal, ticks)
     last = server.handle(request(ticks))
+    server.settle()
     # Disk and memory stay flat however long the run.
     assert len(journal.read_text().splitlines()) <= 1 + 5
     assert len(list(tmp_path.glob("journal.ckpt*"))) == 1
@@ -299,6 +326,7 @@ def test_checkpoint_bounds_journal_cache_and_restart(
             self, request
         ),
     )
+    server.wait_durable()
     rebooted = PiLinkServer("train-controller-hw", journal)
     assert len(executed) <= 5
     before, after = server.core.fleet.get("R1"), rebooted.core.fleet.get("R1")
@@ -317,6 +345,7 @@ def test_checkpoint_bounds_journal_cache_and_restart(
 
 
 def test_stale_agent_hash_starts_fresh(tmp_path, monkeypatch):
+    """Check stale agent hash starts fresh."""
     import common.hw_link.agent as agent
 
     monkeypatch.setattr(agent, "CHECKPOINT_TICKS", 5)
@@ -335,6 +364,7 @@ def test_stale_agent_hash_starts_fresh(tmp_path, monkeypatch):
 
 
 def test_crash_mid_checkpoint_keeps_previous_checkpoint(tmp_path, monkeypatch):
+    """Check crash mid checkpoint keeps previous checkpoint."""
     import common.hw_link.agent as agent
     from common.hw_link.tests.test_transports_recovery import request
 
@@ -353,5 +383,6 @@ def test_crash_mid_checkpoint_keeps_previous_checkpoint(tmp_path, monkeypatch):
     rebooted.handle(hello())
     for tick in range(9, 14):
         rebooted.handle(request(tick))
+    rebooted.settle()
     assert rebooted._checkpoint_seq == seq + 1
     assert rebooted.core.fleet.get("R1").state.kp == 120000

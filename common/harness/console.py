@@ -55,13 +55,14 @@ FAULT_EVENTS = frozenset({
     "INPUTS_FAILED",
     "EDGES_FAILED",
     "MODULE_KILLED",
+    "TRACK_CONTROLLERS_DIFFER",
 })
 
 
 class EventModel(QAbstractListModel):
     """Keep a bounded, virtualized event list with batch insertion."""
 
-    countChanged = Signal()
+    countChanged = Signal()  # noqa: N815
     _NAMES = ("time", "tick", "source", "eventName", "detail", "fault")
     _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
@@ -70,14 +71,19 @@ class EventModel(QAbstractListModel):
         super().__init__(parent)
         self._rows: list[dict[str, Any]] = []
 
-    def roleNames(self) -> dict[int, bytes]:
+    # pylint: disable-next=invalid-name
+    def roleNames(self) -> dict[int, bytes]:  # noqa: N802
         """Return named roles for the QML ListView."""
         return {
             self._FIRST_ROLE + i: name.encode()
             for i, name in enumerate(self._NAMES)
         }
 
-    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+    # pylint: disable-next=invalid-name
+    def rowCount(  # noqa: N802
+        self,
+        parent: QModelIndex = QModelIndex(),
+    ) -> int:
         """Return the retained event count."""
         return 0 if parent.isValid() else len(self._rows)
 
@@ -126,11 +132,11 @@ class EventModel(QAbstractListModel):
 class HarnessConsole(QObject):
     """Expose the harness through periodic display snapshots."""
 
-    snapshotChanged = Signal()
-    modulesChanged = Signal()
-    selectionChanged = Signal()
-    outputChanged = Signal()
-    endRunRequested = Signal()
+    snapshotChanged = Signal()  # noqa: N815
+    modulesChanged = Signal()  # noqa: N815
+    selectionChanged = Signal()  # noqa: N815
+    outputChanged = Signal()  # noqa: N815
+    endRunRequested = Signal()  # noqa: N815
 
     def __init__(
         self, harness: Harness, parent: QObject | None = None
@@ -242,6 +248,7 @@ class HarnessConsole(QObject):
             "behind_s": f"{self._harness.lag_s:.2f}",
             "state": "PAUSED" if clock.is_paused else "RUNNING",
             "hold": _display_reason(self._harness.hold_reason),
+            "waysides": self._harness.track_controllers_text,
             "ready": len(self._harness.ready_modules),
             "total": len(rows),
             "startup_timeout": ", ".join(

@@ -8,7 +8,8 @@ process is up.
 The stand-in Track Model loads the Blue Line unless told otherwise:
 
     python test_ui.py                         # Blue Line, to Station B
-    python test_ui.py --line green            # Green Line loop from the yard
+    python test_ui.py --line green            # Green Line loop from the
+                                              yard
     python test_ui.py --line red --route 9-1,16-66
 """
 
@@ -58,7 +59,8 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
 
 
 def load_track(args: argparse.Namespace) -> TrackStub:
-    """Load the line and route the flags name, or exit with the reason."""
+    """Load the line and route the flags name, or exit with the reason.
+    """
     try:
         return load_line(args.line, args.route)
     except (OSError, ValueError, KeyError) as exc:

@@ -12,8 +12,8 @@ that.
 
 With ``--system`` the wired modules run as themselves, with their
 windows and both HW host relays. Hardware uses the assigned USB Pis
-unless ``--test-pi process|pty`` explicitly selects local agents. The Track
-Controller loads its starter programs
+unless ``--test-pi process|pty`` explicitly selects local agents. The
+Track Controller loads its starter programs
 (``--load-starters``), the CTC Office presses Run (and 10x) and
 dispatches G1 from the yard to DORMONT (``--dispatch``), and the Train
 Controller plays the engineer (``--engineer-gains``), so the train is
@@ -58,7 +58,14 @@ from common.harness.modules import (
     stub_specs,
     system_specs,
 )
+from common.harness.pi_config import PI_MODES, resolve_pi_modes
+from common.harness.wayside_mask import (
+    DEFAULT_ASSIGNMENT,
+    driven_by,
+    load_assignment,
+)
 from utils.event_log import EventLog
+from utils.process_speed import keep_full_speed
 from utils.system_clock import ALLOWED_SPEEDS, DEFAULT_TICK_S
 
 EXIT_OK = 0
@@ -160,11 +167,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         0 if the run kept up with the clock, 1 if it fell behind or
         failed.
     """
+    # The launcher opts every process out of Windows power throttling. A
+    # measurement that did not would slip more with its window behind
+    # others.
+    keep_full_speed()
     options = _parse_args(argv)
-    if options.system and not options.test_pi:
+    physical = sorted(
+        name for name, mode in options.pi_modes.items() if mode == "physical"
+    )
+    if options.system and physical:
         print(
-            "Waiting for the assigned USB Pis; use --test-pi process "
-            "for explicit local simulation.", flush=True,
+            f"Waiting for the assigned USB Pi(s): {', '.join(physical)}; "
+            "use --test-pi process (or --track-controller-pi / "
+            "--train-controller-pi process) for explicit local simulation.",
+            flush=True,
         )
     if options.window:
         from PySide6.QtGui import QGuiApplication
@@ -186,22 +202,41 @@ def main(argv: Sequence[str] | None = None) -> int:
             for name, values in stub_options.items()
             if name not in WIRED_MODULES
         }
-        module_options[CTC_OFFICE] = [
-            "--run-on-ready", "--dispatch", DISPATCH,
-        ]
+        module_options[CTC_OFFICE] = ["--run-on-ready"]
+        # A schedule dispatches its own trains in automatic mode (D020),
+        # so
+        # the default single train is only for a run without one.
+        for spec in options.dispatch or (
+            [] if options.schedule else [DISPATCH]
+        ):
+            module_options[CTC_OFFICE] += ["--dispatch", spec]
+        if options.schedule:
+            module_options[CTC_OFFICE] += [
+                "--schedule", str(options.schedule.resolve())
+            ]
         if options.speed != 1:
             module_options[CTC_OFFICE] += ["--speedup-at-tick", "0"]
         module_options[TRACK_CONTROLLER_SW] = ["--load-starters"]
-        module_options[TRACK_CONTROLLER_HW] = ["--load-starters"]
-        module_options[TRAIN_CONTROLLER_HW] = []
-        if options.test_pi:
-            for name in (TRACK_CONTROLLER_HW, TRAIN_CONTROLLER_HW):
-                module_options[name] += ["--test-pi", options.test_pi]
+        # The hardware controller loads only the waysides it drives.
+        module_options[TRACK_CONTROLLER_HW] = [
+            "--load-starters",
+            "--waysides",
+            ",".join(driven_by(options.assignment, TRACK_CONTROLLER_HW)),
+        ]
+        # The engineer's gains go to both Train Controllers, as the
+        # launcher
+        # does, so a Red train released to the hardware controller runs
+        # instead of waiting for them (D024).
+        module_options[TRAIN_CONTROLLER_HW] = [
+            "--engineer-gains", *ENGINEER_GAINS
+        ]
+        for name, extra in _pi_args(options).items():
+            module_options[name] += extra
         module_options[TRAIN_CONTROLLER_SW] = [
             "--engineer-gains", *ENGINEER_GAINS
         ]
         specs = system_specs(module_options)
-        edges = SystemEdges()
+        edges = SystemEdges(assignment=options.assignment)
     else:
         specs = stub_specs(stub_options)
         edges = None
@@ -222,6 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                 assert isinstance(app, QGuiApplication)
                 window = HarnessWindow(app, console)
+                window.raise_when_ready(harness)
             meter = _Meter(harness, options.seconds)
             meter.launched_s = time.perf_counter()
             harness.start()
@@ -262,13 +298,22 @@ def _report(
         - (meter.ready_s or meter.launched_s)
     ) * MILLISECONDS_PER_SECOND
     what = (
-        "The system as wired, one train," if options.system
+        f"The system as wired, {_workload(options)}," if options.system
         else "Seven stub modules"
+    )
+    pis = (
+        [
+            "  hardware Pis:    "
+            + ", ".join(f"{n} {m}" for n, m in options.pi_modes.items())
+        ]
+        if options.system
+        else []
     )
     lines = [
         f"{what} at {options.speed}x, "
         f"{options.payload_bytes} bytes of filler per stub reply",
         f"  front end:       {'window' if options.window else 'headless'}",
+        *pis,
         f"  startup:         {startup_s:.2f} s until every module was ready",
         f"  measured:        {meter.wall_s:.2f} s real time",
         f"  ready to step:   {first_step_ms:.2f} ms until first STEP",
@@ -342,10 +387,113 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         choices=("process", "pty"),
         help="explicit local Pi agents for --system (default: USB Pis)",
     )
+    parser.add_argument(
+        "--track-controller-pi",
+        choices=PI_MODES,
+        help="Track Controller Pi for --system, overriding --test-pi for "
+        "this module (default: physical)",
+    )
+    parser.add_argument(
+        "--train-controller-pi",
+        choices=PI_MODES,
+        help="Train Controller Pi for --system, overriding --test-pi for "
+        "this module (default: physical)",
+    )
+    parser.add_argument(
+        "--dispatch",
+        action="append",
+        metavar="TRAIN:LINE:BLOCK",
+        help="train the CTC Office sends for --system, as the launcher's "
+        f"--dispatch; repeat for more (default: {DISPATCH}). The hardware "
+        "Pis only run Red trains, so use R1:Red:16 to load them",
+    )
+    parser.add_argument(
+        "--schedule",
+        type=Path,
+        metavar="FILE",
+        help="a schedule file the CTC Office runs in automatic mode for "
+        "--system, in place of the single default train (see "
+        "utils/schedule_v4.json)",
+    )
+    parser.add_argument(
+        "--wayside-config",
+        type=Path,
+        metavar="PATH",
+        help="the Track Controller that drives each wayside for --system, "
+        "as the launcher's --wayside-config",
+    )
+    parser.add_argument(
+        "--pi-log-dir",
+        type=Path,
+        metavar="DIR",
+        help="keep each simulated Pi's agent log (STEP_COST, VIEW_COST) in "
+        "DIR as <module>.agent.log, which is otherwise deleted when the run "
+        "ends",
+    )
     options = parser.parse_args(argv)
-    if options.test_pi and not options.system:
-        parser.error("--test-pi requires --system")
+    if not options.system and (
+        options.test_pi
+        or options.track_controller_pi
+        or options.train_controller_pi
+        or options.dispatch
+        or options.schedule
+        or options.wayside_config
+        or options.pi_log_dir
+    ):
+        parser.error(
+            "--test-pi, --track-controller-pi, --train-controller-pi, "
+            "--dispatch, --schedule, --wayside-config and --pi-log-dir "
+            "require --system"
+        )
+    if options.schedule is not None and not options.schedule.is_file():
+        parser.error(f"--schedule: no such file: {options.schedule}")
+    try:
+        options.assignment = (
+            DEFAULT_ASSIGNMENT if options.wayside_config is None
+            else load_assignment(options.wayside_config)
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    options.pi_modes = resolve_pi_modes(
+        {},
+        options.test_pi,
+        options.track_controller_pi,
+        options.train_controller_pi,
+    )
     return options
+
+
+def _workload(options: argparse.Namespace) -> str:
+    # What the CTC Office was told to run, for the report's first line.
+    if options.schedule:
+        return f"schedule {options.schedule.name}"
+    trains = options.dispatch or [DISPATCH]
+    return (
+        f"one train ({trains[0]})" if len(trains) == 1
+        else f"{len(trains)} trains ({', '.join(trains)})"
+    )
+
+
+def _pi_args(options: argparse.Namespace) -> dict[str, list[str]]:
+    # What each hardware module is started with: nothing for a physical
+    # Pi
+    # (it waits for its USB device), --test-pi MODE for a simulated one.
+    log_dir = options.pi_log_dir
+    return {
+        name: [
+            "--test-pi", mode,
+            # The module runs from the repository, so the folder is made
+            # absolute here, relative to where the measurement was
+            # started.
+            *(
+                ["--pi-log", str(log_dir.resolve() / f"{name}.log")]
+                if log_dir is not None
+                else []
+            ),
+        ]
+        for name, mode in options.pi_modes.items()
+        if mode != "physical"
+    }
 
 
 if __name__ == "__main__":

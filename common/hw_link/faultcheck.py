@@ -1,4 +1,5 @@
-"""Run existing simulated Pi fault checks through their shared helpers."""
+"""Run existing simulated Pi fault checks through their shared helpers.
+"""
 
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ CHECKS = {
 
 
 def main() -> int:
+    """Run the hardware link fault checks."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=("all", *CHECKS), default="all")
     options = parser.parse_args()

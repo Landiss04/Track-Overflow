@@ -1,8 +1,11 @@
 """The Track Controller SW process the central harness starts.
 
 ``track_overflow.py --module track-controller-sw --harness <server>``
-runs this. It holds the waysides of the Green Line, the line this
-variant runs (R77; the HW variant runs the Red), shows the Track
+runs this. It holds the waysides of the Green and Red Lines, as the HW
+variant does: both run everything on the same inputs, and the harness
+takes each wayside's output from the one it is assigned to
+(``common/harness/wayside_mask.py``). This process does not know which
+those are, and never talks to the other variant. It shows the Track
 Controller window, and scans every wayside once per ``STEP`` from the
 harness (D005, D006). Closing the window hides it; only the harness
 ends the process. The test link (``track_ctrl.link``) is not opened:
@@ -17,11 +20,13 @@ simulation time, unwrapped (D017), which the window shows as the time
 of day. The reply is the module's outputs, in the same form.
 
 Startup is a person's (R44): a PLC program committed on every wayside,
-from the window (RUN then COMMIT on each, or Load starters). Until then
-the module is not ready, says so in every wayside's report, and drives
-only its fail-safe outputs; the clock runs on regardless.
-``--load-starters`` commits the generated starter programs at launch
-instead, for tests and demonstrations.
+from the window (RUN then COMMIT on each, the file from ``programs/``).
+Until then the module is not ready, says so in every wayside's report,
+and drives only its fail-safe outputs; the clock runs on regardless.
+``--load-starters`` commits the programs both variants share
+(``programs/``, through ``utils/starter_programs.py``) at launch
+instead, for tests and
+demonstrations.
 
 Invalid inputs refuse the whole tick and change nothing
 (``SwTrackController.step``); the harness logs the refusal and keeps
@@ -36,7 +41,14 @@ badge stays hidden: the speed is not known here.
 
 from __future__ import annotations
 
-__all__ = ["MODULE_NAME", "TrackControllerProcess", "green_line", "main"]
+__all__ = [
+    "MODULE_NAME",
+    "TrackControllerProcess",
+    "green_line",
+    "load_starters",
+    "main",
+    "red_line",
+]
 
 import argparse
 import signal
@@ -63,14 +75,20 @@ from track_ctrl.layout import (  # noqa: E402
 from track_ctrl.state import TrackControllerState  # noqa: E402
 from track_ctrl.theme import build_theme  # noqa: E402
 from track_ctrl.wire import inputs_from_wire, outputs_to_wire  # noqa: E402
+from ui.app_icon import install_app_icon  # noqa: E402
 from utils.module_link import ModuleLink, TickRejectedError  # noqa: E402
 from utils.module_window import keep_windows_open  # noqa: E402
+from utils.starter_programs import (  # noqa: E402
+    approved_checksum,
+    starter_program,
+)
 
 #: This module's name, as the harness knows it.
 MODULE_NAME = "track-controller-sw"
 
-#: The layout of the one line this variant runs (R77).
+#: The layouts of the lines both variants run.
 GREEN_LAYOUT = "green_line.json"
+RED_LAYOUT = "red_line.json"
 
 #: Real milliseconds without a step after which the header shows the
 #: clock paused. A step comes every 100 ms at 1x.
@@ -92,8 +110,32 @@ def green_line() -> LineLayout:
     Raises:
         LayoutError: If the layout file is missing or malformed.
     """
-    parsed = load_layout_file(default_layout_dir() / GREEN_LAYOUT)
-    return parsed.divide()
+    return load_layout_file(default_layout_dir() / GREEN_LAYOUT).divide()
+
+
+def red_line() -> LineLayout:
+    """Return the Red Line, divided among its default waysides.
+
+    Raises:
+        LayoutError: If the layout file is missing or malformed.
+    """
+    return load_layout_file(default_layout_dir() / RED_LAYOUT).divide()
+
+
+def load_starters(state: TrackControllerState) -> None:
+    """Commit to every wayside the program both variants share.
+
+    Only the approved programs, each with its approved checksum, which
+    the wayside verifies again before installing it.
+    """
+    state.load_programs({
+        config.controller_id: (
+            *starter_program(line.key, number),
+            approved_checksum(line.key, number),
+        )
+        for line in state.system.lines
+        for number, config in enumerate(line.controllers, start=1)
+    })
 
 
 class TrackControllerProcess(QObject):
@@ -198,7 +240,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     from ui.aspect_lock import install_window_scaling
 
     app = QGuiApplication(sys.argv[:1])
-    app.setApplicationName("Track Controller")
+    app.setApplicationName("Track Controller SW")
+    install_app_icon(app, "track-controller-sw")
     keep_windows_open(app)
     theme = build_theme()
     font = QFont()
@@ -206,9 +249,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     font.setPixelSize(theme["size_body"])
     app.setFont(font)
 
-    state = TrackControllerState(lines=(green_line(),))
+    state = TrackControllerState(lines=(green_line(), red_line()))
     if options.load_starters:
-        state.loadStarterPrograms()
+        load_starters(state)
     process = TrackControllerProcess(state, options.harness, parent=state)
     process.finished.connect(app.exit)
 

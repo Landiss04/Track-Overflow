@@ -63,135 +63,126 @@ ColumnLayout {
         spacing: theme.space_4
         visible: root.expanded
 
+
+        // The three cards share one height whatever their rows. Each
+        // card's rows sit at the top of an Item that takes the spare
+        // height: a layout would not stretch past its rows, and would
+        // push the extra into the card's header instead. Rows sit
+        // theme.space_2 apart, KeyValueRow's own gap above its rule, so
+        // each rule is midway between two rows.
+
         Card {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            Layout.alignment: Qt.AlignTop
+            Layout.fillHeight: true
             title: qsTr("Motion")
+            fillBody: true
 
-            ColumnLayout {
+            Item {
                 Layout.fillWidth: true
-                spacing: 2
+                Layout.fillHeight: true
+                implicitHeight: motionRows.implicitHeight
 
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Current speed")
-                value: root.mph(root.s.actual_mph)
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Target speed")
-                value: root.mph(root.s.target_mph)
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Commanded speed")
-                // No Track Signal to show with signal pickup failed.
-                value: root.s.fault_pickup ? "--"
-                                           : root.mph(root.s.commanded_mph)
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Acceleration")
-                value: Number(root.s.accel_mps2).toFixed(2) + " m/s^2"
-            }
-            // The vital power command's three calculations and the
-            // vote on them (REQUIREMENTS.md M21).
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Power channels")
-                value: root.s.power_channels
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                rule: false
-                label: qsTr("Power vote")
-                value: root.s.power_vote
-            }
+                ColumnLayout {
+                    id: motionRows
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: theme.space_2
+
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        label: qsTr("Current speed")
+                        value: root.mph(root.s.actual_mph)
+                    }
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        label: qsTr("Target speed")
+                        value: root.mph(root.s.target_mph)
+                    }
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        rule: false
+                        label: qsTr("Commanded speed")
+                        // No Track Signal to show with signal pickup
+                        // failed.
+                        value: root.s.fault_pickup
+                            ? "--" : root.mph(root.s.commanded_mph)
+                    }
+                }
             }
         }
 
         Card {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            Layout.alignment: Qt.AlignTop
-            title: qsTr("Engine & brakes")
+            Layout.fillHeight: true
+            title: qsTr("Engine")
+            fillBody: true
 
-            ColumnLayout {
+            Item {
                 Layout.fillWidth: true
-                spacing: 2
+                Layout.fillHeight: true
+                implicitHeight: engineRows.implicitHeight
 
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Power command")
-                value: root.kilowatts(root.s.power_kw)
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Max engine power")
-                value: root.kilowatts(root.s.max_power_kw)
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Service brake")
-                value: root.s.service_brake ? qsTr("Engaged")
-                                            : qsTr("Released")
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Emergency brake")
-                value: root.s.emergency_brake ? qsTr("Engaged")
-                                              : qsTr("Released")
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                rule: false
-                label: qsTr("Gains, Kp / Ki")
-                value: Math.round(root.s.kp) + " / " + Math.round(root.s.ki)
-            }
+                ColumnLayout {
+                    id: engineRows
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: theme.space_2
+
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        label: qsTr("Power command")
+                        value: root.kilowatts(root.s.power_kw)
+                    }
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        label: qsTr("Max engine power")
+                        value: root.kilowatts(root.s.max_power_kw)
+                    }
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        rule: false
+                        label: qsTr("Gains, Kp / Ki")
+                        value: Math.round(root.s.kp) + " / "
+                            + Math.round(root.s.ki)
+                    }
+                }
             }
         }
 
         Card {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            Layout.alignment: Qt.AlignTop
-            title: qsTr("Equipment status")
+            Layout.fillHeight: true
+            title: qsTr("Brakes")
+            fillBody: true
 
-            ColumnLayout {
+            Item {
                 Layout.fillWidth: true
-                spacing: 2
+                Layout.fillHeight: true
+                implicitHeight: brakeRows.implicitHeight
 
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Engine")
-                value: root.s.fault_engine ? qsTr("Fault") : qsTr("Normal")
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Brake")
-                value: root.s.fault_brake ? qsTr("Fault") : qsTr("Normal")
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                label: qsTr("Signal pickup")
-                value: root.s.fault_pickup ? qsTr("Fault") : qsTr("Normal")
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                // A count and an ID, not a measurement: neither is
-                // converted.
-                label: qsTr("Authority")
-                value: root.s.fault_pickup ? "--"
-                    : qsTr("%1 to block %2").arg(root.s.authority_blocks)
-                        .arg(root.s.authority_target)
-            }
-            KeyValueRow {
-                Layout.fillWidth: true
-                rule: false
-                label: qsTr("Cabin setpoint")
-                value: Math.round(root.s.target_temp_f) + " \u00b0F"
-            }
+                ColumnLayout {
+                    id: brakeRows
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: theme.space_2
+
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        label: qsTr("Service brake")
+                        value: root.s.service_brake ? qsTr("Engaged")
+                                                    : qsTr("Released")
+                    }
+                    KeyValueRow {
+                        Layout.fillWidth: true
+                        rule: false
+                        label: qsTr("Emergency brake")
+                        value: root.s.emergency_brake ? qsTr("Engaged")
+                                                      : qsTr("Released")
+                    }
+                }
             }
         }
     }

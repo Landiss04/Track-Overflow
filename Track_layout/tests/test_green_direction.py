@@ -53,9 +53,9 @@ def by_number(green: Layout, number: int) -> str:
                 if b.number == number)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The data
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_every_green_block_has_next_blocks(green: Layout) -> None:
     """Check no Green block is left without a direction."""
@@ -104,7 +104,8 @@ def test_one_way_runs(green: Layout, first: int, last: int,
 
 
 def test_annotation_matches_the_old_inferred_track(tmp_path: Path) -> None:
-    """Check next_blocks joins exactly the blocks the old inference did."""
+    """Check next_blocks joins exactly the blocks the old inference did.
+    """
     data = raw_green()
     for block in data["blocks"]:
         del block["next_blocks"]
@@ -141,9 +142,9 @@ def test_red_and_blue_are_annotated_two_way() -> None:
     assert all(b.next_block_ids and b.bidirectional for b in others)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # What direction changes in the model
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("start, expected", [
     ("GREEN C-10", "GREEN C-9"),     # used to go to 11
@@ -155,7 +156,8 @@ def test_red_and_blue_are_annotated_two_way() -> None:
 def test_new_train_heads_the_way_the_block_runs(
     start: str, expected: str,
 ) -> None:
-    """Check a train placed on a one-way block moves in its direction."""
+    """Check a train placed on a one-way block moves in its direction.
+    """
     model = make_model()
     model.step(DT_S, make_inputs({"T1": report(start, 1.0)}))
     out = model.step(DT_S, make_inputs({"T1": report(start, FAR_M)}))
@@ -190,9 +192,9 @@ def test_a_to_c_loop_runs_round_into_d() -> None:
     assert numbers == [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 13, 14]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The loader rejects a bad annotation
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_partial_annotation_is_rejected(tmp_path: Path) -> None:
     """Check a line must annotate every block or none."""
@@ -243,7 +245,9 @@ def test_block_with_no_way_in_is_rejected(tmp_path: Path) -> None:
 
 
 def test_missing_green_yard_return_is_rejected(tmp_path: Path) -> None:
-    """A yard-entry exception must not excuse a missing exit at Green 57."""
+    """A yard-entry exception must not excuse a missing exit at Green
+    57.
+    """
     data = raw_green()
     data["blocks"][56]["next_blocks"] = [58]
     with pytest.raises(LayoutError, match="switch leads to the yard"):
@@ -251,7 +255,8 @@ def test_missing_green_yard_return_is_rejected(tmp_path: Path) -> None:
 
 
 def test_green_yard_entry_cannot_gain_a_return_leg(tmp_path: Path) -> None:
-    """The Red-9 interpretation does not permit Green-63 yard returns."""
+    """The Red-9 interpretation does not permit Green-63 yard returns.
+    """
     data = raw_green()
     data["blocks"][62]["next_blocks"].append("yard")
     with pytest.raises(LayoutError, match="no switch there leads into it"):

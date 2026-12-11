@@ -21,10 +21,10 @@ signals are presented as one row per element: ``Light Command``
 flattened into its fields.
 
 Controls read back live state from the outputs, with staged edits marked
-pending. Sending applies every train's edits and advances one tick. Later ticks
-reuse the last accepted inputs. A boarding count is consumed by the
-step that boards it, at rest with a door open; sent before then, it
-waits in its row. A later boarding event needs a new count.
+pending. Sending applies every train's edits and advances one tick.
+Later ticks reuse the last accepted inputs. The step that boards
+passengers consumes the count at rest with a door open. Until then, the
+count stays in its row. A later boarding event needs a new count.
 
 Time comes from the shared simulation clock (``utils/system_clock.py``).
 The module steps once per clock tick, and dt is the clock's fixed tick
@@ -92,7 +92,7 @@ from utils.system_clock import (  # noqa: E402
 
 #: Inputs, in interface-dictionary order. ``kind`` drives which editor
 #: the view renders; ``unit`` is empty where the signal is
-#: dimensionless. Units are display units; pending and accepted values stay SI.
+#: dimensionless. The rows use display units; staged commands use SI.
 INPUT_SPEC: tuple[dict[str, Any], ...] = (
     {"name": "power_command", "kind": "float", "unit": "kW"},
     {
@@ -249,8 +249,10 @@ def _live_values(outputs: TrainModelOutputs) -> dict[str, Any]:
         "commanded_speed": ctl.commanded_speed_mps,
         "authority": ctl.authority_blocks,
     }
-    return {name: value for name, value in values.items()
-            if value is not None}
+    return {
+        name: value for name, value in values.items()
+        if value is not None
+    }
 
 
 # Live before the first step: a passenger can pull the brake then.
@@ -279,8 +281,7 @@ class _Train:
         self.emergency_override_pending = False
 
     def initial_commands(self) -> dict[str, Any]:
-        # The loaded track supplies the track rows for its first block
-        # and the track signal the route starts with.
+        """Return the default commands for the first block."""
         values = dict(_INITIAL_COMMANDS)
         if self.track is not None:
             values |= self.track.inputs() | self.track.start_signal()
@@ -299,12 +300,27 @@ class _Train:
         self.steps = 0
 
     def carries_drafts(self, send: bool) -> bool:
+        """Return whether the next tick will submit pending edits.
+
+        Args:
+            send: Whether the user requested immediate submission.
+
+        Returns:
+            Whether the tick will use pending edits.
+        """
         # A send, and the train's first tick while edits are pending,
         # submit the drafts. Later ticks reuse only the accepted inputs.
         return send or (self.steps == 0 and bool(self.pending))
 
     def next_values(self, send: bool) -> dict[str, Any]:
-        # The inputs the next tick will submit.
+        """Return the inputs that the next tick will submit.
+
+        Args:
+            send: Whether the user requested immediate submission.
+
+        Returns:
+            Accepted values with any edits due to be submitted applied.
+        """
         if self.carries_drafts(send):
             return self.accepted | self.pending
         return self.accepted
@@ -313,13 +329,14 @@ class _Train:
 class TestHarnessState(QObject):
     """Stand-in producers and clock for the Train Model (page 3b)."""
 
-    inputsChanged = Signal()
-    outputsChanged = Signal()
-    runControlChanged = Signal()
-    inputErrorChanged = Signal()
-    connectedChanged = Signal()
-    driftChanged = Signal()
-    rosterChanged = Signal()
+    # Keep the Qt signal, property, and slot names used by the views.
+    inputsChanged = Signal()  # noqa: N815
+    outputsChanged = Signal()  # noqa: N815
+    runControlChanged = Signal()  # noqa: N815
+    inputErrorChanged = Signal()  # noqa: N815
+    connectedChanged = Signal()  # noqa: N815
+    driftChanged = Signal()  # noqa: N815
+    rosterChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -372,9 +389,9 @@ class TestHarnessState(QObject):
         link.outputsChanged.connect(self._on_outputs_changed)
         link.connectedChanged.connect(self._on_connected_changed)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # The roster
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @property
     def _train(self) -> _Train:
@@ -390,8 +407,10 @@ class TestHarnessState(QObject):
         # Each train follows the line on its own.
         if self._track is None:
             return None
-        if all(train.track is not self._track
-               for train in self._trains.values()):
+        if all(
+            train.track is not self._track
+            for train in self._trains.values()
+        ):
             return self._track
         return TrackStub(self._track.name, self._track.route)
 
@@ -402,8 +421,10 @@ class TestHarnessState(QObject):
         if not trains or list(trains) == list(self._trains):
             return
         ids = list(self._trains)
-        kept = {train_id: self._trains[train_id]
-                for train_id in trains if train_id in self._trains}
+        kept = {
+            train_id: self._trains[train_id]
+            for train_id in trains if train_id in self._trains
+        }
         for train_id in trains:
             if train_id not in kept:
                 kept[train_id] = _Train(self._new_track())
@@ -428,28 +449,37 @@ class TestHarnessState(QObject):
         self.runControlChanged.emit()
 
     @Property("QVariantList", notify=rosterChanged)  # type: ignore[arg-type]
-    def trainIds(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def trainIds(self) -> list[str]:  # noqa: N802
         """Every train's ID, in roster order."""
         return list(self._trains)
 
     @Property(str, notify=rosterChanged)
-    def selectedTrain(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedTrain(self) -> str:  # noqa: N802
         """The train whose rows the page shows and edits."""
         return self._selected
 
     @Property(int, notify=rosterChanged)
-    def selectedIndex(self) -> int:
+    # pylint: disable-next=invalid-name
+    def selectedIndex(self) -> int:  # noqa: N802
         """The selected train's place in the roster."""
         return list(self._trains).index(self._selected)
 
     @Property(bool, notify=rosterChanged)
-    def canRemoveTrain(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def canRemoveTrain(self) -> bool:  # noqa: N802
         """Whether a train can be removed: never the last one."""
         return len(self._trains) > 1
 
     @Slot(str)
-    def selectTrain(self, train_id: str) -> None:
-        """Show and edit one train's rows; an unknown ID is ignored."""
+    # pylint: disable-next=invalid-name
+    def selectTrain(self, train_id: str) -> None:  # noqa: N802
+        """Show and edit one train's rows; an unknown ID is ignored.
+
+        Args:
+            train_id: ID to display in the test UI.
+        """
         if train_id not in self._trains or train_id == self._selected:
             return
         self._selected = train_id
@@ -457,7 +487,8 @@ class TestHarnessState(QObject):
         self._emit_train_changed()
 
     @Slot(result=bool)
-    def addTrain(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def addTrain(self) -> bool:  # noqa: N802
         """Put a new train in service and select it."""
         try:
             train_id = self._link.add_train()
@@ -469,7 +500,8 @@ class TestHarnessState(QObject):
         return True
 
     @Slot(result=bool)
-    def removeTrain(self) -> bool:
+    # pylint: disable-next=invalid-name
+    def removeTrain(self) -> bool:  # noqa: N802
         """Take the selected train out of service; never the last."""
         try:
             self._link.remove_train(self._selected)
@@ -479,9 +511,9 @@ class TestHarnessState(QObject):
         self._sync_roster()
         return True
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # The link
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _on_outputs_changed(self) -> None:
         self._sync_roster()
@@ -503,7 +535,7 @@ class TestHarnessState(QObject):
                 # A test UI that reconnects drives fresh trains: a
                 # restarted Train Model, or one reset as this test UI
                 # took it over again. Its stand-ins start fresh too, so
-                # their clock, track and dwell match it. Drafts are kept.
+                # their clock, track and dwell match it. Keep drafts.
                 self._restart_stand_ins()
                 self._sync_inputs()
                 self.inputsChanged.emit()
@@ -515,7 +547,7 @@ class TestHarnessState(QObject):
         return getattr(self._link, "refusal", "") or _NOT_CONNECTED
 
     def _live_input_values(self, train_id: str) -> dict[str, Any]:
-        # Live controls reflect actual state, not hidden stored commands.
+        # Live controls reflect actual state instead of stored commands.
         train = self._trains[train_id]
         values = dict(train.accepted)
         outputs = self._outputs(train_id)
@@ -526,8 +558,10 @@ class TestHarnessState(QObject):
             # Before the first step the module has been told nothing, so
             # the rows show the starting values the first tick sends.
             # Only a passenger can change it before then.
-            live = {name: live[name] for name in _PRE_START_LIVE
-                    if name in live}
+            live = {
+                name: live[name] for name in _PRE_START_LIVE
+                if name in live
+            }
         return values | live
 
     def _sync_inputs(self) -> None:
@@ -546,46 +580,53 @@ class TestHarnessState(QObject):
         return self._link.connected
 
     @Property(str, notify=connectedChanged)
-    def disconnectedReason(self) -> str:
+    # pylint: disable-next=invalid-name
+    def disconnectedReason(self) -> str:  # noqa: N802
         """The header's word for why this test UI is not connected."""
         return _REFUSED if getattr(self._link, "refusal", "") else (
-            "Not connected")
+            "Not connected"
+        )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # The selected train's rows
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property("QVariantList", constant=True)  # type: ignore[arg-type]
-    def inputDefinitions(self) -> list[dict[str, Any]]:
-        """Stable row identities: ticks must not recreate focused editors."""
+    # pylint: disable-next=invalid-name
+    def inputDefinitions(self) -> list[dict[str, Any]]:  # noqa: N802
+        """Keep row identities stable so ticks preserve editor focus."""
         return [
             {key: row[key] for key in ("name", "kind", "unit")}
             for row in INPUT_SPEC
         ]
 
     @Property("QVariantMap", notify=inputsChanged)  # type: ignore[arg-type]
-    def inputValues(self) -> dict[str, Any]:
-        """Backend values for Python callers; QML uses displayInputValues."""
+    # pylint: disable-next=invalid-name
+    def inputValues(self) -> dict[str, Any]:  # noqa: N802
+        """Return backend values for Python callers."""
         return self._train.live | self._train.pending
 
     @Property("QVariantMap", notify=inputsChanged)  # type: ignore[arg-type]
-    def displayInputValues(self) -> dict[str, Any]:
-        """Convert only at the view boundary; retain SI in pending commands."""
+    # pylint: disable-next=invalid-name
+    def displayInputValues(self) -> dict[str, Any]:  # noqa: N802
+        """Convert SI command values to display units."""
         return self._display_values()
 
     def _display_values(self) -> dict[str, Any]:
         values = self._train.live | self._train.pending
         return {
             row["name"]: self._format(
-                row["kind"], self._to_display(row["unit"], values[row["name"]]),
+                row["kind"],
+                self._to_display(row["unit"], values[row["name"]]),
                 decimals=6,
             )
             for row in INPUT_SPEC
         }
 
     @Property(str, notify=inputErrorChanged)
-    def inputError(self) -> str:
-        """Visible rejection reason; drafts remain available for correction."""
+    # pylint: disable-next=invalid-name
+    def inputError(self) -> str:  # noqa: N802
+        """Return the rejection reason while keeping drafts editable."""
         return self._input_error
 
     def _set_input_error(self, message: str, link: bool = False) -> None:
@@ -597,7 +638,8 @@ class TestHarnessState(QObject):
             self.inputErrorChanged.emit()
 
     @Property("QVariantMap", notify=inputsChanged)  # type: ignore[arg-type]
-    def pendingInputs(self) -> dict[str, Any]:
+    # pylint: disable-next=invalid-name
+    def pendingInputs(self) -> dict[str, Any]:  # noqa: N802
         """Which displayed values have not yet been sent."""
         return {name: True for name in self._train.pending}
 
@@ -608,7 +650,8 @@ class TestHarnessState(QObject):
         return [dict(row, value=values[row["name"]]) for row in INPUT_SPEC]
 
     @Property("QVariantList", constant=True)  # type: ignore[arg-type]
-    def outputDefinitions(self) -> list[dict[str, Any]]:
+    # pylint: disable-next=invalid-name
+    def outputDefinitions(self) -> list[dict[str, Any]]:  # noqa: N802
         """Stable output rows: a tick updates values, not delegates."""
         return [
             {"name": name, "kind": kind, "unit": unit}
@@ -616,8 +659,9 @@ class TestHarnessState(QObject):
         ]
 
     @Property("QVariantMap", notify=outputsChanged)  # type: ignore[arg-type]
-    def outputValues(self) -> dict[str, Any]:
-        """Displayed output values by row name; None while disconnected."""
+    # pylint: disable-next=invalid-name
+    def outputValues(self) -> dict[str, Any]:  # noqa: N802
+        """Return output values by row name, or None if disconnected."""
         return {row["name"]: row["value"] for row in self._output_rows()}
 
     @Property("QVariantList", notify=outputsChanged)  # type: ignore[arg-type]
@@ -642,14 +686,15 @@ class TestHarnessState(QObject):
         ]
 
     @Property(bool, notify=outputsChanged)
-    def emergencyBrakeActive(self) -> bool:
-        """Whether the selected train reports its emergency brake engaged."""
+    # pylint: disable-next=invalid-name
+    def emergencyBrakeActive(self) -> bool:  # noqa: N802
+        """Return whether the selected train is emergency braking."""
         outputs = self._outputs(self._selected)
         return bool(outputs and outputs.controller.emergency_brake_active)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Run control
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(bool, notify=runControlChanged)
     def running(self) -> bool:
@@ -679,12 +724,15 @@ class TestHarnessState(QObject):
     @Property(str, notify=runControlChanged)
     def elapsed(self) -> str:
         """Simulated time of day as 24-hour ``HH:MM:SS`` (D017)."""
-        total = int(DEFAULT_START_TIME_S + self._tick * self._clock.tick_s
-                    + 1e-9) % 86_400
+        total = int(
+            DEFAULT_START_TIME_S + self._tick * self._clock.tick_s
+            + 1e-9
+        ) % 86_400
         return f"{total // 3600:02d}:{total // 60 % 60:02d}:{total % 60:02d}"
 
     @Property(int, notify=driftChanged)
-    def driftTicks(self) -> int:
+    # pylint: disable-next=invalid-name
+    def driftTicks(self) -> int:  # noqa: N802
         """Clock ticks the module has not taken, as of the last check.
 
         Checked every ``DRIFT_CHECK_TICKS`` clock ticks; zero while the
@@ -693,41 +741,56 @@ class TestHarnessState(QObject):
         return self._drift_ticks
 
     @Property(str, constant=True)
-    def trackName(self) -> str:
-        """The loaded track, or that the track rows are entered by hand."""
+    # pylint: disable-next=invalid-name
+    def trackName(self) -> str:  # noqa: N802
+        """Return the track name or the label for manual track entry."""
         return self._track.name if self._track is not None else "Manual"
 
     @Property(float, notify=runControlChanged)
-    def speedCap(self) -> float:
-        """The selected train's speed cap for its accepted inputs, in mph."""
+    # pylint: disable-next=invalid-name
+    def speedCap(self) -> float:  # noqa: N802
+        """Return the selected train's accepted speed cap in mph."""
         cap_mps = self._speed_cap_mps(self._train.accepted["speed_limit"])
         return cast(float, self._to_display("mph", cap_mps))
 
     @Property(bool, notify=runControlChanged)
     def limiting(self) -> bool:
-        """Whether the selected train's last power or brake was limited."""
+        """Return whether the limiter changed the last train command."""
         return self._train.limiting
 
     @Property(float, notify=runControlChanged)
-    def dwellLeft(self) -> float:
-        """Seconds of the selected train's station dwell left; 0 when not
-        dwelling."""
+    # pylint: disable-next=invalid-name
+    def dwellLeft(self) -> float:  # noqa: N802
+        """Return the selected train's remaining dwell in seconds."""
         return self._train.dwell_left_s
 
     @Slot(str, "QVariant")
-    def setDisplayInput(self, name: str, value: Any) -> None:
-        """Accept editor units and convert to the backend before staging."""
+    # pylint: disable-next=invalid-name
+    def setDisplayInput(self, name: str, value: Any) -> None:  # noqa: N802
+        """Convert display units to SI and stage the edited input.
+
+        Args:
+            name: Name of the input row.
+            value: Value in display units.
+        """
         for row in INPUT_SPEC:
             if row["name"] == name:
-                self.setInput(name, self._from_display(
-                    row["unit"], self._coerce(row["kind"], value)
-                ))
+                self.set_input(
+                    name, self._from_display(
+                        row["unit"], self._coerce(row["kind"], value)
+                    )
+                )
                 return
         raise KeyError(f"unknown input: {name}")
 
-    def setInput(self, name: str, value: Any) -> None:
+    def set_input(self, name: str, value: Any) -> None:
         """Stage a backend-unit value for the selected train from Python
-        (not a QML entry point)."""
+(not a QML entry point).
+
+        Args:
+            name: Name of the input row.
+            value: Value in backend units.
+        """
         train = self._train
         for row in INPUT_SPEC:
             if row["name"] != name:
@@ -737,8 +800,10 @@ class TestHarnessState(QObject):
                 # Clicking False must work even if the input is already
                 # False but the separate passenger latch is active.
                 train.emergency_override_pending = True
-            if (name in train.pending
-                    and train.pending[name] == coerced):
+            if (
+                    name in train.pending
+                    and train.pending[name] == coerced
+            ):
                 return
             train.pending[name] = coerced
             self.inputsChanged.emit()
@@ -746,8 +811,9 @@ class TestHarnessState(QObject):
         raise KeyError(f"unknown input: {name}")
 
     @Slot(result=bool)
-    def sendInputs(self) -> bool:
-        """Submit a valid tick, or retain state and drafts with an error.
+    # pylint: disable-next=invalid-name
+    def sendInputs(self) -> bool:  # noqa: N802
+        """Submit edited inputs or show the rejection reason.
 
         The tick carries every train's staged edits.
         """
@@ -763,27 +829,39 @@ class TestHarnessState(QObject):
         return self._send_accepted
 
     @Slot(bool)
-    def setRunning(self, running: bool) -> None:
-        """Run or hold the simulation clock."""
+    # pylint: disable-next=invalid-name
+    def setRunning(self, running: bool) -> None:  # noqa: N802
+        """Run or hold the simulation clock.
+
+        Args:
+            running: Whether to run the test clock.
+        """
         if not running:
             self._clock.pause()
         elif self._can_step(send=False):
             self._clock.resume()
 
     @Slot(int)
-    def setSpeed(self, speed: int) -> None:
-        """Set the clock speed multiplier; one of ``speeds``."""
+    # pylint: disable-next=invalid-name
+    def setSpeed(self, speed: int) -> None:  # noqa: N802
+        """Set the clock speed multiplier; one of ``speeds``.
+
+        Args:
+            speed: Requested playback multiplier.
+        """
         self._clock.set_speed(speed)
 
     @Slot()
-    def advanceTick(self) -> None:
+    # pylint: disable-next=invalid-name
+    def advanceTick(self) -> None:  # noqa: N802
         """Advance every train one tick on its last sent inputs."""
         if self._can_step(send=False):
             self._clock.tick()
 
     @Slot()
-    def resetModule(self) -> None:
-        """Restore fresh trains, the initial commands and zero counters."""
+    # pylint: disable-next=invalid-name
+    def resetModule(self) -> None:  # noqa: N802
+        """Restore fresh trains, initial commands and zero counters."""
         self._set_input_error("")
         for train in self._trains.values():
             train.pending.clear()
@@ -815,8 +893,10 @@ class TestHarnessState(QObject):
         self._send_requested = False
         if send:
             self._send_accepted = self._submit(tick_s, send=True)
-        elif (self._submit(tick_s, send=False)
-              and not any(t.pending for t in self._trains.values())):
+        elif (
+            self._submit(tick_s, send=False)
+            and not any(t.pending for t in self._trains.values())
+        ):
             # A pending draft keeps the error that explains why it was
             # not sent; otherwise a good tick clears a stale one.
             self._set_input_error("")
@@ -875,9 +955,13 @@ class TestHarnessState(QObject):
         # Whether this step boards, judged as the module does: at rest
         # before the step, a door open.
         before = {i: self._outputs(i) for i in trains}
-        # A rejected step leaves the limiters and the dwells as they were.
-        saved = {i: (t.limiter.state, t.limiting, t.dwell_left_s,
-                     t.dwell_served) for i, t in trains.items()}
+        # Rejected steps leave the limiters and dwell timers intact.
+        saved = {
+            i: (
+                t.limiter.state, t.limiting, t.dwell_left_s,
+                t.dwell_served
+            ) for i, t in trains.items()
+        }
         train_id = ""
         try:
             entered = {}
@@ -899,8 +983,10 @@ class TestHarnessState(QObject):
             )
         except (ValueError, InvalidTimeStepError, LinkError) as exc:
             for i, t in trains.items():
-                (t.limiter.state, t.limiting, t.dwell_left_s,
-                 t.dwell_served) = saved[i]
+                (
+                    t.limiter.state, t.limiting, t.dwell_left_s,
+                    t.dwell_served
+                ) = saved[i]
             self.setRunning(False)
             link = isinstance(exc, LinkError)
             message = str(exc)
@@ -927,15 +1013,23 @@ class TestHarnessState(QObject):
     ) -> None:
         # Record the inputs a train's step was accepted on.
         # A boarding count is consumed by the step that boards it. Sent
-        # while the train cannot board, it waits in its row until it can.
-        boards = (before is not None
-                  and before.controller.actual_speed_mps == 0.0
-                  and (values["left_door_command"]
-                       or values["right_door_command"]))
-        train.accepted = dict(values, passengers_boarded=(
-            0 if boards else values["passengers_boarded"]))
+        # before boarding is possible, it waits in its row.
+        boards = (
+            before is not None
+            and before.controller.actual_speed_mps == 0.0
+            and (
+                values["left_door_command"]
+                or values["right_door_command"]
+            )
+        )
+        train.accepted = dict(
+            values, passengers_boarded=(
+                0 if boards else values["passengers_boarded"]
+            )
+        )
         if train.track is not None and train.track.follow(
-                outputs.track.offset_m):
+                outputs.track.offset_m
+        ):
             # The model sees a block change as a polarity flip, so flip
             # the polarity sent, which the tester may have typed.
             train.accepted |= train.track.inputs() | {
@@ -952,7 +1046,7 @@ class TestHarnessState(QObject):
     def _limit(
         self, train_id: str, dt: float, inputs: TrainModelInputs,
     ) -> TrainModelInputs:
-        # Stand in for the Train Controller's speed regulation: lower the
+        # Stand in for the Train Controller's speed regulation: lower
         # entered power, and brake if needed, to hold the speed cap.
         train = self._trains[train_id]
         outputs = self._outputs(train_id)
@@ -966,10 +1060,12 @@ class TestHarnessState(QObject):
             cmd.service_brake,
         )
         train.limiting = limited.limiting
-        return dataclasses.replace(inputs, controller=dataclasses.replace(
-            cmd, power_cmd_w=limited.power_w,
-            service_brake=limited.service_brake,
-        ))
+        return dataclasses.replace(
+            inputs, controller=dataclasses.replace(
+                cmd, power_cmd_w=limited.power_w,
+                service_brake=limited.service_brake,
+            )
+        )
 
     def _dwell(
         self, train_id: str, dt: float, inputs: TrainModelInputs,
@@ -987,23 +1083,31 @@ class TestHarnessState(QObject):
             train.dwell_served = False
         # A door this tick opens counts too: sent with power, it would
         # otherwise let the train leave before the dwell began.
-        doors_open = (ctl.door_left_open or ctl.door_right_open
-                      or cmd.door_left_open or cmd.door_right_open)
+        doors_open = (
+            ctl.door_left_open or ctl.door_right_open
+            or cmd.door_left_open or cmd.door_right_open
+        )
         at_station = bool(inputs.track.track_info.station_name)
-        if (train.dwell_left_s == 0.0 and not train.dwell_served
-                and ctl.actual_speed_mps == 0.0 and doors_open
-                and at_station):
+        if (
+                train.dwell_left_s == 0.0
+                and not train.dwell_served
+                and ctl.actual_speed_mps == 0.0
+                and doors_open
+                and at_station
+        ):
             train.dwell_left_s = DWELL_S
         if train.dwell_left_s == 0.0:
             return inputs
         # Whole ticks, so the dwell ends exactly on a tick.
         train.dwell_left_s = max(0.0, round(train.dwell_left_s - dt, 9))
         train.dwell_served = train.dwell_left_s == 0.0
-        return dataclasses.replace(inputs, controller=dataclasses.replace(
-            cmd, power_cmd_w=0.0, service_brake=True,
-            door_left_open=cmd.door_left_open or ctl.door_left_open,
-            door_right_open=cmd.door_right_open or ctl.door_right_open,
-        ))
+        return dataclasses.replace(
+            inputs, controller=dataclasses.replace(
+                cmd, power_cmd_w=0.0, service_brake=True,
+                door_left_open=cmd.door_left_open or ctl.door_left_open,
+                door_right_open=cmd.door_right_open or ctl.door_right_open,
+            )
+        )
 
     @staticmethod
     def _build_inputs(values: dict[str, Any]) -> TrainModelInputs:

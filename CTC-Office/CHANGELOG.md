@@ -4,6 +4,320 @@ Changes to the owner's module code during integration, for review.
 
 ---
 
+## 2026-12-10 — Jira fixes: slower blocks ahead, notices, status, held switches
+
+The open CTC bugs assigned to Landis in Jira (SCRUM project).
+
+- **SCRUM-141: a train is down to a slower block's limit before it
+  enters it.** `ctc/model.py` `_suggested_speed_mps()`, new
+  `_slowed_from()`.
+  - **The rule:** for each block within authority, the suggested
+    speed is at most the speed from which a full train, after running
+    on 3 s (`STOP_REACTION_S`), is down to that block's posted limit by
+    the time it enters it. The cap never falls below that limit, since
+    a train at or under it need not brake.
+  - **Why:** a train learns a limit only on entry and holds the
+    commanded speed through a block. Trains entered slower blocks up
+    to 11 m/s over the limit (Green 86 at 18 m/s against 6.94).
+  - **Decision:** Landis, replacing Kevin Schillinger's decision of
+    2026-10-21 that the Train Controller slows after entry. Truth
+    proposal `fix/ctc-scrum-findings/20261210-1320-lower-limit-ahead-ctc-slows.md`.
+  - **Cost:** the whole Green schedule on the tests' railway finishes
+    at about 09:58 instead of 09:05.
+- **SCRUM-220: a notice no longer pushes the panels down.**
+  `ctc_ui/ui/Main.qml`: the notice banner is laid over the panels just
+  under the header, not in the column. Before, it took 56 px (86 on
+  Windows) as it appeared, and a click landed on the wrong control.
+- **SCRUM-221: a train at its destination reads "At destination".**
+  `ctc_ui/ctc_host.py` `_status()`: once it stands wholly in its
+  order's block, the same test as the stop list's "at stop". Before,
+  it read "En route".
+- **SCRUM-222: a held switch says why.** `CtcHost.switchDetail()` new
+  `held`, shown under "Commanded by CTC" in the Switch panel.
+  - With a train on a block that locks the switch: "Held normal: a
+    train is on block 16, which locks the switch until it leaves."
+  - Otherwise: "Not moved yet: the wayside still reports normal."
+- **Tests.**
+  - `test_ctc_host.py`: the held switch reason, and the destination
+    status.
+  - Realistic railway: new `overspeeds` (a train entering a block
+    over its limit) and
+    `test_no_train_enters_a_block_over_its_limit`.
+  - Realistic railway: a run through a switch the wayside set against
+    the CTC's own request for that train is now listed as the
+    wayside's (`trailed_by_wayside`, `Overrun.wayside_threw`), not
+    failed. With the slower speeds, G6 met the Track Controller SW's
+    loop guard for 1..12 throwing switch 28 normal ahead of it on 150,
+    and crept 0.2 m/s onto 28. That guard is the Track Controller SW
+    owner's.
+  - `test_ctc_next_block.py`: its expected speed includes the slower
+    blocks ahead.
+  - `test_ctc_stop_queue.py`: the refused-stop case moves to 65 and
+    66, since a train in 66 is now already down to 67's limit.
+  - `test_ctc_green_76.py`: the finish bound is 10:15.
+- **Checked, already fixed:**
+  - SCRUM-139: `77921f9`.
+  - SCRUM-140: `be27860` and `a6b3083`.
+  - SCRUM-142: `27dfcbb`, `STOP_REACTION_S`.
+  - SCRUM-144: `be27860` and `a6b3083`.
+  - SCRUM-145: `ba0de3c`.
+  - SCRUM-146: `2e238d2`.
+  - SCRUM-224: the two- and three-train Green scenarios
+    (`TRACK_OVERFLOW_MULTI_TRAIN=1`
+    `test_review_scenarios.py::test_green_scheduled_multiple_trains`)
+    pass.
+- **Answered:** SCRUM-143. The file's order is the visiting order
+  (Landis 2026-11-03), so the extra laps are by design.
+
+## 2026-11-16 — Return to yard is queued like a station
+
+From Landis: return to yard "cancels all other queued stops and the
+current station that it's dispatching to ... it needs to be such that
+we can queue it like all the other stations".
+
+- **Queued last.** `ctc/model.py` `return_to_yard()`: the yard entry
+  block (Green 57, Red 9) becomes the train's last stop, after the stop
+  it is heading for and the ones queued after it, which it still makes.
+  Before, the yard replaced all of them. A train with no stops goes back
+  at once, as before. Once the yard is the stop it heads for (after its
+  last dwell, `_advance_queues()`, or when the stops before it are
+  removed, `_replace_itinerary()`), it is on its way back
+  (`returning_trains`) and is retired there.
+- **The yard stays last.**
+  - `queue_stop()`: a stop queued after the yard goes just before it.
+    One queued while the train heads for the yard becomes its next
+    stop, with the yard after it. Before, that withdrew the return.
+  - `move_stop()`: moving the yard, or a stop to after it, is refused.
+  - `remove_stop()`: removing the yard's card withdraws the return.
+  - A second return to yard is refused ("already going back").
+- **Window.**
+  - New `CtcSnapshot.yard_queued` (and its wire field): `CtcHost`
+    names the queued yard stop "Yard".
+  - The Dispatch panel's button reads "Queue stop" for a train with
+    stops when the yard is picked, and "Return to yard" for one with
+    none.
+  - The Selected train panel's Return to yard says the train goes back
+    after its stops.
+- **Tests.**
+  - `test_ctc_stop_queue.py`: the yard queued last, kept last, next
+    once the stops before it are gone or made, and removable.
+  - `test_ctc_train_events.py`: the retirement tests remove the stop
+    before the yard first.
+  - `test_ctc_host.py`: the cards, and the button.
+- Truth proposal `20261116-1051-ctc-manual-stop-queue-yard.md`. It
+  replaces the unpromoted `20261116-0122-ctc-manual-stop-queue.md`.
+
+## 2026-11-15 — The track map shows the signal lights' aspects
+
+From Landis's design review: "the CTC needs to show the current light
+states on the track". Builds on the 2026-11-13 prototype
+(`documents/prototypes-2026-11-13/p1-aspects.patch`) and its review.
+
+- **The input.** The CTC Office's `track_controller` input has a new
+  `signals` list, `{line, signal_id, aspect}`, one entry per signal
+  light the Track Controller has a read-back for. `aspect` is `RED`,
+  `YELLOW`, `GREEN` or `SUPER_GREEN`. `signal_id` is the light's
+  switch ID, the block the switch is listed on, as the Track
+  Controller names it. A light with no read-back is left out.
+  - `ctc/interface.py` `SignalReport`, `SignalAspect`,
+    `TrackControllerInputs.signals`; `ctc/wire.py`.
+  - `ctc/model.py` checks each entry as it checks a crossing: a known
+    line, a switch on it, one of the four aspects. A repeated report is
+    accepted and a contradictory one rejected (`_no_conflict`). Staged
+    reports, while the clock is paused, are checked the same way.
+  - Display only. No aspect feeds an authority or a speed.
+- **The harness edge.** Both Track Controllers already report each
+  switch block's `signal_aspect`, lower case, in their CTC reports (SW
+  `track_ctrl/module.py` `_report`, HW `track_ctrl_hw/wayside.py`).
+  `common/harness/wayside_edges.py` `track_controller_to_ctc` now
+  passes it on, upper-cased, and `merge_ctc_inputs` joins the lists.
+  Until now it stopped there.
+- **Where a light is drawn.** At the block the light stands on, its
+  switch's points, not the block the switch is listed on (agreed with
+  the Track Model 2026-10-28, `common/harness/track_devices.py`).
+  `ctc/track_layout.py` `Line.light_blocks()` works it out from the
+  layout file: Green 12→13, 28, 58→57, 62→63, 76→77, 85; Red 9,
+  15→16, 27, 32→33, 38, 43→44, 52. A test checks it against the
+  harness's `TrackDevices`.
+- **The map.** `ui/panels/SignalMarker.qml` (new): one shape per
+  aspect, so it reads without colour. Red is a square, yellow a
+  triangle, green a circle and super green a diamond. A light not yet
+  reported is a hollow circle with "?". The fill is the aspect colour
+  and the outline is `--aspect-outline`. `TrackMap.qml` draws each
+  light 16 px on screen at any zoom, on a short mast. It sits beside
+  the light's block, on the side away from block numbers. The
+  prototype's 22-unit lettered discs shrank to about 15 px at Fit, with
+  9 px letters. Pointing at the block names the light and its aspect
+  in the hover card. The legend has one entry per shape.
+- **The Signals panel.** `ui/panels/SignalsPanel.qml` (new) sits under
+  Throughput metrics in all three views. It has a column per line,
+  with a row per light: its block, marker, aspect name and switch. The
+  header shows how many are reported.
+- **Throughput metrics** keeps only the two tickets-per-hour readouts.
+  The 12-hour chart and the per-line table are removed (Landis), with
+  `ThroughputHistory.qml` and the host's `throughputRows`,
+  `throughputHistory`, its hourly sales count and `start_at`.
+- **Tokens.** `ui/theme.py`: `aspect_red` (`--danger`),
+  `aspect_yellow` `#FACC15`, `aspect_green` (`--success`),
+  `aspect_super_green` `#3FA85F` (the Track Controller SW's values) and
+  `aspect_outline` (`--text-primary`).
+- **Window.** `ctc_ui/ctc_host.py` `signalStates`, `"Line:switch"` →
+  aspect, from the applied inputs. It has its own `signalStatesChanged`
+  and follows the issue #66 pattern: worked out once per redraw from
+  one snapshot, sent only when changed, read live through `_view`.
+- **Test UI.** New `signal_states` row (D025: the test UI stands in for
+  the Track Controller). The dropdown lists each light by its block and
+  switch, "13 (switch 12)", and sends the switch ID. Input lists in
+  `ctc_ui/README.md`, `ctc/interface.py`, `ctc/module_process.py` and
+  `ctc_ui/test_harness.py` are updated.
+- **Tests.** CTC suite 366 → 379, all pass.
+  - `test_ctc_safety.py`: bad aspect, lower case, a light off a
+    switch, unknown line, contradictory report, every aspect and
+    repeats, staged while paused.
+  - `test_ctc_boundary.py`: a light named by its block, not its
+    switch, is refused; the test UI row.
+  - `test_ctc_host.py`: `signalStates`, notify only on change, and
+    aspects do not change the suggestions.
+  - `test_module_process.py`: over the wire.
+  - `test_track_map.py`: `light_blocks` against `TrackDevices`.
+  - `test_ctc_window.py` / `window_probe.py`: each marker at its
+    light's block, its shape per aspect, hollow until reported,
+    changed in place, at least 12 px. The Signals rows match. The
+    history-bar checks went with the chart.
+  - Harness: `test_harness_edges.py`, `test_hw_wayside_edges.py`;
+    `TrackCtrlSW/tests/test_ctc_edge.py` end to end.
+- **Live run.** `track_overflow.py --test-pi process --load-starters
+  --engineer-gains 400000 8000 --schedule utils/schedule_v4.json
+  --speedup --headless --run-seconds 180`: 17,659 ticks at 10.0x, round
+  trip mean 3.5–3.7 ms, every module exited 0. No `TICK_REJECTED` or
+  `REPLY_LATE`. A probe on the CTC process's `inputs_from_wire` saw all
+  13 lights, 6 Green and 7 Red, from the third step on. They first
+  showed RED, then changed 314 times, through every aspect.
+- **Not covered.** There is no dark theme (style guide: Daylight Ops
+  only), so there is nothing to check there. The Track Controller SW's
+  own `theme.py` still holds its copy of the aspect colours.
+
+---
+
+## 2026-11-15 — Manual mode: queued stops
+
+From the design review: the dispatcher can dispatch a train and queue
+its later stops, and remove or reorder them (REQ-FUNC-060 to 062, new).
+
+- **The Dispatch panel.** `ctc_ui/ui/panels/DispatchPanel.qml`: one
+  form for a stop, a station or (under **Stop at**) any block of the
+  line, so the separate "or dispatch directly to a block" row and its
+  **Set authority** button are gone; dispatching to a block stays
+  (REQ-FUNC-009, rubric 2.3, UC-04). The button reads **Dispatch
+  train** for a train with no order (or one on its way back to the
+  yard), else **Queue stop**. Below, `components/StopList.qml` lists the
+  train's stops as cards, the one it is heading for first, each with ×,
+  ▲ ▼ and a drag handle. The yard stays in the station list.
+- **The module.** `ctc/model.py`: `queue_stop`, `remove_stop`,
+  `move_stop`; the snapshot carries `queued_stops` and
+  `returning_trains`. A train's itinerary is its order plus its queued
+  stops. Once the train is at a stand at its stop (`_at_a_stand`) it
+  dwells `DWELL_S` (45 s, D007), then its next stop becomes its order;
+  after the last it stays. A new first stop (removal or move) becomes
+  the order at once through `_check_dispatch`, so the authority comes
+  from the usual per-step computation and nothing is refused silently.
+  A train's only stop cannot be removed. A closure drops the stops into
+  the block, with a notice, and a train whose current stop closes heads
+  for its next. **Return to yard** clears the queue; a reroute
+  (`dispatch`) replaces only the current stop. Queueing is refused for
+  a run of the loaded schedule. The queue advances in either mode, as a
+  single manual order does.
+- **Review fixes.** A new first stop (× on the current stop, ▲ ▼ or a
+  drag to the top) is refused while the train is going too fast to stop
+  within the blocks the new route keeps of its grant
+  (`_check_can_stop`): before, the authority was cut to the new stop at
+  once and a train at speed ran past it (realistic railway: Green 66 at
+  18 m/s, block 67 moved to the top, overran 67 into 68 at 10.5 m/s).
+  `remove_stop` and `move_stop` take `expected`, the stops' blocks as
+  the list showed them, and refuse if the train has moved on since:
+  the panel passes them, so an index never names another stop than the
+  one clicked. A train a loaded schedule runs (same train ID) loses its
+  queued stops at load and is never sent on by a queue. A card rebuilt
+  mid-drag lets the list scroll again.
+- **The host.** `ctc_ui/ctc_host.py`: `stopQueues` (its own notify
+  signal, sent only when changed, like the other panel models),
+  `stopAction`, `addStop`, `removeStop`, `moveStop`; `setAuthority`
+  removed.
+- **The process.** `ctc/module_process.py`: `--dispatch` given again for
+  the same train queues its later stops.
+- **Tests.** `tests/test_ctc_stop_queue.py` (model, and a Green and a
+  Red train through three stops on the realistic railway, one reordered
+  on its way); `StopsTest` in `test_ctc_host.py`; `StopListWindowTest`
+  in `test_ctc_window.py`, which clicks and drags in the window
+  (`stop_list_probe.py`).
+- **Docs.** `documents/srs-filled.md` REQ-FUNC-060 to 062;
+  `documents/sdd/ctc_office.md` and `Railway_Sim_SDD.md` UC-03, UC-04,
+  new UC-25. SD-03 and SD-04 are not redrawn and still show the old
+  panel.
+
+---
+
+## 2026-11-15 — The window redraws in place, and routes are remembered (issue #66)
+
+From issue #66, a review of `b066cde` on `hw_pi_test`, which redraws
+the window only once a second at 10x to shorten the CTC's reply tail.
+This keeps the 200 ms redraw and makes the redraw and the step cheap
+instead.
+
+- **What happened.** With `utils/schedule_stress.json` at 10x, both
+  Pis simulated, the CTC's reply to a STEP had a p99 of about 20 ms
+  and a max of 50–70 ms, against a 10 ms tick. Profiled by replaying
+  a recorded run through the process's own `step` with the window
+  loaded offscreen:
+  - the redraw (`CtcHost._refresh`, five times a second) took 31 ms
+    mean, p99 55 ms, plus 6 ms of layout after it. 17.5 ms of it was
+    the throughput history: its Repeaters destroyed and rebuilt 72 bars
+    (in the three views) on every new history, which at 10x is every
+    redraw. The map's train cars, all rebuilt, were 4.7 ms;
+  - the step took 2.1 ms mean, most of it the route search in
+    `_compute_authorities`, asked the same routes every step.
+- **The fix, window.** `ctc_ui/ctc_host.py`: each panel model has its
+  own notify signal (`trainsChanged`, `blockStatesChanged`,
+  `mapTrainsChanged`, `crossingStatesChanged`, `closuresChanged`,
+  `switchCommandCountChanged`, `departuresChanged`,
+  `throughputChanged`, `throughputHistoryChanged`). A redraw works
+  each one out once, from one snapshot, and sends its signal only if
+  it is not what was last sent. `stateChanged` (`revision`) and
+  `clockChanged` go out as before. Outside a redraw the properties are
+  read live, as before. `ThroughputHistory.qml` and `TrackMap.qml`:
+  the Repeaters count rows, hours and trains, and each delegate reads
+  its value by index, so a new value updates the items in place.
+- **The fix, step.** `ctc/routing.py`: a `TrackGraph` never changes
+  once built, so `route()` remembers its answers by start,
+  destination, blocks avoided and `came_from` (up to
+  `ROUTE_CACHE_SIZE`, 4096), and `neighbors()` is worked out once.
+  The stress schedule asks 1,526 different routes 583,000 times in 40
+  simulated minutes.
+- **Same outputs.** Recorded live runs with the old code (stress, 24,007
+  ticks; `schedule_v4.json`, 9,000 ticks) replayed through the new
+  code give the same outputs (authorities, suggested speeds, switch
+  commands, everything in the reply) at every tick.
+- **Measured** (replay, this laptop): redraw 30.7 → 2.3 ms mean, p99
+  55 → 13 ms; step 2.1 → 1.0 ms mean, p99 4.0 → 1.5 ms.
+- **Measured live**, `measure --system --test-pi process`, stress
+  schedule, 60 s, three runs each, alternated, Qt offscreen. CTC reply
+  p99: as it was 19.4–20.0 ms; `b066cde` (redraw every 1000 ms at 10x)
+  6.2–10.8 ms; this change 3.7–5.2 ms. Round trip p99: 19.7–20.1,
+  14.0–15.2 and 8.8–10.2 ms. All ran at 10.00x on this laptop.
+- **Why the redraw stays at 200 ms at 10x.** With the redraw at 2.4 ms
+  mean the window no longer holds up a step, and `b066cde`'s slower
+  redraw leaves the CTC tail higher than this change does (its redraw
+  still takes 18 ms each time). It is not applied.
+- **Tests.** `tests/test_ctc_authority.py` `RouteCacheTest`: the cached
+  route against a fresh search for 3,000 random questions per line,
+  a caller changing its avoid set afterwards, a full cache.
+  `tests/test_ctc_host.py` `RedrawTest`: what is and is not sent
+  again, one computation per redraw, an action during a redraw.
+  `tests/test_ctc_window.py` loads the window offscreen in its own
+  process (`window_probe.py`): the train cars are drawn where
+  `placeTrains` puts them and move in place, and the history bars
+  update in place.
+
 ## 2026-11-12 — The train in front claims its zone pass first
 
 From Landis's report of zero suggested speeds on both lines. An

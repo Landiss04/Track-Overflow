@@ -19,6 +19,8 @@ from utils.module_link import ModuleLink
 def test_clock_wire_pause_between_steps_and_late_pause_loss_policy(
     tmp_path, paused_before_loss
 ):
+    """Check clock wire pause between steps and late pause loss policy.
+    """
     server = QLocalServer()
     name = "pi-clock-" + uuid.uuid4().hex
     assert server.listen(name)
@@ -71,7 +73,8 @@ def test_clock_wire_pause_between_steps_and_late_pause_loss_policy(
             assert relay._clock_running is not paused
 
         # The initial paused status reaches the real host channel before
-        # any STEP; a later transition also requires no tick to deliver it.
+        # any STEP; a later transition also requires no tick to deliver
+        # it.
         clock(True)
         assert link.tick == 0
         clock(False)

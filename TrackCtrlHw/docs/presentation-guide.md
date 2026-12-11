@@ -194,8 +194,8 @@ The header badge reads `1 of 1 agreeing`.
 
 ### PLC program details dialog (the **i** button)
 
-- **Running program**: file, loaded time, checksum (CRC-32 of the file
-  text), Boolean variable count, statement count, scan interval (100 ms),
+- **Running program**: file, loaded time, checksum (SHA-256 of the file
+  text, its first 12 digits), Boolean variable count, statement count, scan interval (100 ms),
   last scan, scan time (wall clock, in ms), and scan overruns since load (a
   scan that took longer than `dt`). Compiler warnings appear here. The badge
   reads **Scanning**, **Held** or **No program**.
@@ -299,7 +299,7 @@ labels: A-1…A-3, B-4…B-6, C-7…C-12, D-13…D-16, E-17…E-20.
 **Step 4: load the programs.**
 - Do: for each wayside, pick it, then New PLC with the matching `.plc` file.
   Open **i**.
-- See: wayside 1 shows checksum `EF55-AF21`, 53 Boolean variables and 28
+- See: wayside 1 shows checksum `0f4af25b5b82`, 53 Boolean variables and 28
   statements, loaded "before the clock started".
 - Optional: load `green_wayside_2.plc` into wayside 1.
   - See: "green_wayside_2.plc was not loaded: 38 problem(s)", starting with
@@ -612,8 +612,9 @@ into the module caught all four.
 
 ### Checksum
 
-The checksum is a CRC-32 of the program text, shown as `XXXX-XXXX`. Any edit
-changes it, including a comment, so you can prove which file is running.
+The checksum is the first 12 hex digits of the program text's SHA-256, as in the
+software Track Controller's window. Any edit changes it, including a comment, so
+you can prove which file is running, and that both variants run the same one.
 
 ## 10. The three PLC programs
 
@@ -651,9 +652,9 @@ occupied. At a switch, the neighbour depends on `SWREV`.
 
 | Program | Checksum | Booleans | Statements |
 | --- | --- | --- | --- |
-| `green_wayside_1.plc` | EF55-AF21 | 53 | 28 |
-| `green_wayside_2.plc` | 7EDE-0363 | 41 | 22 |
-| `green_wayside_3.plc` | E9D7-A809 | 54 | 29 |
+| `green_wayside_1.plc` | 0f4af25b5b82 | 53 | 28 |
+| `green_wayside_2.plc` | 540df42e4244 | 41 | 22 |
+| `green_wayside_3.plc` | 05798be7a604 | 54 | 29 |
 
 ### Wayside 1: blocks 1–20 (A–E). A loop switch and a crossing.
 
@@ -742,8 +743,8 @@ occupied. At a switch, the neighbour depends on `SWREV`.
 - **Loading rules**:
   - A database for another line is refused ("restart it to change lines").
   - A block another wayside already governs is refused.
-  - Reloading a wayside replaces it, and keeps its program if the program
-    still fits; otherwise you are told it was unloaded.
+  - Reloading a wayside replaces it and unloads its program, and you are
+    told so.
 
 | File | Blocks | Sections | Equipment | Stations (ignored) |
 | --- | --- | --- | --- | --- |

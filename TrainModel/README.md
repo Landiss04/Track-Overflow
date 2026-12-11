@@ -289,9 +289,9 @@ or loads with a blank ad or no track.
 | --- | --- |
 | `TrainModel/ui` | the Train Model and test UI QML |
 | `TrainModel/pics` | the header ads |
-| `ui` | the shared QML components |
+| `ui` | the shared QML components and module window icons |
 | `TrackModel` | the line layouts the test UI loads |
-| `utils/Track_Overlow_Logo.png` | the shared window and taskbar icon |
+| `utils/Track_Overlow_Logo.png` | the fallback window and taskbar icon |
 
 On Windows (PowerShell; `;` separates an `--add-data` source from its
 destination, `:` on Linux):

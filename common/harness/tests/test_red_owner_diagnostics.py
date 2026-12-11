@@ -2,11 +2,18 @@
 
 Real schedule loading and AutoDispatcher transitions are exercised here.
 World heads are seeded; these tests establish neither continuous travel
-nor physics/separation acceptance. They check the reservation rule Landis
-decided on 2026-10-25: zone 9 (9…52) is reserved by direction, the loop
-53…66 is one way, a turned train waits round the loop (at 65, clear of
-switch 52) for its followers, and no train goes out while one waits to
-come back or until a returning train has retired.
+nor physics/separation acceptance. They check the reservation rule
+``two-way-zone-direction-reservation`` as it stands since Landis's
+2026-11-12 decisions: with Red's passing sidings on, the runs go out on
+the main line and come back on the parallel track (72-76 beside 28-32,
+67-71 beside 39-43), so the shared stretches are 9-27, 33-38 and 44-52;
+the loop 53-66 is one way; a train claims only the next stretch; one-way
+track takes no more trains than it holds a block apart; a turned train
+waits a block short of the loop's end while a follower is in the stretch
+outbound; and a returning train holds the yard stretch until retired.
+
+Re-baselined for SCRUM-146: the earlier version asserted the superseded
+single zone 9...52 and a wait at 65 for every follower.
 """
 
 import sys
@@ -89,9 +96,23 @@ def _holders(auto):
     ]
 
 
+ZONES = {"9": (9, 27), "33": (33, 38), "44": (44, 52)}
+SPANS = (("9", 0, 18), ("33", 24, 29), ("44", 35, 43),
+         ("44", 58, 66), ("33", 72, 77), ("9", 83, 101))
+
+
+def _blocks(first, last):
+    """Block IDs from ``first`` to ``last``, either way, both included.
+    """
+    step = 1 if last >= first else -1
+    return tuple(str(n) for n in range(first, last + step, step))
+
+
 @pytest.mark.parametrize("count", [2, 3])
-def test_review_red_plans_out_and_back_over_zone_9(count):
-    """Out 9…52, round the loop one way, back 52…9."""
+def test_review_red_plans_out_on_the_main_line_and_back_on_the_sidings(
+        count):
+    """Out 9...52 on the main line, round the loop one way, back on the
+    parallel track: three short shared stretches."""
     auto = _dispatcher(count)
     assert [plan.train_id for plan in auto.plans] == [
         f"R{number}" for number in range(1, count + 1)
@@ -99,38 +120,40 @@ def test_review_red_plans_out_and_back_over_zone_9(count):
     assert [plan.departure_s for plan in auto.plans] == [
         SIMULATION_START_S + 180 * index for index in range(count)
     ]
-    assert auto.zones["Red"] == {str(block): ZONE for block in range(9, 53)}
+    assert auto.zones["Red"] == {
+        str(block): zone
+        for zone, (first, last) in ZONES.items()
+        for block in range(first, last + 1)
+    }
     for plan in auto.plans:
-        assert len(plan.path) == 102
-        assert plan.path[:8] == tuple(str(n) for n in range(9, 17))
+        assert plan.path == (
+            _blocks(9, 66) + _blocks(52, 44) + _blocks(67, 71)
+            + _blocks(38, 33) + _blocks(72, 76) + _blocks(27, 9))
         assert plan.stop_indexes == (7,)
         assert plan.path[7] == plan.stops[0].block_id == "16"
-        assert plan.path[44:58] == tuple(str(n) for n in range(53, 67))
         assert plan.yard_index == 101
         assert plan.path[101] == plan.yard_block_id == "9"
-        assert auto._spans[plan.train_id] == ((ZONE, 0, 43), (ZONE, 58, 101))
+        assert auto._spans[plan.train_id] == SPANS
 
 
 @pytest.mark.parametrize("count", [2, 3])
-def test_review_red_trains_go_out_together(count):
-    """All due runs go out the same way; the lead waits round the loop."""
+def test_review_red_trains_go_out_as_far_as_there_is_room(count):
+    """Due runs go out while the one-way track past the first stretch
+    (28-32) has room: two, a block apart. Each claims only its next
+    stretch on the way round."""
     auto = _dispatcher(count)
-    lead, follower = auto.plans[:2]
-    wait = lead.path.index("65")
+    lead = auto.plans[0]
     orders = {}
 
-    # All departures are due and all go the same way: all are sent.
     actions = auto.step(_world(400, orders))
     assert actions == [
         Order(plan.train_id, "Red", "16", plan.stops[0].due_s)
-        for plan in auto.plans
+        for plan in auto.plans[:2]
     ]
     _carry(orders, actions)
-    assert all(
-        progress == Progress(IN_YARD, leg=0, at=-1)
-        for progress in auto.progress.values()
-    )
-    assert _holders(auto) == [plan.train_id for plan in auto.plans]
+    assert _holders(auto) == ["R1", "R2"]
+    if count == 3:
+        assert auto.progress["R3"] == Progress(HELD, leg=0, at=-1)
 
     actions = auto.step(_world(401, orders, {"R1": "16"}))
     assert actions == []
@@ -138,68 +161,55 @@ def test_review_red_trains_go_out_together(count):
         DWELLING, leg=0, dwell_until_s=SIMULATION_START_S + 446, at=7
     )
 
-    # R1's dwell is up, but R2 is still on its way out behind it: R1 is
-    # ordered on to the yard, with its authority stopping at 65, a block
-    # short of the loop's end at 66 (by switch 52), where it waits.
+    # Dwell up: on to the yard, through 33-38, no further than 42, the
+    # one-way track a block short of 44-52.
     actions = auto.step(_world(446, orders, {"R1": "16", "R2": "12"}))
     assert actions == [Order("R1", "Red", "9", lead.stops[0].due_s + 45)]
     _carry(orders, actions)
-    assert _where(auto, "R1") == (HELD, 1, 7, wait)
-    assert auto.hold_at("R1") == "65"
-    # On its way round, it is not yet waiting to come back.
-    assert auto._waiting_span(lead) is None
+    assert _where(auto, "R1") == (TO_YARD, 1, 7, lead.path.index("42"))
+    assert auto.hold_at("R1") == "42"
 
-    # Waiting there, it holds nothing; the order is not given again.
-    actions = auto.step(_world(447, orders, {"R1": "65", "R2": "16"}))
-    assert actions == []
-    assert _where(auto, "R1") == (HELD, 1, wait, wait)
-    assert auto._waiting_span(lead) == (ZONE, 58, 101)
-    assert "R1" not in _holders(auto)
-    assert "R2" in _holders(auto)
-
-    # The followers are round the loop too: R1 comes back, and each
-    # follower after it once it is at 65 in turn.
-    for offset, plan in enumerate(auto.plans[1:], start=1):
-        auto.progress[plan.train_id] = Progress(
-            HELD, leg=1, at=wait - offset, wait=wait
-        )
-    heads = {
-        plan.train_id: plan.path[wait - index]
-        for index, plan in enumerate(auto.plans)
-    }
-    actions = auto.step(_world(600, orders, heads))
-    assert actions == [Order("R1", "Red", "9", lead.stops[0].due_s + 45)]
+    # At 42: 44-52 next, and on round the loop to 65, a block short of
+    # its end. R1 is off 28-32, so with three runs R3 now goes out.
+    actions = auto.step(_world(447, orders, {"R1": "42", "R2": "16"}))
+    assert actions == ([Order("R3", "Red", "16", auto.plans[2].stops[0].due_s)]
+                       if count == 3 else [])
     _carry(orders, actions)
-    assert auto.progress["R1"].status == TO_YARD
-    for step, plan in enumerate(auto.plans[1:], start=1):
-        # Those already coming back are a block further on each step.
-        heads = {
-            ahead.train_id: ahead.path[wait + step - index]
-            for index, ahead in enumerate(auto.plans[:step])
-        }
-        heads[plan.train_id] = "65"
-        actions = auto.step(_world(600 + step, orders, heads))
-        assert actions == [
-            Order(plan.train_id, "Red", "9", plan.stops[0].due_s + 45)
-        ]
-        _carry(orders, actions)
-        assert auto.progress[plan.train_id].status == TO_YARD
-    assert follower.train_id in _holders(auto)
+    assert _where(auto, "R1") == (TO_YARD, 1, lead.path.index("42"),
+                                  lead.path.index("65"))
+
+    # At 65 with no train in 44-52 outbound: back through it and onto
+    # the siding, to 70, short of 33-38.
+    actions = auto.step(_world(448, orders, {"R1": "65", "R2": "16"}))
+    assert actions == []
+    assert _where(auto, "R1") == (TO_YARD, 1, lead.path.index("65"),
+                                  lead.path.index("70"))
+    assert auto.hold_at("R1") == "70"
 
 
-def test_review_red_no_train_out_while_one_waits_to_come_back():
-    """R3 is due, but R1 waits round the loop: R3 stays in the yard."""
+def test_review_red_turned_train_waits_while_a_follower_goes_out():
+    """R1 at the loop's end waits while R2 is in 44-52 outbound, then
+    comes back once R2 is round. R3's way out starts with another
+    stretch (9-27), so it still goes out."""
     auto = _dispatcher(3)
     lead = auto.plans[0]
     wait = lead.path.index("65")
-    auto.progress["R1"] = Progress(HELD, leg=1, at=wait, wait=wait)
-    auto.progress["R2"] = Progress(DWELLING, leg=0, at=7,
-                                   dwell_until_s=SIMULATION_START_S + 900)
-    orders = {"R1": "9", "R2": "16"}
-    actions = auto.step(_world(400, orders, {"R1": "65", "R2": "16"}))
+    auto.progress["R1"] = Progress(TO_YARD, leg=1, at=33, wait=wait)
+    auto.progress["R2"] = Progress(TO_YARD, leg=1, at=33, wait=wait)
+    orders = {"R1": "9", "R2": "9"}
+
+    actions = auto.step(_world(500, orders, {"R1": "65", "R2": "45"}))
+    assert actions == [
+        Order("R3", "Red", "16", auto.plans[2].stops[0].due_s)
+    ]
+    assert _where(auto, "R1") == (HELD, 1, wait, wait)
+    assert auto._waiting_span(lead) == ("44", 58, 66)
+
+    # R2 is round the loop behind it: R1 comes back.
+    actions = auto.step(_world(501, orders, {"R1": "65", "R2": "64"}))
     assert actions == []
-    assert auto.progress["R3"] == Progress(HELD, leg=0, at=-1)
-    assert auto.progress["R1"].status == HELD
+    assert _where(auto, "R1") == (TO_YARD, 1, wait, lead.path.index("70"))
+    assert auto._waiting_span(lead) is None
 
 
 def test_review_red_yard_block_held_until_retired():

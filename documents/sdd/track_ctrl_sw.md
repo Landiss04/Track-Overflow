@@ -27,10 +27,11 @@ Everything else exists on `Track-Ctrl-SW`. One part of the design is planned:
 
 ## 1. Scope
 
-The software Track Controller runs every wayside controller of the **Green Line**. The
-hardware Track Controller runs the Red Line (D021).
+The software Track Controller runs every wayside controller of **both lines**, and so does
+the hardware one, on the same inputs. The harness passes on each wayside's output from the
+variant a configuration file assigns it to.
 
-- **Territory.** The Green Line is divided into six waysides. The track fixes that number;
+- **Territory.** Each line is divided into three waysides. The track fixes that number;
   the user does not choose it. Each wayside governs its blocks, switches, signals and
   crossings.
 - **PLC program.** Each wayside runs its own Boolean PLC program, written in the same
@@ -74,7 +75,7 @@ Rubric 6.8 is met in two ways:
 - While maintenance is in effect, the programmer may also set a switch by hand at the
   wayside (UC-08). The CTC Office's command takes precedence over the hand-set position.
 
-The hardware variant has only the first (section 8, item 4).
+The hardware variant has both too, since 2026-12-04.
 
 ---
 
@@ -105,7 +106,7 @@ a selected wayside, and UC-02 needs a loaded track.
 | **Description** | Loads one line of the course layout and divides it among that line's waysides. |
 | **Data** | Track layout (JSON): the line, and for each block its section, number, length, grade, speed limit, station, switch and railway crossing. A file in the shape of the course layout, for example `Track_layout/green_line.json`. |
 | **Stimulus** | The programmer clicks **Load track…**, picks a file, checks the summary and clicks **Load**. |
-| **Response** | The summary lists the line, block, switch and crossing counts and the number of waysides, which the track fixes (`WAYSIDE_COUNTS`, six for Green). On **Load**, the line's blocks are divided among the waysides, each wayside is created with no program, and its vital code is generated and compiled. The line and its first wayside are selected, the editor is empty and the header reads **NOT READY**. Loading a line that is already loaded replaces it and drops its programs. |
+| **Response** | The summary lists the line, block, switch and crossing counts and the number of waysides, which the track fixes (`WAYSIDE_CUTS`, three for Green). On **Load**, the line's blocks are divided among the waysides, each wayside is created with no program, and its vital code is generated and compiled. The line and its first wayside are selected, the editor is empty and the header reads **NOT READY**. Loading a line that is already loaded replaces it and drops its programs. |
 | **Alternatives** | A file that cannot be read, is not a layout, or is a single wayside's database is refused with the reason, and nothing changes. |
 | **Requirements** | REQ-INTF-001.5, REQ-INTF-012, REQ-NFR-003, REQ-NFR-004 |
 | **Sequence** | SD-01 |
@@ -233,7 +234,7 @@ a selected wayside, and UC-02 needs a loaded track.
 | **Description** | Takes the blocks the dispatcher has closed and, in maintenance mode, the switch positions the dispatcher commands. |
 | **Data** | Closed blocks, and switch commands `{switch block: normal or reverse}`. The CTC Office sends switch commands only in maintenance mode, and sends no maintenance flag. |
 | **Stimulus** | Every tick. |
-| **Response** | The program receives `CLOSED_n` and `MAINT`. Only the vital code can read `CTCCMD_s` and `CTCREV_s`. A closed block gets no authority, and a commanded switch follows the command. Ending maintenance releases every hand-set switch and CTC command. |
+| **Response** | The program receives `CLOSED_n`, `MAINT`, and the command as `CTCSW_s` and `CTCREV_s`. The vital code enforces both whatever the program does. A closed block gets no authority, and a commanded switch follows the command. Ending maintenance releases every hand-set switch and CTC command. |
 | **Requirements** | Rubric 6.8; REQ-FUNC-057, REQ-FUNC-012 |
 | **Sequence** | SD-11 |
 
@@ -291,9 +292,9 @@ a selected wayside, and UC-02 needs a loaded track.
 |---|---|
 | **Actors** | Track Model (delivers them to the train in the block) |
 | **Description** | Sends each block that has a suggestion its commanded speed and authority. |
-| **Data** | `OUT_AUTH_n = AUTH_n AND NOT CLOSED_n AND NOT (its switch moving)`; `OUT_HALF_n`. |
+| **Data** | `OUT_AUTH_n` (`AUTH_n`, unless the block is closed, its switch is moving, or a train in it has an occupied block ahead); `OUT_CMD_n_0` to `OUT_CMD_n_4`; `OUT_HALF_n`. |
 | **Stimulus** | Each scan. |
-| **Response** | Each block with a suggestion gets one track-circuit command: the suggestion when `OUT_AUTH_n` is 1, with its speed first clamped by the vital code to the block's posted limit (`OUT_SPD_n_b`, from the vital-only inputs `SUGSPD_n_b`) and halved if `OUT_HALF_n` is set, else speed 0 and authority 0. The CTC Office gives zero speed for zero authority. |
+| **Response** | Each block with a suggestion gets one track-circuit command. When `OUT_AUTH_n` is 1 it is the program's speed (`CMD_n_b`), clamped by the vital code to the block's posted limit (`OUT_CMD_n_b`) and halved if `OUT_HALF_n` is set, with the CTC Office's authority. Otherwise it is speed 0 and authority 0. A suggested speed over 31 m/s is read as 31. The CTC Office gives zero speed for zero authority. |
 | **Requirements** | Rubric 6.0, 6.9; REQ-INTF-017, REQ-FUNC-058.1 |
 | **Sequence** | SD-16 |
 
@@ -309,15 +310,15 @@ a selected wayside, and UC-02 needs a loaded track.
 | **Requirements** | Rubric 6.4; REQ-FUNC-055, REQ-INTF-020 |
 | **Sequence** | SD-17 |
 
-### UC-18 Transmit nothing while not ready
+### UC-18 Hold the line while a wayside is not ready
 
 | | |
 |---|---|
 | **Actors** | Central Harness (extends UC-09) |
-| **Description** | A line where any wayside has no program runs nothing and transmits nothing. |
-| **Data** | Why: no track loaded, or the wayside has no committed PLC program. |
+| **Description** | A line where any wayside is not ready runs no program and drives its restrictive outputs. |
+| **Data** | Why: no track loaded, a wayside has no committed PLC program, or its two channels disagreed. |
 | **Stimulus** | Either condition at a scan. |
-| **Response** | Each wayside that is not ready idles; the others run. It sends no switch, signal or track-circuit command: those outputs are absent, not safe defaults, because a wayside running no program cannot drive anything. Its crossings are the exception: their default state is armed, so they are commanded active (lights on, gates down). The reports say not ready and why, the window shows **NOT READY** with the reason, and the CTC Office holds the line until every wayside on it is ready. A ready wayside is not held by another. |
+| **Response** | Every wayside of the line holds: speed 0 and authority 0 for every block with a suggestion, every signal red, every crossing active, and every switch where it is reported (where it was last commanded, if no position is reported). The reports say which waysides are not ready and why, and the window shows **NOT READY** with the reason. A ready wayside reports ready and is held all the same. A channel fault stays until a program is committed on that wayside again. |
 | **Requirements** | Rubric 6.9; REQ-FUNC-058 |
 | **Sequence** | SD-18 |
 
@@ -356,8 +357,10 @@ Design choices:
   rejects a bad file or program before anything changes.
 - **Run before commit.** A program reaches a wayside only after a clean sandbox run of
   exactly that text, and it is checked again at commit.
-- **No safe defaults, except crossings.** A wayside with no program transmits nothing but armed crossings, and its line reports
-  not ready.
+- **One wayside stops the line.** The track is only safe with every wayside running, so while any
+  is not ready, all of its line drive their restrictive outputs (UC-18).
+- **Two channels.** Each scan evaluates the program and the vital code with two separately written
+  compilers and evaluators, and a difference is a latched fault.
 
 ---
 
@@ -370,8 +373,8 @@ All four diagrams are in one StarUML project, `track_ctrl_sw_classes.mdj`.
 ![Core classes](../uml/track_ctrl_sw/class_core.png)
 
 - **`SwTrackController`** holds one `TrackController` per wayside of every loaded line, and
-  scans each once per `step`. While any wayside of a line has no program, every wayside of
-  that line idles.
+  scans each once per `step`. While any wayside of a line is not ready, every wayside of
+  that line holds (UC-18).
 - **`TrackController`** is one wayside, and the one object for all of it. A class that only
   held data does not get its own type: the wayside carries its input card (`occupancy`,
   `closed`, `suggestions`, `trains`, `switch_reverse`, `maintenance`, `ctc_switch_commands`)
@@ -395,7 +398,7 @@ All four diagrams are in one StarUML project, `track_ctrl_sw_classes.mdj`.
 
 - `layout.parse_layout` reads the course layout into a `LineLayout` with no waysides yet.
 - `LineLayout.divide` divides its blocks among the fixed number of waysides
-  (`WAYSIDE_COUNTS`) into `ControllerConfig`s, so that every switch lies inside one wayside.
+  (`WAYSIDE_CUTS`) into `ControllerConfig`s, so that every switch lies inside one wayside.
 - A switch, its signal and a crossing are each named by the block they stand on, so
   `ControllerConfig` holds them as ids (a switch maps to its point and two legs) and names
   their PLC outputs itself (`switch_output`, `aspect_outputs`, `crossing_output`). They have
@@ -502,14 +505,14 @@ Startup, numbered as in the figure:
    them.
 3. The harness talks to each process in newline JSON with a request ID and a tick number.
    Each module reports when it is ready, and the harness then runs the shared clock (D017).
-4. In the Track Ctrl SW window, the programmer loads the Green Line and commits a PLC
-   program to each of its six waysides. Until then the line reports NOT READY and
-   transmits nothing (UC-18).
+4. In the Track Ctrl SW window, both lines are loaded, and the programmer commits a PLC
+   program to each of the six waysides, as in the Track Ctrl HW window. Until then the line reports NOT READY and
+   is held (UC-18).
 5. Every tick, the harness sends `step(dt, inputs)` through the «planned»
    `HarnessEndpoint` and waits for the outputs.
 
-- The Track Ctrl SW host process (`main.py`) shows the window and runs every Green Line
-  wayside in the same process. There is no separate hardware.
+- The Track Ctrl SW host process (`main.py`) shows the window and runs every wayside of
+  both lines in the same process. There is no separate hardware.
 - The track layout and the PLC programs are files on the PC, picked in the window. Layouts
   default to the `Track_layout/` folder.
 - The test UI (`test_main.py`) is a debugging tool.
@@ -523,17 +526,17 @@ Startup, numbered as in the figure:
 
 | # | Item | Owner |
 |---|---|---|
-| 1 | D021 gives the software variant the Green Line only, but the module and window still load any line, Red included (`WAYSIDE_COUNTS` has Red: 5). Decide whether to refuse other lines. | Harry |
+| 1 | Closed 2026-12-04: both variants run both lines, and the harness picks each wayside's output by a configuration file. | — |
 | 2 | The harness endpoint of D005 is not built. It needs the process protocol (newline JSON with a request ID and a tick number), a single driver, and a ready message. Today `StimulusServer` accepts `step` with an ID only. | Harry |
-| 3 | The PLC names differ between the variants, so one program file does not yet load on both (REQ-INTF-009). HW has moved to `CTCSW_s`, `CTCREV_s`, `SPD_n_b` and `CMD_n_b`, with no `FAIL_n` or `MAINT`. The software variant uses the earlier HW names (`FAIL_n`, `SWREV_s`, `MAINT`; restored 2026-10-22), has no speed bits, and so no longer matches HW's current files. One language has to be agreed. | Braden, Harry |
-| 4 | Hand-set switch (rubric 6.8). The software variant lets the programmer set a switch in maintenance mode (UC-08); the hardware variant assumes only the CTC Office does. Agree one behaviour. | Braden, Harry |
-| 5 | Vital code. In the software variant every program has generated vital PLC code attached after it, and only that code writes the outputs. This answers HW open item 1 for the software side. The vital rules and `OUT_` names should be agreed for both variants. | Harry, Braden |
+| 3 | Closed 2026-12-04: one input and output list for both variants, so one program file runs on either (REQ-INTF-009). | — |
+| 4 | Closed 2026-12-04: both variants let a person set a switch by hand, in maintenance only, under the CTC Office's command. | — |
+| 5 | Closed 2026-12-04: both variants apply the same vital rules, checked by `tests/test_hw_parity.py`. | — |
 | 6 | The Protocols differ: HW has `load_territory` and SW loads a whole line through the window (`load_track`). REQ-INTF-009 asks for equivalent external interfaces. | Harry, Braden |
-| 7 | `FAIL_n` is always 0, because the Track Model reports failures as occupancy. It is kept so that programs match HW. Check that REQ-FUNC-059 is satisfied by protecting failures as occupancy. | Harry |
+| 7 | Closed 2026-12-04: `FAIL_n` is gone from both variants. A failure reaches a program as occupancy. Check that REQ-FUNC-059 is satisfied by that. | Harry |
 | 8 | REQ-FUNC-057 ("know when the system is in maintenance mode"). The CTC Office sends no flag; maintenance is inferred from a CTC switch command being in effect. The wording is left open. | Harry, CTC owner |
-| 9 | The posted-limit clamp is now vital PLC code (2026-10-28), so the track controller clamps a suggestion that is over the limit. Zero speed for zero authority still belongs to the CTC Office. The CTC owner to confirm. | CTC owner |
+| 9 | A program sets the speed (`CMD_n_b`, 2026-12-04) and the vital code caps it at the posted limit, not at the CTC Office's suggestion. A program that raises the speed breaks the CTC Office's guarantee that a train can stop within its authority. The starters pass the suggestion on. The CTC owner to confirm. | CTC owner |
 | 10 | REQ-INTF-011 asks for 720 x 450, but the window's minimum size is 1100 x 720. | Harry |
-| 11 | Stale text in the code. `plc.py` cites REQ-FUNC-066 (the Boolean-only requirement is REQ-FUNC-051). The `interface.py` docstrings still say a not-ready wayside drives fail-safe outputs; it transmits nothing. | Harry |
+| 11 | Stale text in the code: `plc.py` cites REQ-FUNC-066 (the Boolean-only requirement is REQ-FUNC-051). | Harry |
 | 12 | Two proposals in `truth/_inbox/Track-Ctrl-SW/` are superseded: `20261008-1740-vital-restrictions.md` and `20261014-0950-track-controller-vital-restrictions.md`. They should be denied at promotion. | Harry (human promotion) |
 | 13 | The old `track_controller_class_diagram*` files in `documents/uml/track_ctrl_sw/` predate the boundary types and are superseded by `class_*.png`. Remove them or keep them as history. | Harry |
 | 14 | «requires» on the use case diagram is not a standard UML stereotype; it marks a precondition. Keep it or replace it with notes. | Harry |

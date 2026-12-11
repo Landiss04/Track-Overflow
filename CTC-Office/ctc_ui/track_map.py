@@ -196,6 +196,7 @@ def build_map(layout: dict[str, Line]) -> dict[str, list[dict[str, Any]]]:
     labels: list[dict[str, Any]] = []
     stations: list[dict[str, Any]] = []
     crossings: list[dict[str, Any]] = []
+    signals: list[dict[str, Any]] = []
     for line_name, line in layout.items():
         paths = SECTION_PATHS[line_name]
         for letter, section_blocks in line.sections().items():
@@ -216,11 +217,31 @@ def build_map(layout: dict[str, Line]) -> dict[str, list[dict[str, Any]]]:
             x, y = LABEL_POSITIONS[line_name][letter]
             labels.append({"line": line_name, "text": letter,
                            "x": x, "y": y})
+        signals += _signal_entries(line, blocks)
     spurs = [{"line": line_name, "points": _flat(spur)}
              for line_name, line_spurs in YARD_SPURS.items()
              for spur in line_spurs]
     return {"blocks": blocks, "labels": labels, "stations": stations,
-            "crossings": crossings, "spurs": spurs}
+            "crossings": crossings, "signals": signals, "spurs": spurs}
+
+
+def _signal_entries(line: Line, blocks: list[dict[str, Any]]
+                    ) -> list[dict[str, Any]]:
+    """One signal light per switch of ``line``, drawn at the block the
+    light stands on (``Line.light_blocks``: the switch's points), not
+    the block the switch is listed on. ``signalId`` is the switch's ID,
+    as the Track Controller names the light; ``mid`` and ``normal`` are
+    the light block's, so the map places the marker beside it."""
+    drawn = {b["blockId"]: b for b in blocks if b["line"] == line.name}
+    entries = []
+    for switch_id, light in line.light_blocks().items():
+        block = drawn[light]
+        entries.append({"line": line.name, "signalId": switch_id,
+                        "blockId": light, "mid": block["mid"],
+                        "normal": block["normal"]})
+    # In track order along the line, by the light's block number.
+    entries.sort(key=lambda e: int(e["blockId"]))
+    return entries
 
 
 def _block_entry(block: Block, piece: list[Point]) -> dict[str, Any]:
@@ -263,17 +284,28 @@ class TrackMapModel(QObject):
         super().__init__(parent)
         self._map = build_map(load_layout() if layout is None else layout)
         # Every block's entry by "Line:block". QML asks for the few it
-        # needs through blockInfo and blocksIn: looping over ``blocks`` in
-        # QML re-reads the whole list on every element, which is slow.
+        # needs through blockInfo and blocksIn: looping over ``blocks``
+        # in QML re-reads the whole list on every element, which is
+        # slow.
         self._by_key = {f"{b['line']}:{b['blockId']}": b
                         for b in self._map["blocks"]}
+        # Each signal light by the block it stands on.
+        self._lights = {f"{s['line']}:{s['blockId']}": s
+                        for s in self._map["signals"]}
         # Each block's drawn piece, for placing trains on it.
         self._pieces = {
             (b["line"], b["blockId"]): list(zip(b["points"][::2],
                                                 b["points"][1::2]))
             for b in self._map["blocks"]}
+        # Each piece's bounding box, so blockAt skips the pieces the
+        # pointer is nowhere near: it runs for every mouse move.
+        self._boxes = {
+            key: (min(x for x, _ in piece), min(y for _, y in piece),
+                  max(x for x, _ in piece), max(y for _, y in piece))
+            for key, piece in self._pieces.items()}
 
     @Slot(list, result=list)
+    # pylint: disable-next=invalid-name
     def placeTrains(self, trains: list[dict[str, Any]]  # noqa: N802
                     ) -> list[dict[str, Any]]:
         """Where to draw each train: ``{train, line, block, fraction}``
@@ -291,19 +323,23 @@ class TrackMapModel(QObject):
         return placed
 
     @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def blockInfo(self, key: str) -> dict[str, Any]:  # noqa: N802
-        """One block's entry by ``Line:block``; empty if there is none."""
+        """One block's entry by ``Line:block``; empty if there is
+        none."""
         return self._by_key.get(key, {})
 
     @Slot(list, result=list)
+    # pylint: disable-next=invalid-name
     def blocksIn(self, keys: list[str]) -> list[dict[str, Any]]:  # noqa
-        """The entries of the blocks named by ``Line:block`` keys, in map
-        order."""
+        """The entries of the blocks named by ``Line:block`` keys, in
+        map order."""
         wanted = set(keys)
         return [entry for key, entry in self._by_key.items()
                 if key in wanted]
 
     @Slot(float, float, float, int, result="QVariantMap")
+    # pylint: disable-next=invalid-name
     def blockAt(self, x: float, y: float,  # noqa: N802
                 tolerance: float, line_filter: int) -> dict[str, Any]:
         """The drawn block nearest a map point, within ``tolerance`` map
@@ -315,6 +351,10 @@ class TrackMapModel(QObject):
         for (line, block_id), piece in self._pieces.items():
             if line not in shown:
                 continue
+            left, top, right, bottom = self._boxes[(line, block_id)]
+            if (x < left - tolerance or x > right + tolerance
+                    or y < top - tolerance or y > bottom + tolerance):
+                continue
             distance = distance_to_piece((x, y), piece)
             if distance <= tolerance and (best is None
                                           or distance < best[0]):
@@ -324,32 +364,55 @@ class TrackMapModel(QObject):
 
     @Property(list, constant=True)
     def blocks(self) -> list[dict[str, Any]]:
+        """Every block's drawn path, line and ID."""
         return self._map["blocks"]
 
     @Property(list, constant=True)
     def labels(self) -> list[dict[str, Any]]:
+        """Section labels and where to draw them."""
         return self._map["labels"]
 
     @Property(list, constant=True)
     def stations(self) -> list[dict[str, Any]]:
+        """Every station marker and its name."""
         return self._map["stations"]
 
     @Property(list, constant=True)
     def crossings(self) -> list[dict[str, Any]]:
+        """Every railway crossing marker."""
         return self._map["crossings"]
 
     @Property(list, constant=True)
+    def signals(self) -> list[dict[str, Any]]:
+        """Every signal light: ``{line, signalId, blockId, mid,
+        normal}``, by line, in block order."""
+        return self._map["signals"]
+
+    @Slot(str, result="QVariantMap")
+    # pylint: disable-next=invalid-name
+    def signalAt(self, key: str) -> dict[str, Any]:  # noqa: N802
+        """The signal light standing on a block, by ``Line:block``;
+        empty if there is none."""
+        return self._lights.get(key, {})
+
+    @Property(list, constant=True)
     def spurs(self) -> list[dict[str, Any]]:
+        """The short tracks into and out of the yard."""
         return self._map["spurs"]
 
     @Property(list, constant=True)
     def yard(self) -> list[float]:
+        """The yard's rectangle: x, y, width, height."""
         return list(YARD_RECT)
 
     @Property(int, constant=True)
+    # pylint: disable-next=invalid-name
     def mapWidth(self) -> int:  # noqa: N802
+        """The drawing's width, in map units."""
         return MAP_WIDTH
 
     @Property(int, constant=True)
+    # pylint: disable-next=invalid-name
     def mapHeight(self) -> int:  # noqa: N802
+        """The drawing's height, in map units."""
         return MAP_HEIGHT

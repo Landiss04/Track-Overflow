@@ -1,4 +1,5 @@
-"""The test UI's input list scrolls in place and wraps; outputs are trimmed.
+"""The test UI's input list scrolls in place and wraps; outputs are
+trimmed.
 
 Failures are set only in the Train Model window, so the test UI has no
 failure controls.
@@ -30,6 +31,7 @@ EXPECTED_OUTPUTS = {
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
@@ -84,7 +86,8 @@ def on_screen(item):
 
 
 def check_keyboard_focus(window, items):
-    """Tab never focuses a control out of sight; a scroll keeps focus."""
+    """Tab never focuses a control out of sight; a scroll keeps focus.
+    """
     def editor(name):
         row = next(x for x in items if x.objectName() == "input-" + name)
         return next(x for x in walk(row) if x.objectName() == "valueEditor")
@@ -126,23 +129,27 @@ def check_keyboard_focus(window, items):
 def check_rejection_in_sight(window, harness, items):
     """A refused send scrolls its reason into sight; the bar shows."""
     column = next(x for x in items if x.objectName() == "rightColumn")
-    bar = next(x for x in walk(column)
-               if x.property("orientation") == Qt.Vertical
-               and x.property("size") is not None)
+    refusal_bar = next(
+        x for x in walk(column)
+        if x.property("orientation") == Qt.Vertical
+        and x.property("size") is not None
+    )
     # Shown while idle, not only while scrolling: Run control goes on
     # below the fold.
-    assert bar.isVisible() and bar.opacity() > 0
-    harness.setInput("power_command", -1.0)
+    assert refusal_bar.isVisible() and refusal_bar.opacity() > 0
+    harness.set_input("power_command", -1.0)
     assert not harness.sendInputs()
     QTest.qWait(200)
     error = next(x for x in walk(window.contentItem())
                  if x.objectName() == "inputError")
     assert error.isVisible() and on_screen(error)
-    harness.setInput("power_command", 0.0)
+    harness.set_input("power_command", 0.0)
     assert harness.sendInputs()
 
 
 def main():
+    """Check that the input controls and output list render correctly.
+    """
     app = QGuiApplication([])
     state = TrainModelState()
     harness = TestHarnessState(LocalLink(state))
@@ -162,7 +169,8 @@ def main():
     # Only the rows that fit are on the path, and they fit.
     assert 1 <= shown < count, (shown, count)
     assert shown * inputs.property("slot") <= inputs.height()
-    # Every row stays alive off the path, so no edit is lost to a scroll.
+    # Every row stays alive off the path, so no edit is lost to a
+    # scroll.
     rows = [x for x in items if x.objectName().startswith("input-")]
     assert len(rows) == count
 

@@ -21,6 +21,7 @@ import ctypes
 import sys
 from typing import Any
 
+from PySide6.QtCore import QSize
 from PySide6.QtGui import QWindow
 
 _WM_SIZING = 0x0214
@@ -205,17 +206,24 @@ def install_aspect_lock(
         available = screen.availableGeometry()
         margins = window.frameMargins()
         width_limit = min(width_limit, max(
-            window.minimumWidth(),
-            available.width() - margins.left() - margins.right(),
+            1, available.width() - margins.left() - margins.right(),
         ))
         height = min(height, max(
-            window.minimumHeight(),
-            available.height() - margins.top() - margins.bottom(),
+            1, available.height() - margins.top() - margins.bottom(),
         ))
     width = round(height * ratio_w / ratio_h)
     if width > width_limit:
         width = width_limit
         height = round(width * ratio_h / ratio_w)
+    if screen is not None and (width < window.minimumWidth()
+                               or height < window.minimumHeight()):
+        # A minimum-sized client plus its native frame may exceed the
+        # work
+        # area.
+        window.setMinimumSize(QSize(
+            min(width, window.minimumWidth()), min(
+                height, window.minimumHeight()),
+        ))
     window.resize(width, height)
     if screen is not None:
         window.setPosition(

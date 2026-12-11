@@ -1,4 +1,6 @@
-"""HW hosts receive actual clock state independently of simulation ticks."""
+"""HW hosts receive actual clock state independently of simulation
+ticks.
+"""
 from PySide6.QtCore import QCoreApplication
 
 from common.harness.core import Harness
@@ -16,6 +18,8 @@ HW = (TRACK_CONTROLLER_HW, TRAIN_CONTROLLER_HW)
 def test_initial_pause_and_every_transition_without_advancing_clock(
     tmp_path, monkeypatch,
 ):
+    """Check initial pause and every transition without advancing clock.
+    """
     ready, sent = [], []
     monkeypatch.setattr(ModuleSupervisor, "ready_modules",
                         property(lambda _self: tuple(ready)))

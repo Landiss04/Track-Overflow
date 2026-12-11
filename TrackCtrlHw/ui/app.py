@@ -26,6 +26,7 @@ for _path in (str(REPO_ROOT), str(MODULE_ROOT)):
         sys.path.insert(0, _path)
 
 from track_ctrl_hw.state import TrackControllerState  # noqa: E402
+from ui.app_icon import install_app_icon  # noqa: E402
 from ui.aspect_lock import install_window_scaling  # noqa: E402
 from ui.theme import build_theme  # noqa: E402
 
@@ -40,7 +41,8 @@ class Window:
         state_factory: Callable[[], TrackControllerState] | None = None,
     ) -> None:
         self.app = QGuiApplication(argv)
-        self.app.setApplicationName("Track Controller")
+        self.app.setApplicationName("Track Controller HW")
+        install_app_icon(self.app, "track-controller-hw")
         self.app.setOrganizationName("ECE1140 Team 3")
         # The Basic style is the only one that honours custom control
         # templates; the native Windows style ignores them.
@@ -79,6 +81,7 @@ class Window:
         )
 
     def shutdown(self) -> None:
-        """Close the link, then tear QML down before the state it binds."""
+        """Close the link, then tear QML down before the state it binds.
+        """
         self.state.close()
         del self.engine

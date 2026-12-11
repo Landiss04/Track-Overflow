@@ -1,4 +1,6 @@
-"""Both views observe one model; staged test inputs are explicitly separate."""
+"""Both views observe one model; staged test inputs are explicitly
+separate.
+"""
 
 import os
 from pathlib import Path
@@ -28,6 +30,7 @@ def outputs(harness):
 
 
 def test_passenger_pull_updates_both_views_without_a_tick(pair):
+    """Check passenger pull updates both views without a tick."""
     state, harness = pair
     before = state.snapshot
     state.applyEmergencyBrake()
@@ -59,12 +62,13 @@ LIVE_VALUES = {
 def send(harness, values):
     """Stage every value and send them as one tick."""
     for name, value in values.items():
-        harness.setInput(name, value)
+        harness.set_input(name, value)
     assert harness.sendInputs()
 
 
 @pytest.mark.parametrize("name", list(LIVE_VALUES))
 def test_every_input_shows_the_accepted_value_after_a_send(pair, name):
+    """Check every input shows the accepted value after a send."""
     state, harness = pair
     send(harness, dict(LIVE_VALUES, passengers_boarded=7))
     assert harness.inputValues[name] == LIVE_VALUES[name]
@@ -78,6 +82,7 @@ def test_every_input_shows_the_accepted_value_after_a_send(pair, name):
     "engine_failure", "signal_pickup_failure", "brake_failure",
 ])
 def test_failure_state_and_affected_values_change_while_paused(pair, failure):
+    """Check failure state and affected values change while paused."""
     state, harness = pair
     send(harness, LIVE_VALUES)
     state.setFailure(failure, True)
@@ -95,7 +100,7 @@ def test_failure_state_and_affected_values_change_while_paused(pair, failure):
         assert harness.inputValues[name] == value
     # Sending an unrelated field must not feed failed readbacks into the
     # stored producer commands. Clearing the fault restores them.
-    harness.setInput("announcement", "Updated")
+    harness.set_input("announcement", "Updated")
     harness.sendInputs()
     state.setFailure(failure, False)
     for name in fields:
@@ -103,10 +108,12 @@ def test_failure_state_and_affected_values_change_while_paused(pair, failure):
 
 
 def test_pending_edits_survive_ticks_and_are_not_automatically_sent(pair):
+    """Check pending edits survive ticks and are not automatically sent.
+    """
     state, harness = pair
     harness.sendInputs()
-    harness.setInput("power_command", 12345)
-    harness.setInput("temperature_setpoint", 24.5)
+    harness.set_input("power_command", 12345)
+    harness.set_input("temperature_setpoint", 24.5)
     harness.advanceTick()
     state.applyEmergencyBrake()
     assert harness.inputValues["power_command"] == 12345
@@ -122,12 +129,13 @@ def test_pending_edits_survive_ticks_and_are_not_automatically_sent(pair):
 
 
 def test_reset_clears_drafts_faults_beacons_and_terrain(pair):
+    """Check reset clears drafts faults beacons and terrain."""
     state, harness = pair
     initial = dict(harness.inputValues)
     state.step(1.0, Harness._build_inputs(LIVE_VALUES))
     state.applyEmergencyBrake()
     state.setFailure("engine_failure", True)
-    harness.setInput("grade", 3)
+    harness.set_input("grade", 3)
     harness.resetModule()
     assert harness.inputValues == initial
     assert not harness.pendingInputs
@@ -138,6 +146,7 @@ def test_reset_clears_drafts_faults_beacons_and_terrain(pair):
 
 
 def test_beacon_disappearance_and_clock_refresh(pair):
+    """Check beacon disappearance and clock refresh."""
     state, harness = pair
     send(harness, {
         "beacon_station": "Station", "beacon_platform_side": "L",
@@ -193,12 +202,14 @@ def run_gui_check(name, timeout):
 
 
 def test_qml_live_bindings_and_edit_focus():
-    """Exercise actual Qt Quick bindings in a separate GUI application."""
+    """Exercise actual Qt Quick bindings in a separate GUI application.
+    """
     run_gui_check("qml_sync_check.py", timeout=20)
 
 
 def test_input_list_scrolls_in_place_and_outputs_are_trimmed():
-    """The looping input list and the trimmed output table, in Qt Quick."""
+    """The looping input list and the trimmed output table, in Qt Quick.
+    """
     run_gui_check("input_list_check.py", timeout=30)
 
 
@@ -213,7 +224,8 @@ def test_announcement_popup_and_red_active_failures():
 
 
 def test_emergency_brake_button_with_the_real_test_ui():
-    """The overview button, driven from the test UI in its own process."""
+    """The overview button, driven from the test UI in its own process.
+    """
     run_gui_check("ebrake_button_check.py", timeout=120)
 
 

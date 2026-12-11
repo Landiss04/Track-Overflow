@@ -92,10 +92,12 @@ class PacerTest(unittest.TestCase):
                 self.finish()
 
     def test_paused_clock_does_not_tick(self) -> None:
+        """Check paused clock does not tick."""
         self.run_for(2.0)
         self.assertEqual(self.started, [])
 
     def test_ticks_keep_the_clock_rate(self) -> None:
+        """Check ticks keep the clock rate."""
         self.clock.resume()
         self.run_for(1.02)
         self.assertEqual(len(self.started), 10)
@@ -105,6 +107,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.dropped, [])
 
     def test_next_tick_waits_for_the_one_in_flight(self) -> None:
+        """Check next tick waits for the one in flight."""
         self.clock.resume()
         self.advance(0.35)
         self.assertEqual(self.started, [1])
@@ -139,6 +142,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.started, [1, 2, 3, 4, 5, 6, 7])
 
     def test_backlog_past_the_limit_is_dropped(self) -> None:
+        """Check backlog past the limit is dropped."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.advance(0.0105)
@@ -158,6 +162,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.started, [1, 2, 3])
 
     def test_backlog_within_the_limit_is_made_up(self) -> None:
+        """Check backlog within the limit is made up."""
         self.clock.set_speed(10)
         self.clock.resume()
         # No rest, so the hold-up alone sets what is owed.
@@ -172,6 +177,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.dropped, [])
 
     def test_pause_keeps_at_most_the_next_tick(self) -> None:
+        """Check pause keeps at most the next tick."""
         self.clock.resume()
         self.advance(0.105)
         self.assertEqual(self.started, [1])
@@ -194,6 +200,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.started, [1, 2, 3])
 
     def test_pause_keeps_the_part_of_a_tick(self) -> None:
+        """Check pause keeps the part of a tick."""
         self.clock.resume()
         self.advance(0.06)
         self.clock.pause()
@@ -205,6 +212,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.started, [1])
 
     def test_speed_change_keeps_the_part_of_a_tick(self) -> None:
+        """Check speed change keeps the part of a tick."""
         self.clock.resume()
         self.advance(0.05)
         self.clock.set_speed(10)
@@ -215,6 +223,7 @@ class PacerTest(unittest.TestCase):
 
     def test_tick_finished_from_inside_the_tick(self) -> None:
         # With no module to wait on, the tick ends while it starts.
+        """Check tick finished from inside the tick."""
         self.clock.add_tick_listener(
             lambda _sim_time_s, _tick_s: self.pacer.tick_finished()
         )
@@ -226,6 +235,7 @@ class PacerTest(unittest.TestCase):
         self.assertEqual(self.started, [1, 2])
 
     def test_stop_stops_ticking(self) -> None:
+        """Check stop stops ticking."""
         self.clock.resume()
         self.run_for(0.25)
         self.pacer.stop()
@@ -262,7 +272,8 @@ class _TimedRun(unittest.TestCase):
         seconds: float,
         round_trip_s: Callable[[int], float] = lambda _tick: 0.0,
     ) -> None:
-        """Run with each tick taking ``round_trip_s(tick)`` real time."""
+        """Run with each tick taking ``round_trip_s(tick)`` real time.
+        """
         end_s = self.time.now_s + seconds
         while self.time.now_s < end_s:
             self.time.now_s += STEP_S
@@ -315,6 +326,7 @@ class PacerSlipRegressionTest(_TimedRun):
 
     def test_round_trips_inside_the_budget_cost_nothing_at_10x(self) -> None:
         # 7 ms of a 10 ms budget: every tick starts when it falls due.
+        """Check round trips inside the budget cost nothing at 10x."""
         self.clock.set_speed(10)
         self.clock.resume()
         began_s = self.time.now_s
@@ -328,6 +340,7 @@ class PacerSlipRegressionTest(_TimedRun):
         self.assert_ticks_unbroken()
 
     def test_round_trips_inside_the_budget_cost_nothing_at_1x(self) -> None:
+        """Check round trips inside the budget cost nothing at 1x."""
         self.clock.resume()
         began_s = self.time.now_s
         self.run_for(2.0, lambda _tick: 0.07)
@@ -340,6 +353,7 @@ class PacerSlipRegressionTest(_TimedRun):
 
     def test_short_hold_up_is_made_up_at_10x(self) -> None:
         # One reply takes 0.3 s: 30 ticks owed, all run afterwards.
+        """Check short hold up is made up at 10x."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(2.0, lambda tick: 0.3 if tick == 5 else 0.0)
@@ -350,6 +364,7 @@ class PacerSlipRegressionTest(_TimedRun):
 
     def test_short_hold_up_is_made_up_at_1x(self) -> None:
         # One reply takes 0.4 s: 4 ticks owed, all run afterwards.
+        """Check short hold up is made up at 1x."""
         self.clock.resume()
         self.run_for(3.0, lambda tick: 0.4 if tick == 3 else 0.0)
         self.assertEqual(self.dropped, [])
@@ -359,6 +374,7 @@ class PacerSlipRegressionTest(_TimedRun):
     def test_overload_drops_time_never_a_tick(self) -> None:
         # 25 ms round trips at 10x: the run cannot keep up, so owed
         # real time is dropped, yet every tick that runs is whole.
+        """Check overload drops time never a tick."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(5.0, lambda _tick: 0.025)
@@ -371,6 +387,7 @@ class PacerSlipRegressionTest(_TimedRun):
     def test_every_dropped_tick_is_reported(self) -> None:
         # A drop for falling behind, then one for pausing with ticks
         # owed: the total is the sum of what was reported.
+        """Check every dropped tick is reported."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(0.05)
@@ -382,6 +399,7 @@ class PacerSlipRegressionTest(_TimedRun):
         self.assert_ticks_unbroken()
 
     def test_resume_after_a_pause_does_not_burst(self) -> None:
+        """Check resume after a pause does not burst."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(0.5, lambda tick: 0.2 if tick == 3 else 0.0)
@@ -398,12 +416,14 @@ class PacerSheddingTest(_TimedRun):
     """How the pacer sheds load the modules cannot carry."""
 
     def test_limit_is_the_same_real_time_at_both_speeds(self) -> None:
+        """Check limit is the same real time at both speeds."""
         self.assertEqual(self.pacer.catch_up_limit, round(MAX_LAG_S / 0.1))
         self.clock.set_speed(10)
         self.assertEqual(self.pacer.catch_up_limit, round(MAX_LAG_S / 0.01))
 
     def test_hold_up_past_the_limit_is_dropped_at_1x(self) -> None:
         # 0.7 s at 1x is 7 ticks owed, past the 5 kept.
+        """Check hold up past the limit is dropped at 1x."""
         self.clock.resume()
         self.run_for(3.0, lambda tick: 0.7 if tick == 3 else 0.0)
         self.assertEqual(len(self.dropped), 1)
@@ -414,6 +434,7 @@ class PacerSheddingTest(_TimedRun):
         # 25 ms round trips at 10x: each tick is followed by a rest of
         # a quarter of the 15 ms it overran by, to the nearest whole
         # millisecond, as the timer wakes: 4 ms.
+        """Check overload leaves the modules idle time."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(5.0, lambda _tick: 0.025)
@@ -429,6 +450,7 @@ class PacerSheddingTest(_TimedRun):
         self.assert_ticks_unbroken()
 
     def test_a_busy_fraction_of_one_never_rests(self) -> None:
+        """Check a busy fraction of one never rests."""
         self.use_pacer(max_busy_fraction=1.0)
         self.clock.set_speed(10)
         self.clock.resume()
@@ -436,6 +458,7 @@ class PacerSheddingTest(_TimedRun):
         self.assertAlmostEqual(len(self.ticks), 5.0 / 0.025, delta=3)
 
     def test_rest_after_a_long_stall_is_capped(self) -> None:
+        """Check rest after a long stall is capped."""
         self.clock.resume()
         self.run_for(3.0, lambda tick: 1.0 if tick == 3 else 0.0)
         starts = {tick: real_s for real_s, tick, _sim, _dt in self.ticks}
@@ -446,6 +469,7 @@ class PacerSheddingTest(_TimedRun):
     def test_rest_never_delays_a_run_that_keeps_up(self) -> None:
         # 9 ms then 3 ms at 10x: the long tick's rest ends before the
         # next tick falls due, so it costs nothing.
+        """Check rest never delays a run that keeps up."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(2.0, lambda tick: 0.006 if tick % 2 else 0.003)
@@ -457,6 +481,8 @@ class PacerSheddingTest(_TimedRun):
     ) -> None:
         # 9 ms round trips at 10x fit the 10 ms budget: the run holds
         # 10x, where a rest after every tick would hold it near 8.3x.
+        """Check a tick inside its interval is never followed by a rest.
+        """
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(5.0, lambda _tick: 0.009)
@@ -466,6 +492,7 @@ class PacerSheddingTest(_TimedRun):
     def test_slowing_down_drops_the_backlog_past_the_new_limit(self) -> None:
         # 30 ticks owed at 10x is 3 simulated seconds: 3 real seconds
         # behind at 1x, past the limit. All but the next one go.
+        """Check slowing down drops the backlog past the new limit."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(0.31, lambda tick: 0.3 if tick == 1 else 0.0)
@@ -476,6 +503,7 @@ class PacerSheddingTest(_TimedRun):
         self.assert_ticks_unbroken()
 
     def test_speeding_up_keeps_the_backlog(self) -> None:
+        """Check speeding up keeps the backlog."""
         self.clock.resume()
         # Tick 1 is still in flight, with 3.5 ticks owed at 1x.
         self.run_for(0.45, lambda tick: 1.0 if tick == 1 else 0.0)
@@ -487,6 +515,7 @@ class PacerSheddingTest(_TimedRun):
         self.assertAlmostEqual(self.pacer.owed_ticks, owed, places=6)
 
     def test_actual_speed_waits_for_a_second_of_running(self) -> None:
+        """Check actual speed waits for a second of running."""
         self.assertIsNone(self.pacer.actual_speed)
         self.clock.set_speed(10)
         self.clock.resume()
@@ -496,6 +525,7 @@ class PacerSheddingTest(_TimedRun):
         self.assertAlmostEqual(self.pacer.actual_speed, 10.0, delta=0.15)
 
     def test_actual_speed_follows_the_run(self) -> None:
+        """Check actual speed follows the run."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(SPEED_WINDOW_S + 1)
@@ -516,6 +546,7 @@ class PacerSheddingTest(_TimedRun):
         self.assertAlmostEqual(self.pacer.actual_speed, 10.0, delta=0.15)
 
     def test_actual_speed_restarts_at_a_new_speed(self) -> None:
+        """Check actual speed restarts at a new speed."""
         self.clock.set_speed(10)
         self.clock.resume()
         self.run_for(3.0)
@@ -525,6 +556,7 @@ class PacerSheddingTest(_TimedRun):
         self.assertAlmostEqual(self.pacer.actual_speed, 1.0, delta=0.06)
 
     def test_lag_and_keeping_up(self) -> None:
+        """Check lag and keeping up."""
         self.assertEqual(self.pacer.lag_s, 0.0)
         self.clock.set_speed(10)
         self.clock.resume()
@@ -546,6 +578,7 @@ class PacerSheddingTest(_TimedRun):
         self.assertEqual(self.pacer.lag_s, 0.0)
 
     def test_bad_settings_are_refused(self) -> None:
+        """Check bad settings are refused."""
         for options in (
             {"max_lag_s": 0.0},
             {"max_busy_fraction": 0.0},

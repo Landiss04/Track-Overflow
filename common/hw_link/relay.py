@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections import deque
 from collections.abc import Mapping
@@ -10,11 +11,14 @@ from typing import Any
 from PySide6.QtCore import QEventLoop, QObject, QTimer, Signal
 from utils.harness_protocol import LineBuffer, ProtocolError
 from . import protocol as p
+from .codec import expand_reports, expand_view
 from .transport import ByteTransport
 from .manifest import AGENT_VERSION, expected_hash
 
-# Configuration a reconnected or replaced Pi is given again. Runtime state
-# (locks, faults, integrals, gains) is not replayed; a replaced Pi starts
+# Configuration a reconnected or replaced Pi is given again. Runtime
+# state
+# (locks, faults, integrals, gains) is not replayed; a replaced Pi
+# starts
 # from these and the gain policy below.
 REPLAYED_ACTIONS = frozenset(
     {"load_territory", "load_program", "test_engineer_gains"}
@@ -33,7 +37,9 @@ class RemoteActionError(ValueError):
 
 
 class HardwareRelay(QObject):
-    """Hold harness replies during USB loss; never substitute a local core."""
+    """Hold harness replies during USB loss; never substitute a local
+    core.
+    """
 
     # Messages pass as Python objects: a dict signal argument would be
     # converted to a QVariantMap and back on every emit, which for the
@@ -41,8 +47,8 @@ class HardwareRelay(QObject):
     # Each message is freshly decoded, and receivers only read it.
     ready = Signal()
     reply = Signal(object)
-    viewChanged = Signal(object)
-    diagnosticEvent = Signal(str)
+    viewChanged = Signal(object)  # noqa: N815
+    diagnosticEvent = Signal(str)  # noqa: N815
     completed = Signal(int, object)
     closing = Signal()
 
@@ -72,7 +78,8 @@ class HardwareRelay(QObject):
         self._clock_running = False
         self._lost_running = False
         self._history: list[dict[str, Any]] = []
-        # Answered requests the Pi has not yet reported on its disk, with
+        # Answered requests the Pi has not yet reported on its disk,
+        # with
         # how it answered; a power cut can take them back.
         self._unsaved: list[tuple[dict[str, Any], str]] = []
         self._expect_rejected: set[tuple[Any, ...]] = set()
@@ -82,6 +89,11 @@ class HardwareRelay(QObject):
         self._saved_inflight: dict[str, Any] | None = None
         self._queue: deque[dict[str, Any]] = deque()
         self._last_view: dict[str, Any] = {}
+        # EXPERIMENT (hw_pi_test only): where the host's time per VIEW
+        # goes.
+        self.view_unpack_s = 0.0
+        self.view_refresh_s = 0.0
+        self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
         self._gains: dict[str, list[float]] = {}
         self._hello: bytes | None = None
         self._hello_answered = False
@@ -104,6 +116,7 @@ class HardwareRelay(QObject):
         )
 
     def start(self) -> None:
+        """Start the transport used by this relay."""
         self.transport.start()
 
     def set_clock_state(self, state: dict[str, Any]) -> None:
@@ -121,7 +134,8 @@ class HardwareRelay(QObject):
         self.buffer = LineBuffer()
         self.diagnosticEvent.emit("PI_CONNECTED " + self.module)
         self._hello_answered = False
-        # A host that closed mid-write leaves a partial line on the Pi; end it.
+        # A host that closed mid-write leaves a partial line on the Pi;
+        # end it.
         hello = p.message(
             p.HELLO,
             self._next_id(),
@@ -151,24 +165,79 @@ class HardwareRelay(QObject):
         self.diagnosticEvent.emit(
             f"PI_LOST {self.module} running={self._lost_running}"
         )
-        # The process transport needs an explicit restart. SerialTransport also
+        # The process transport needs an explicit restart.
+        # SerialTransport also
         # keeps scanning, and start() is idempotent for both.
         QTimer.singleShot(1100, self.transport.start)
 
     def _received(self, data: bytes) -> None:
         for line in self.buffer.feed(data):
+            began = time.perf_counter()
             try:
                 if isinstance(line, ProtocolError):
                     raise line
                 incoming = p.decode(p.unframe(line))
+                # The Pi sends each wayside's blocks as columns and a
+                # Track
+                # snapshot compressed; open both before anything reads
+                # them.
+                try:
+                    if incoming.get("op") == "OUTPUTS":
+                        incoming["outputs"] = expand_reports(
+                            incoming.get("outputs")
+                        )
+                    if "view" in incoming:
+                        incoming["view"] = expand_view(incoming["view"])
+                except (ValueError, KeyError, TypeError) as error:
+                    raise ProtocolError(
+                        f"bad compact reply: {error}"
+                    ) from error
             except ProtocolError as error:
                 self.diagnosticEvent.emit(f"PI_SKIPPED_LINE {error}")
-                # Lines lose bytes mid-way, so a cut VIEW still starts as one;
+                # Lines lose bytes mid-way, so a cut VIEW still starts
+                # as one;
                 # anything else may have been the awaited reply.
                 if line[9:21] != b'{"op":"VIEW"':
                     self._resend()
                 continue
+            if incoming["op"] != p.VIEW:
+                self._handle(incoming)
+                continue
+            decoded = time.perf_counter()
+            self.view_unpack_s = 0.0
+            self.view_refresh_s = 0.0
             self._handle(incoming)
+            self._tally_view(
+                len(line), decoded - began, time.perf_counter() - decoded
+            )
+
+    def _tally_view(self, size: int, decode_s: float, handle_s: float) -> None:
+        # EXPERIMENT (hw_pi_test only): logged every 50 VIEW lines.
+        times = self._view_times
+        times[0] += 1
+        times[1] += decode_s
+        times[2] += handle_s
+        times[3] += self.view_unpack_s
+        times[4] = max(times[4], decode_s + handle_s)
+        times[5] += size
+        if self.view_refresh_s:
+            times[6] += self.view_refresh_s
+            times[7] = max(times[7], self.view_refresh_s)
+            times[8] += 1
+        if times[0] >= 50:
+            n = times[0]
+            self.diagnosticEvent.emit(
+                f"HOST_VIEW_COST n={n}"
+                f" decode_ms={times[1] / n * 1000:.2f}"
+                f" handle_ms={times[2] / n * 1000:.2f}"
+                f" of_which_unpack_ms={times[3] / n * 1000:.2f}"
+                f" redraws={times[8]}"
+                f" redraw_ms={times[6] / max(times[8], 1) * 1000:.2f}"
+                f" redraw_max_ms={times[7] * 1000:.1f}"
+                f" max_ms={times[4] * 1000:.1f}"
+                f" mean_bytes={int(times[5] / n)}"
+            )
+            self._view_times = [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
 
     def _send_inflight(self) -> None:
         assert self._inflight is not None
@@ -221,7 +290,8 @@ class HardwareRelay(QObject):
                 self._inflight = None
                 self._reply_timer.stop()
                 lost = self._lost_requests(incoming)
-                # A resumed agent answers these from its cache; a replaced
+                # A resumed agent answers these from its cache; a
+                # replaced
                 # one runs them again.
                 self._recovery = deque(
                     frame
@@ -291,6 +361,13 @@ class HardwareRelay(QObject):
         self._keep_until_durable(current, op, incoming.get("durable"))
         if op != "REJECTED" and current.get("action") in REPLAYED_ACTIONS:
             self._history.append(current)
+        if op != "REJECTED" and current.get("action") == "reset":
+            # A reset drops the programs, so a replaced Pi is not given
+            # back the ones loaded before it.
+            self._history = [
+                each for each in self._history
+                if each.get("action") != "load_program"
+            ]
         if current["op"] == "STEP":
             trains = incoming.get("outputs", {}).get("trains")
             if isinstance(trains, dict):
@@ -328,7 +405,7 @@ class HardwareRelay(QObject):
             return []
         keys = [_key(frame) for frame, _ in self._unsaved]
         if applied in keys:
-            lost = self._unsaved[keys.index(applied) + 1 :]
+            lost = self._unsaved[keys.index(applied) + 1:]
         else:
             # The Pi stopped exactly where the host last trimmed.
             lost = self._unsaved
@@ -375,7 +452,8 @@ class HardwareRelay(QObject):
         self._pump()
 
     def submit_step(self, request: Mapping[str, Any]) -> None:
-        """Queue the exact harness envelope; completion is asynchronous."""
+        """Queue the exact harness envelope; completion is asynchronous.
+        """
         self._queue.append(dict(request))
         self._pump()
 
@@ -395,7 +473,9 @@ class HardwareRelay(QObject):
     def call_action(
         self, name: str, args: dict[str, Any], timeout_ms: int = 5000
     ) -> Any:
-        """Apply a window action in stream order; wait within its UI slot."""
+        """Apply a window action in stream order; wait within its UI
+        slot.
+        """
         if self._closed:
             return None  # Delayed window timers can outlive QML teardown.
         request = p.message(p.ACTION, self._next_id(), action=name, args=args)
@@ -438,6 +518,7 @@ class HardwareRelay(QObject):
         return reply.get("result")
 
     def close(self) -> None:
+        """Close the relay and its transport."""
         self._closed = True
         self._hello_timer.stop()
         self._reply_timer.stop()

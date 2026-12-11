@@ -1,4 +1,5 @@
-"""Shared HELLO matching preserves each host caller's admission policy."""
+"""Shared HELLO matching preserves each host caller's admission policy.
+"""
 
 import json
 
@@ -26,6 +27,7 @@ MISMATCHES = [
 
 
 def test_shared_hello_accepts_matching_reply_without_boot():
+    """Check shared hello accepts matching reply without boot."""
     reply = p.decode(
         p.encode(p.message(p.HELLO, protocol=p.VERSION, **EXPECTED))
     )
@@ -34,6 +36,7 @@ def test_shared_hello_accepts_matching_reply_without_boot():
 
 @pytest.mark.parametrize("field,value", MISMATCHES)
 def test_shared_hello_rejects_each_mismatch(field, value):
+    """Check shared hello rejects each mismatch."""
     reply = p.message(p.HELLO, protocol=p.VERSION, **EXPECTED)
     reply[field] = value
     assert not p.matches_hello(p.decode(p.encode(reply)), **EXPECTED)
@@ -41,23 +44,29 @@ def test_shared_hello_rejects_each_mismatch(field, value):
 
 @pytest.mark.parametrize("field", ["op", *EXPECTED, "protocol"])
 def test_shared_hello_does_not_match_missing_identity(field):
+    """Check shared hello does not match missing identity."""
     reply = p.message(p.HELLO, protocol=p.VERSION, **EXPECTED)
     del reply[field]
     assert not p.matches_hello(reply, **EXPECTED)
 
 
 class IdleTransport(ByteTransport):
+    """Simulate a transport that produces no incoming messages."""
     def start(self):
+        """Start the test transport."""
         pass
 
     def write(self, data):
+        """Handle bytes written to the test transport."""
         pass
 
     def close(self):
+        """Close the test connection."""
         pass
 
 
 class RecordingTransport(IdleTransport):
+    """Capture messages written by the host during the test."""
     def __init__(self):
         super().__init__()
         self.sent = []
@@ -66,6 +75,7 @@ class RecordingTransport(IdleTransport):
         self.sent.append(data)
 
     def hellos(self):
+        """Return the HELLO messages observed by the fixture."""
         return sum(
             p.decode(p.unframe(line))["op"] == p.HELLO
             for data in self.sent
@@ -75,14 +85,17 @@ class RecordingTransport(IdleTransport):
 
 
 def wait_ms(ms):
+    """Wait for the specified duration in milliseconds."""
     loop = QEventLoop()
     QTimer.singleShot(ms, loop.quit)
     loop.exec()
 
 
 def test_hello_survives_a_partial_line_left_by_a_closed_host():
-    # A host that closes the port mid-write leaves an unterminated line on
+    # A host that closes the port mid-write leaves an unterminated line
+    # on
     # the Pi; the next host's HELLO must not be glued onto it.
+    """Check hello survives a partial line left by a closed host."""
     from common.hw_link.agent import PiLinkServer
 
     transport = RecordingTransport()
@@ -110,6 +123,7 @@ def test_hello_survives_a_partial_line_left_by_a_closed_host():
 def test_relay_keeps_identity_diagnostic_and_requires_boot(
     monkeypatch, field, value
 ):
+    """Check relay keeps identity diagnostic and requires boot."""
     monkeypatch.setattr("common.hw_link.relay.expected_hash", lambda: "bundle")
     relay = HardwareRelay(EXPECTED["module"], IdleTransport())
     ready, events = [], []
@@ -139,6 +153,7 @@ def test_relay_keeps_identity_diagnostic_and_requires_boot(
 
 
 def hello_reply(relay):
+    """Build the agent reply to a HELLO request."""
     return p.frame(p.encode(
         p.message(
             p.HELLO,
@@ -151,6 +166,7 @@ def hello_reply(relay):
 
 def test_relay_resends_hello_until_the_pi_answers(monkeypatch):
     # Bytes sent while the Pi agent has no tty open are discarded.
+    """Check relay resends hello until the Pi answers."""
     monkeypatch.setattr("common.hw_link.relay.expected_hash", lambda: "bundle")
     monkeypatch.setattr(HardwareRelay, "HELLO_RETRY_MS", 20)
     QCoreApplication.instance() or QCoreApplication([])
@@ -172,6 +188,7 @@ def test_relay_resends_hello_until_the_pi_answers(monkeypatch):
 
 
 def test_reply_to_a_retried_hello_is_not_a_reconnect(monkeypatch):
+    """Check reply to a retried hello is not a reconnect."""
     monkeypatch.setattr("common.hw_link.relay.expected_hash", lambda: "bundle")
     transport = RecordingTransport()
     relay = HardwareRelay(EXPECTED["module"], transport)
@@ -198,10 +215,13 @@ def test_reply_to_a_retried_hello_is_not_a_reconnect(monkeypatch):
 def test_bringup_hello_identity_and_optional_boot(
     monkeypatch, capsys, mismatch
 ):
-    # Exercise the probe's receive/decode path with no workload or hardware.
+    # Exercise the probe's receive/decode path with no workload or
+    # hardware.
+    """Check bringup hello identity and optional boot."""
     app = QCoreApplication.instance() or QCoreApplication([])
 
     class Peer(IdleTransport):
+        """Simulate the other endpoint of the test link."""
         def __init__(self, *args, **kwargs):
             super().__init__()
 

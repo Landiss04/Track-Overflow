@@ -252,6 +252,7 @@ def outputs_to_wire(outputs: TrackControllerOutputs) -> dict[str, Any]:
                 "sent_at_s": report.sent_at_s,
                 "ready": report.ready,
                 "reason": report.reason,
+                "program": report.program,
                 "blocks": _entries(
                     report.blocks,
                     lambda b: {
@@ -283,6 +284,7 @@ def outputs_from_wire(data: Any) -> TrackControllerOutputs:
             sent_at_s=_number(report, "sent_at_s"),
             ready=_flag(report, "ready"),
             reason=_reason(report, "reason"),
+            program=_reason(report, "program"),
             blocks=_from_entries(
                 report.get("blocks"), "blocks",
                 lambda r: BlockReport(

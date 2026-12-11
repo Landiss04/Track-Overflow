@@ -24,12 +24,14 @@ from ui.theme import build_theme  # noqa: E402
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def main():
+    """Check the train selector in the test UI."""
     warnings = []
 
     def on_message(kind, _context, message):
@@ -83,7 +85,7 @@ def main():
     assert named(test_ui, "removeTrain").isEnabled()
 
     # Each train's rows are its own.
-    harness.setInput("power_command", 200_000.0)
+    harness.set_input("power_command", 200_000.0)
     assert row_value("power_command") == 200.0
     combo = selector(test_ui)
     combo.setProperty("currentIndex", 0)

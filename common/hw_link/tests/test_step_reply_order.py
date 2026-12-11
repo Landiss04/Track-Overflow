@@ -1,7 +1,8 @@
 """A STEP reply is completely written before its periodic VIEW is built.
 
-These drive ``agent.main()`` over fake stdio file descriptors, a fake core
-and a fake wall clock, and record one trace of core calls, encodes and
+These drive ``agent.main()`` over fake stdio file descriptors, a fake
+core and a fake wall clock, and record one trace of core calls, encodes
+and
 (partial) writes, so the order is observed on the production send path.
 """
 
@@ -24,16 +25,19 @@ class FakeCore:
         self.steps = 0
 
     def step(self, request):
+        """Advance the fixture by one step."""
         self.steps += 1
         self.trace.append(("step", request["tick"]))
         self.clock[0] += 0.125
         return {"tick": request["tick"], "speed": 1.5, "name": "Ünï ✓"}
 
     def action(self, name, args):
+        """Build or handle the agent action used by this fixture."""
         self.trace.append(("action", name))
         return {"done": name, "args": args}
 
     def view(self):
+        """Return the state view used by the test."""
         self.trace.append(("view", self.steps))
         if self.fail_view:
             raise RuntimeError("display broke")
@@ -53,9 +57,14 @@ class Delegate:
 
 @pytest.fixture
 def rig(monkeypatch, tmp_path):
+    """Create the agent test fixture."""
     trace, clock = [], [10.0]
     rig = types.SimpleNamespace(
-        trace=trace, clock=clock, journal=tmp_path / "journal", fail_view=False
+        trace=trace,
+        clock=clock,
+        journal=tmp_path / "journal",
+        fail_view=False,
+        write_cost=0.0,
     )
     monkeypatch.setattr(
         agent,
@@ -74,8 +83,10 @@ def rig(monkeypatch, tmp_path):
     monkeypatch.setattr(p, "encode", encode)
     monkeypatch.setattr(agent, "keep_full_speed", lambda: None)
 
-    def run(*chunks, write_size=5):
-        """Feed ``chunks`` as successive reads; return the bytes written."""
+    def run(*chunks, write_size=5, extra=()):
+        """Feed ``chunks`` as successive reads; return the bytes
+        written.
+        """
         reads = list(chunks)
         written = bytearray()
 
@@ -85,21 +96,25 @@ def rig(monkeypatch, tmp_path):
 
         def write(fd, data):
             assert fd == 101
-            # A short positive write, so starting a line is not finishing it.
+            # A short positive write, so starting a line is not
+            # finishing it.
             piece = bytes(data[:write_size])
+            clock[0] += rig.write_cost
             written.extend(piece)
             journal = rig.journal.read_bytes() if rig.journal.exists() else b""
             trace.append(("write", bytes(written), journal))
             return len(piece)
 
-        monkeypatch.setattr(agent, "os", Delegate(agent.os, read=read, write=write))
+        monkeypatch.setattr(
+            agent, "os", Delegate(agent.os, read=read, write=write)
+        )
         stdio = types.SimpleNamespace(
             stdin=types.SimpleNamespace(fileno=lambda: 100),
             stdout=types.SimpleNamespace(fileno=lambda: 101),
         )
         monkeypatch.setattr(agent, "sys", stdio)
         rig.result = agent.main(
-            ["--module", MODULE, "--journal", str(rig.journal)]
+            ["--module", MODULE, "--journal", str(rig.journal), *extra]
         )
         return bytes(written)
 
@@ -108,10 +123,12 @@ def rig(monkeypatch, tmp_path):
 
 
 def lines(data):
+    """Split the recorded stream into protocol lines."""
     return [p.decode(p.unframe(line)) for line in data.split(b"\n")[:-1]]
 
 
 def wire(message):
+    """Encode a protocol message for the test link."""
     return p.frame(p.encode(message))
 
 
@@ -124,14 +141,17 @@ def completed(rig, predicate):
 
 
 def first(rig, event):
+    """Return the first matching reply."""
     return next(i for i, e in enumerate(rig.trace) if e[: len(event)] == event)
 
 
 def is_outputs(tick):
+    """Check whether the reply carries controller outputs."""
     return lambda m: m["op"] == "OUTPUTS" and m["tick"] == tick
 
 
 def test_step_reply_is_fully_written_before_view_is_built(rig):
+    """Check step reply is fully written before view is built."""
     written = rig.run(wire(hello()) + wire(step(1)))
 
     assert [e for e in rig.trace if e[0] == "step"] == [("step", 1)]
@@ -161,6 +181,7 @@ def test_step_reply_is_fully_written_before_view_is_built(rig):
 
 
 def test_one_chunk_keeps_order_throttle_and_action_view(rig):
+    """Check one chunk keeps order throttle and action view."""
     action = p.message(p.ACTION, 50, 1, action="set_gains", args={"kp": 2})
     written = rig.run(
         wire(hello())
@@ -197,6 +218,7 @@ def test_one_chunk_keeps_order_throttle_and_action_view(rig):
 
 
 def test_duplicate_step_is_answered_from_cache_without_executing(rig):
+    """Check duplicate step is answered from cache without executing."""
     written = rig.run(wire(hello()) + wire(step(1)), wire(step(1)))
     outputs = [
         line for line in written.split(b"\n") if b'"OUTPUTS"' in line
@@ -206,6 +228,9 @@ def test_duplicate_step_is_answered_from_cache_without_executing(rig):
 
 
 def test_view_failure_after_sent_reply_cannot_reexecute_or_contradict(rig):
+    """Check view failure after sent reply cannot reexecute or
+    contradict.
+    """
     rig.fail_view = True
     with pytest.raises(RuntimeError, match="display broke"):
         rig.run(wire(hello()) + wire(step(1)))
@@ -224,6 +249,7 @@ def test_view_failure_after_sent_reply_cannot_reexecute_or_contradict(rig):
 
 
 def test_handle_and_feed_still_return_lists(rig):
+    """Check handle and feed still return lists."""
     server = PiLinkServer(MODULE)
     replies = server.handle(hello())
     assert isinstance(replies, list) and replies[0]["op"] == p.HELLO

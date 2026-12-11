@@ -1,4 +1,5 @@
-"""Extended tests for the harness and state layer driving the real model.
+"""Extended tests for the harness and state layer driving the real
+model.
 
 Exercised from Python without loading QML.
 """
@@ -54,7 +55,7 @@ def test_power_command_display_is_clamped(
         power_w: float, shown_w: float) -> None:
     """Check displayed power is the command clamped to P_max."""
     state, harness = make()
-    harness.setInput("power_command", power_w)
+    harness.set_input("power_command", power_w)
     assert harness.sendInputs()
     assert snap(state)["power_command"] == shown_w
 
@@ -63,7 +64,7 @@ def test_negative_power_send_is_rejected() -> None:
     """Check a negative power row is refused with a visible error."""
     state, harness = make()
     before = snap(state)
-    harness.setInput("power_command", -1_000.0)
+    harness.set_input("power_command", -1_000.0)
     assert not harness.sendInputs()
     assert harness.property("inputError")
     assert harness.property("tick") == 0
@@ -71,10 +72,11 @@ def test_negative_power_send_is_rejected() -> None:
 
 
 def test_negative_authority_send_is_rejected() -> None:
-    """Check a negative authority row is refused with a visible error."""
+    """Check a negative authority row is refused with a visible error.
+    """
     state, harness = make()
     before = snap(state)
-    harness.setInput("authority", -1)
+    harness.set_input("authority", -1)
     assert not harness.sendInputs()
     assert harness.property("inputError")
     assert harness.property("tick") == 0
@@ -89,7 +91,7 @@ def test_meaningless_track_rows_are_rejected(name: str, value: float) -> None:
     """Check the test UI refuses them with the module's own error."""
     state, harness = make()
     before = snap(state)
-    harness.setInput(name, value)
+    harness.set_input(name, value)
     assert not harness.sendInputs()
     assert harness.property("inputError")
     assert harness.property("tick") == 0
@@ -103,7 +105,7 @@ def test_counts_too_large_to_show_are_not_staged(
     """Check a huge count is refused before it can break the rows."""
     _, harness = make()
     before = harness.property("displayInputValues")[name]
-    for stage in (harness.setInput, harness.setDisplayInput):
+    for stage in (harness.set_input, harness.setDisplayInput):
         with pytest.raises(ValueError, match="too large"):
             stage(name, value)
     assert name not in harness.property("pendingInputs")
@@ -115,7 +117,7 @@ def test_power_command_zero_under_engine_failure() -> None:
     """Check no power is displayed while the engine has failed."""
     state, harness = make()
     state.setFailure("engine_failure", True)
-    harness.setInput("power_command", 100_000.0)
+    harness.set_input("power_command", 100_000.0)
     harness.sendInputs()
     assert snap(state)["power_command"] == 0.0
 
@@ -123,7 +125,7 @@ def test_power_command_zero_under_engine_failure() -> None:
 def test_grade_row_reaches_the_model_in_degrees() -> None:
     """Check the grade row is applied as degrees, unconverted."""
     state, harness = make()
-    harness.setInput("grade", 2.0)
+    harness.set_input("grade", 2.0)
     harness.sendInputs()
     th = math.radians(2.0)
     g = CFG.g_mps2
@@ -134,7 +136,7 @@ def test_grade_row_reaches_the_model_in_degrees() -> None:
 def test_direction_reverse_during_rollback() -> None:
     """Check the overview shows Reverse while the train rolls back."""
     state, harness = make()
-    harness.setInput("grade", 3.0)
+    harness.set_input("grade", 3.0)
     harness.sendInputs()
     for _ in range(10):
         harness.advanceTick()
@@ -145,26 +147,27 @@ def test_direction_reverse_during_rollback() -> None:
 def test_previous_block_tracks_block_changes() -> None:
     """Check the previous block is kept when the block changes."""
     state, harness = make()
-    harness.setInput("block", "GREEN I")
+    harness.set_input("block", "GREEN I")
     harness.sendInputs()
-    harness.setInput("block", "GREEN J")
+    harness.set_input("block", "GREEN J")
     harness.sendInputs()
     assert snap(state)["current_block"] == "GREEN J"
     assert snap(state)["previous_block"] == "GREEN I"
 
 
 def test_next_station_is_kept_until_the_train_is_there() -> None:
-    """Check a beacon's station stays next until the train reaches it."""
+    """Check a beacon's station stays next until the train reaches it.
+    """
     state, harness = make()
-    harness.setInput("beacon_station", "Dormont")
+    harness.set_input("beacon_station", "Dormont")
     harness.sendInputs()
     assert snap(state)["next_station"] == "Dormont"
-    harness.setInput("beacon_station", "")
+    harness.set_input("beacon_station", "")
     harness.sendInputs()
     # The beacon is gone, but the train has not reached Dormont yet.
     assert snap(state)["next_station"] == "Dormont"
     assert snap(state)["station"] == "—"
-    harness.setInput("station", "Dormont")
+    harness.set_input("station", "Dormont")
     harness.sendInputs()
     assert snap(state)["station"] == "Dormont"
     assert snap(state)["next_station"] == "—"
@@ -175,7 +178,8 @@ def test_next_station_is_kept_until_the_train_is_there() -> None:
 @pytest.mark.parametrize(("ticks", "shown"), [
     (9, "05:00:00"), (10, "05:00:01"), (600, "05:01:00")])
 def test_elapsed_clock_formatting(ticks: int, shown: str) -> None:
-    """Check simulated time of day is shown as HH:MM:SS from 05:00:00."""
+    """Check simulated time of day is shown as HH:MM:SS from 05:00:00.
+    """
     _, harness = make()
     harness.sendInputs()
     for _ in range(ticks - 1):
@@ -187,9 +191,9 @@ def test_elapsed_clock_formatting(ticks: int, shown: str) -> None:
 def test_int_rows_truncate_float_input() -> None:
     """Check an int row coerces a decimal string by truncation."""
     state, harness = make()
-    harness.setInput("station", "GLENBURY")
-    harness.setInput("left_door_command", True)
-    harness.setInput("passengers_boarded", "12.9")
+    harness.set_input("station", "GLENBURY")
+    harness.set_input("left_door_command", True)
+    harness.set_input("passengers_boarded", "12.9")
     harness.sendInputs()
     assert snap(state)["passengers"] == 12
 
@@ -198,7 +202,7 @@ def test_unknown_input_and_failure_names_raise() -> None:
     """Check unknown row and failure names are rejected."""
     state, harness = make()
     with pytest.raises(KeyError):
-        harness.setInput("no_such_row", 1)
+        harness.set_input("no_such_row", 1)
     with pytest.raises(KeyError):
         state.setFailure("no_such_failure", True)
 
@@ -206,7 +210,7 @@ def test_unknown_input_and_failure_names_raise() -> None:
 def test_station_row_reaches_the_model_and_persists() -> None:
     """Check the station row is sent and kept on later ticks."""
     state, harness = make()
-    harness.setInput("station", "GLENBURY")
+    harness.set_input("station", "GLENBURY")
     harness.sendInputs()
     harness.advanceTick()
     assert state.command_values()["station"] == "GLENBURY"
@@ -218,11 +222,13 @@ def test_station_row_reaches_the_model_and_persists() -> None:
     ("GLENBURY", True, 30)])
 def test_harness_boarding_needs_an_open_door(
         station: str, door: bool, boarded: int) -> None:
-    """Check the test page boards at rest with a door open, station or not."""
+    """Check the test page boards at rest with a door open, station or
+    not.
+    """
     state, harness = make()
-    harness.setInput("station", station)
-    harness.setInput("right_door_command", door)
-    harness.setInput("passengers_boarded", 30)
+    harness.set_input("station", station)
+    harness.set_input("right_door_command", door)
+    harness.set_input("passengers_boarded", 30)
     harness.sendInputs()
     assert snap(state)["passengers"] == boarded
     assert outputs(harness)["passenger_capacity"] == (
@@ -235,17 +241,17 @@ def test_harness_boarding_needs_an_open_door(
 def test_door_interlock_is_visible_in_the_test_ui() -> None:
     """Check a door command while moving shows closed until the stop."""
     state, harness = make()
-    harness.setInput("power_command", CFG.p_max_w)
+    harness.set_input("power_command", CFG.p_max_w)
     harness.sendInputs()
     for _ in range(20):
         harness.advanceTick()
-    harness.setInput("power_command", 0.0)
-    harness.setInput("left_door_command", True)
+    harness.set_input("power_command", 0.0)
+    harness.set_input("left_door_command", True)
     harness.sendInputs()
     assert snap(state)["actual_speed"] > 0.0
     assert snap(state)["left_door"] is False
     assert harness.property("inputValues")["left_door_command"] is False
-    harness.setInput("service_brake_command", True)
+    harness.set_input("service_brake_command", True)
     harness.sendInputs()
     for _ in range(100):
         harness.advanceTick()
@@ -258,7 +264,7 @@ def test_door_interlock_is_visible_in_the_test_ui() -> None:
 def test_reset_clears_the_station() -> None:
     """Check Reset module clears the station row."""
     state, harness = make()
-    harness.setInput("station", "GLENBURY")
+    harness.set_input("station", "GLENBURY")
     harness.sendInputs()
     harness.resetModule()
     assert harness.property("inputValues")["station"] == ""

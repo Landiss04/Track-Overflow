@@ -1,0 +1,487 @@
+Summary,Issue Type,Status,Priority,Assignee,Labels,Labels,Labels,Created,Resolved,Description
+BUG:Train-Ctrl_HW Bench Send re-latched a released emergency brake,Task,Done,Medium,Jonathan Tsang,bug,form,form-4,2026-10-07,2026-10-07,"### Overview
+
+Code review item 5. The bench's Send to controller sent the whole draft, rounded: speeds rounded, a whole-mph limit and stale paused values went back, and a released emergency brake could be re-latched as a passenger pull.
+
+### Steps to reproduce
+
+main.py --test: engage and release the e-brake, edit one unrelated input on the bench and press Send.
+
+### Fix notes
+
+Only the edited rows are sent. Fix: 7611dc9 (Jonathan, Oct 7).
+
+### Record
+
+* Reported: 2026-10-07
+* Verified: 2026-10-07 (reproduced on the bench)
+* Resolved: 2026-10-07
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW An input set with one bad value was half applied,Task,Done,Medium,Jonathan Tsang,bug,form,form-4,2026-10-07,2026-10-07,"### Overview
+
+Code review item 6. apply_inputs applied the good values of a set before it reached the bad one.
+
+### Steps to reproduce
+
+Send an input set whose last value is invalid (e.g. a bool[N] of the wrong length); the earlier values were already applied.
+
+### Fix notes
+
+The whole set is read and checked, bool[N] lengths included, before any of it is applied. Fix: 7611dc9 (Jonathan, Oct 7).
+
+### Record
+
+* Reported: 2026-10-07
+* Verified: 2026-10-07 (reproduced in code review)
+* Resolved: 2026-10-07
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW A second press of a door or light tile did nothing,Task,Done,Low,Jonathan Tsang,bug,form,form-4,2026-10-07,2026-10-07,"### Overview
+
+Code review item 7. After the interlock held a door, pressing Open left again sent the same command and the bench's train ignored it.
+
+### Steps to reproduce
+
+Under way, press Open left (held by the interlock); stop and press Open left again.
+
+### Fix notes
+
+Door and light commands re-arm the plant's edge. Fix: 7611dc9 (Jonathan, Oct 7).
+
+### Record
+
+* Reported: 2026-10-07
+* Verified: 2026-10-07 (reproduced on the bench)
+* Resolved: 2026-10-07
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Train pickers rebuilt every UI tick,Task,Done,Low,Jonathan Tsang,bug,form,form-4,2026-10-07,2026-10-07,"### Overview
+
+Code review item 8. The train lists were rebuilt on every UI tick, so their scroll reset and clicks mid-pick were lost.
+
+### Steps to reproduce
+
+Spawn several trains, scroll the train picker and click a train while the simulation runs.
+
+### Fix notes
+
+The roster has its own roster_changed signal. Fix: 7611dc9 (Jonathan, Oct 7).
+
+### Record
+
+* Reported: 2026-10-07
+* Verified: 2026-10-07 (reproduced on the bench)
+* Resolved: 2026-10-07
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Signal lamps did not always fit,Task,Done,Low,Jonathan Tsang,bug,form,form-4,2026-10-07,2026-10-07,"### Overview
+
+Code review item 9. SignalHead lamps overflowed at some window sizes.
+
+### Steps to reproduce
+
+Resize the console window to a short, wide size and look at the signal head.
+
+### Fix notes
+
+SignalHead takes whichever layout gives the bigger lamp, so lamps shrink only with height. Fix: 7611dc9 (Jonathan, Oct 7).
+
+### Record
+
+* Reported: 2026-10-07
+* Verified: 2026-10-07 (reproduced at the window sizes in review)
+* Resolved: 2026-10-07
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Operator bar shifted when the gains were set,Task,Done,Low,Jonathan Tsang,bug,form,form-4,2026-10-16,2026-10-16,"### Overview
+
+Setting the gains moved the operator bar's controls.
+
+### Steps to reproduce
+
+Sign in as engineer, set Kp and Ki, and watch the operator bar.
+
+### Fix notes
+
+The bar keeps its layout. Fix: 8ca396f (Jonathan, Oct 16).
+
+### Record
+
+* Reported: 2026-10-16
+* Verified: 2026-10-16 (reproduced on the console)
+* Resolved: 2026-10-16
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+"BUG:Train-Ctrl_HW The controller's own e-brake, echoed back, re-latched after a release",Task,Done,High,Jonathan Tsang,bug,form,form-4,2026-10-20,2026-10-21,"### Overview
+
+Under the harness the e-brake state the Train Model echoed after the driver's release read as a passenger pull and latched the brake again.
+
+### Steps to reproduce
+
+Under the harness, engage the e-brake, stop, and release it; the next report re-latches it.
+
+### Fix notes
+
+A pull is the brake turning on while the controller is not commanding it, and the driver's release overrides a held report. Reported in 0608f97; fixed Oct 21 (CHANGELOG R16).
+
+### Record
+
+* Reported: 2026-10-20
+* Verified: 2026-10-20 (reproduced under the harness)
+* Resolved: 2026-10-21
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Light tiles locked after a bench light edit,Task,Done,Low,Jonathan Tsang,bug,form,form-4,2026-10-21,2026-10-21,"### Overview
+
+A light state published on the bench locked the light tiles once the driver was in Manual (a regression from R15).
+
+### Steps to reproduce
+
+main.py --test: switch to Manual, publish a light state from the bench, then press a light tile.
+
+### Fix notes
+
+A tile press is answered even when the command is unchanged. Fix: 5b99075 (Oct 21, CHANGELOG R18).
+
+### Record
+
+* Reported: 2026-10-21
+* Verified: 2026-10-21 (reproduced on the bench)
+* Resolved: 2026-10-21
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Seven texts cut off,Task,Done,Low,Jonathan Tsang,bug,form,form-4,2026-10-21,2026-10-21,"### Overview
+
+Seven texts were elided or drawn past the window edge, among them the bench status line (95 px short), ""Send station announcement"" (28 px), ""Sent automatically on approach"" (66 px) and ""Stop the train"" beside ""BRAKE FAILURE"" (2 px).
+
+### Steps to reproduce
+
+Open the console and bench at 1440 px wide and read each label.
+
+### Fix notes
+
+All seven fit. Fix: a6366c8 (Oct 21, CHANGELOG R23).
+
+### Record
+
+* Reported: 2026-10-21
+* Verified: 2026-10-21 (measured by main.py --check's cut-off text scan)
+* Resolved: 2026-10-21
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Gains hand-over signed a driver in unasked,Task,Done,Medium,Jonathan Tsang,bug,form,form-4,2026-10-24,2026-10-24,"### Overview
+
+OPEN_ISSUES #16. 1.5 s after the gains were set a driver was signed in even if the engineer had signed out or picked another train.
+
+### Steps to reproduce
+
+Sign in as engineer, set the gains, then sign out or pick another train within 1.5 s.
+
+### Fix notes
+
+A driver is signed in only if the engineer is still on the train just commissioned. Fix: bf277b1 (Oct 24).
+
+### Record
+
+* Reported: not dated in the record
+* Verified: 2026-10-24 (reproduced on the console)
+* Resolved: 2026-10-24
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Under the harness every service brake read as a brake failure,Task,Done,High,Jonathan Tsang,bug,form,form-4,2026-10-24,2026-10-24,"### Overview
+
+OPEN_ISSUES #42. Under the harness a command's report comes back two ticks later (truth D017); the controller expected it on the next tick, so a working service brake latched a brake failure and the e-brake.
+
+### Steps to reproduce
+
+Run a train under the harness and apply the service brake.
+
+### Fix notes
+
+Each report is judged against the command it answers. Fix: 6def698 (Oct 24).
+
+### Record
+
+* Reported: 2026-10-24
+* Verified: 2026-10-24 (reproduced under the harness)
+* Resolved: 2026-10-24
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+"BUG:Train-Ctrl_HW Integrated, a brake failure never resolved",Task,Done,High,Jonathan Tsang,bug,form,form-4,2026-10-24,2026-10-24,"### Overview
+
+OPEN_ISSUES #44. Nothing concluded that a detected brake failure was gone; only the bench cleared it, and the harness has no bench.
+
+### Steps to reproduce
+
+Under the harness, set a brake failure on the Train Model, then clear it; the controller keeps the failure.
+
+### Fix notes
+
+It resolves when a service brake commanded with the e-brake off reads applied. Fix: 3dd15ef (Oct 24).
+
+### Record
+
+* Reported: 2026-10-24
+* Verified: 2026-10-24 (reproduced under the harness)
+* Resolved: 2026-10-24
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Header pills push Set time off the bench,Task,To Do,Low,Jonathan Tsang,bug,form,form-4,2026-10-24,,"### Overview
+
+BUGS.md B8. Seven header pills (mode, Underground, E-brake, three failures, Vitality breach) push Set time 50 px and the clock 140 px past the edge at 1440 px; five fit.
+
+### Steps to reproduce
+
+main.py --test at 1440 px: show all seven pills at once.
+
+### Fix notes
+
+Narrowed by the typed time (OPEN_ISSUES #45, Nov 1); left for the bench refactor.
+
+### Record
+
+* Reported: 2026-10-24
+* Verified: 2026-11-01 (measured at 1440 px)
+* Resolved: open
+* Source: Train-Ctrl_HW/BUGS.md B8, OPEN_ISSUES #36"
+BUG:Train-Ctrl_HW Manual target stuck at a commanded-speed dip,Task,Done,Medium,Jonathan Tsang,bug,form,form-4,2026-11-11,2026-11-11,"### Overview
+
+The SW wayside's starter sends a switch block's speed halved for one tick (Green 28: 4 m/s with the train on 27). In Manual the target was lowered to it and kept, so the train ran at half speed afterwards (8, 8, 4, 4 m/s).
+
+### Steps to reproduce
+
+Under the harness on Green, drive in Manual past block 27 to 28.
+
+### Fix notes
+
+The setpoint is kept and capped each tick (now 8, 8, 4, 8). Fix: 9abfc03 (Jonathan, Nov 11, CHANGELOG R53). Not in BUGS.md; dates are the fix commit's.
+
+### Record
+
+* Reported: 2026-11-11
+* Verified: 2026-11-11 (reproduced under the harness)
+* Resolved: 2026-11-11
+* Source: commit 9abfc03"
+BUG:Train-Ctrl_HW A grade step inside the engine test passed a dead engine,Task,Done,High,Jonathan Tsang,bug,form,form-4,2026-11-11,2026-11-11,"### Overview
+
+A grade change between two ticks of the engine test (Green 7-9, 5 %: 0.49 m/s2) passed a dead engine at 2 of 6 tick positions; it was found 5.8-7.0 s later.
+
+### Steps to reproduce
+
+Fail the engine just before the train crosses the Green 7-9 grade step and time how long until the engine failure is detected.
+
+### Fix notes
+
+Under way the test runs none, full, none and passes only if the full tick beats both; now found 0.3-0.8 s after the test starts. Fix: 35ce5d8 (Jonathan, Nov 11; on hw_pi_test as 6326e4c). Not in BUGS.md; dates are the fix commit's.
+
+### Record
+
+* Reported: 2026-11-11
+* Verified: 2026-11-11 (measured at all 6 tick positions)
+* Resolved: 2026-11-11
+* Source: commit 35ce5d8"
+BUG:Train-Ctrl_HW Set gains on the HW train wrote the gains twice,Task,Done,Medium,Jonathan Tsang,bug,form,form-4,2026-11-12,2026-11-12,"### Overview
+
+Each gains write to the HW train is a round trip to the Pi and the window still took presses meanwhile: a second press wrote the gains again (8 Pi actions instead of 4), and a Pi that did not confirm raised an error.
+
+### Steps to reproduce
+
+With the Pi connected, press Set gains twice quickly.
+
+### Fix notes
+
+A pending state refuses the second press, and an unconfirmed set says so. Fix: 59269fc (Jonathan, Nov 12). Not in BUGS.md; dates are the fix commit's.
+
+### Record
+
+* Reported: 2026-11-12
+* Verified: 2026-11-12 (counted Pi actions)
+* Resolved: 2026-11-12
+* Source: commit 59269fc"
+BUG:Train-Ctrl_HW Bench raised on the second spawn onto a console,Task,Done,Medium,Jonathan Tsang,bug,form,form-4,2026-12-09,2026-12-09,"### Overview
+
+main.py --test: the handle to a console window went stale once its QML component was collected, so the next spawn onto that console raised ""Internal C++ object (QQuickWindow) already deleted"". The train was added but the bench never listed it.
+
+### Steps to reproduce
+
+main.py --test: spawn a train, then spawn another onto the same console.
+
+### Fix notes
+
+The window is looked up by name. Fix: 34ff758 (Jonathan, Dec 9, hw_pi_test).
+
+### Record
+
+* Reported: 2026-12-09
+* Verified: 2026-12-09 (spawned 5 trains on the bench after the fix)
+* Resolved: 2026-12-09
+* Source: found driving the bench on hw_pi_test"
+BUG:Train-Ctrl_HW Test window layout broken,Task,Done,Low,Ivan Zheng,bug,form,form-4,2026-10-04,2026-10-04,"### Overview
+
+The test window's layout was broken.
+
+### Steps to reproduce
+
+Open the test window (v2.1) and resize it.
+
+### Fix notes
+
+Fixed in v2.2. Fix: ead805e (Ivan, Oct 4).
+
+### Record
+
+* Reported: 2026-10-04
+* Verified: not dated in the record (no verify step recorded)
+* Resolved: 2026-10-04
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW The driver's engine try could resolve a dead engine on a down-grade,Task,Done,High,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+The driver's try read a rising speed as a working engine, so a dead engine on a down-grade resolved, and a repaired one under heavy load on +5 % did not.
+
+### Steps to reproduce
+
+Fail the engine on a down-grade and have the driver try the engine.
+
+### Fix notes
+
+A differential test at a stand (full power, then 0 W) resolves it. Fix: 87cdc89 (Ivan, Nov 1, CHANGELOG R46).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (reproduced on the bench)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+"BUG:Train-Ctrl_HW Released with a brake failure latched, nothing stopped the train",Task,Done,Highest,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+With a brake failure latched and the e-brake released the train ran away: -3.5 m/s after 20 s on +2 %, +9.4 m/s on -5 %.
+
+### Steps to reproduce
+
+Set a brake failure, stop under the e-brake on a grade, and release the e-brake.
+
+### Fix notes
+
+Moving 0.1 m/s either way engages the e-brake again. Fix: d7836b5 (Ivan, Nov 1, CHANGELOG R47).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (measured on +2 % and -5 %)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Brake failure not detected under an engine failure's stop,Task,Done,High,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+Only service brake commands with the e-brake off counted, so under an engine failure's stop a brake failure was never found.
+
+### Steps to reproduce
+
+Set an engine failure, let the e-brake stop the train, then set a brake failure and press the service brake.
+
+### Fix notes
+
+The driver's press counts under the e-brake too. Fix: d7836b5 (Ivan, Nov 1, CHANGELOG R47).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (reproduced on the bench)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW A repaired engine was not found until the e-brake was cycled,Task,Done,Medium,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+After the engine test found the engine dead, a later repair was found only when the driver engaged and released the e-brake.
+
+### Steps to reproduce
+
+Fail the engine, wait for the stop, clear the failure and wait.
+
+### Fix notes
+
+While held at a stand the test runs every 10 s. Fix: 3551163 (Ivan, Nov 1, CHANGELOG R48).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (reproduced on the bench)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW An engine that failed at a stand was never found,Task,Done,High,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+On the flat a train whose engine failed while standing commanded 480 kW indefinitely.
+
+### Steps to reproduce
+
+Stop on a flat block, fail the engine, then set a target speed.
+
+### Fix notes
+
+A start check runs the engine test when power brings no rise in 2 s. Fix: b2f9762 (Ivan, Nov 1, CHANGELOG R49).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (reproduced on the bench)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Closing the bench printed null-controller errors,Task,Done,Low,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+Closing main.py --test printed ""Cannot read property 'snapshot' of null"" from every window.
+
+### Steps to reproduce
+
+Open main.py --test and close it.
+
+### Fix notes
+
+The windows are freed before the engine. Fix: 284263f (Ivan, Nov 1).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (reproduced on the bench)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Brake and power chattered every tick at a target of 0,Task,Done,Medium,Ivan Zheng,bug,form,form-4,2026-11-01,2026-11-01,"### Overview
+
+At a stand with a target of 0 the integrator from the run crept the train and the service brake switched every tick (300 switches in 30 s on the bench, 150 on the Train Model).
+
+### Steps to reproduce
+
+Drive, set the target to 0, and count service brake switches over 30 s at the stand.
+
+### Fix notes
+
+The service brake holds with no power and the integrator is cleared; now 0 switches. Fix: 872457f (Ivan, Nov 1, CHANGELOG R51).
+
+### Record
+
+* Reported: 2026-11-01
+* Verified: 2026-11-01 (counted switches on the bench and Train Model)
+* Resolved: 2026-11-01
+* Source: Train-Ctrl_HW/BUGS.md resolved log"
+BUG:Train-Ctrl_HW Pi link lost data in 20 KiB replies on Windows,Task,Done,High,Ivan Zheng,bug,form,form-4,2026-11-04,2026-11-04,"### Overview
+
+The Windows usbser.sys driver's default receive buffer overflowed and dropped whole 512-byte USB packets; strace showed the Pi sent every byte.
+
+### Steps to reproduce
+
+On a Windows host, request a reply of about 20 KiB from the Pi agent.
+
+### Fix notes
+
+A 1 MiB receive buffer (SetupComm in transport.py). Fix: 685ee82 (Ivan, Nov 4).
+
+### Record
+
+* Reported: 2026-11-04
+* Verified: 2026-11-04 (strace on the Pi)
+* Resolved: 2026-11-04
+* Source: documents/pi_hw_results/results.md (379ee8d)"
+BUG:Train-Ctrl_HW Pi cold boot echoed the first HELLO back,Task,Done,Medium,Ivan Zheng,bug,form,form-4,2026-11-04,2026-11-04,"### Overview
+
+A HELLO arriving before the agent opened ttyGS0 was echoed under the port's default settings.
+
+### Steps to reproduce
+
+Cold-boot the Pi with the host already sending HELLO.
+
+### Fix notes
+
+The gadget script sets the port raw before the USB bind, and the host clears stale bytes on open. Fix: 685ee82 (Ivan, Nov 4).
+
+### Record
+
+* Reported: 2026-11-04
+* Verified: 2026-11-04 (reproduced on cold boot)
+* Resolved: 2026-11-04
+* Source: documents/pi_hw_results/results.md (379ee8d)"

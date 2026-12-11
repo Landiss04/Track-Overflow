@@ -110,7 +110,7 @@ def test_same_ticks_same_train_at_any_speed() -> None:
     for speed in ALLOWED_SPEEDS:
         state, harness = make()
         harness.setSpeed(speed)
-        harness.setInput("power_command", POWER_W)
+        harness.set_input("power_command", POWER_W)
         assert harness.sendInputs()
         for _ in range(49):
             harness.advanceTick()
@@ -123,7 +123,7 @@ def test_same_ticks_same_train_at_any_speed() -> None:
 def test_running_clock_steps_the_module() -> None:
     """Check the running clock steps the module and holding stops it."""
     state, harness = make()
-    harness.setInput("power_command", POWER_W)
+    harness.set_input("power_command", POWER_W)
     assert harness.sendInputs()
     harness.setSpeed(10)
     harness.setRunning(True)
@@ -154,14 +154,15 @@ def test_reset_holds_clock_and_keeps_speed() -> None:
 
 
 def test_output_rows_are_stable_across_ticks() -> None:
-    """Check output definitions stay fixed and values follow the rows."""
+    """Check output definitions stay fixed and values follow the rows.
+    """
     _, harness = make()
     definitions = harness.property("outputDefinitions")
     assert [
         {key: row[key] for key in ("name", "kind", "unit")}
         for row in harness.property("outputs")
     ] == definitions
-    harness.setInput("power_command", POWER_W)
+    harness.set_input("power_command", POWER_W)
     assert harness.sendInputs()
     harness.advanceTick()
     assert harness.property("outputDefinitions") == definitions
@@ -172,7 +173,8 @@ def test_output_rows_are_stable_across_ticks() -> None:
 
 
 def test_clock_controls_in_the_real_test_ui() -> None:
-    """Run the offscreen QML check for the speed toggle and output rows."""
+    """Run the offscreen QML check for the speed toggle and output rows.
+    """
     script = Path(__file__).with_name("clock_ui_check.py")
     result = subprocess.run(
         [sys.executable, str(script)], capture_output=True, text=True,
@@ -186,9 +188,9 @@ def test_clock_controls_in_the_real_test_ui() -> None:
     assert ".qml:" not in result.stderr, result.stderr
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Steps are checked before their tick; drift is checked every 30 ticks
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def clock_ticks(harness: Any) -> int:
     """Read how many ticks the harness's shared clock has taken."""
@@ -197,7 +199,8 @@ def clock_ticks(harness: Any) -> int:
 
 
 class DroppableLink(LocalLink):
-    """A same-process link whose Train Model can drop or lose a reply."""
+    """A same-process link whose Train Model can drop or lose a reply.
+    """
 
     def __init__(self, state: TrainModelState) -> None:
         super().__init__(state)
@@ -225,21 +228,22 @@ class DroppableLink(LocalLink):
 def test_rejected_send_does_not_tick_the_clock(name: str, value: Any) -> None:
     """Check input the module would reject never advances the clock."""
     state, harness = make()
-    harness.setInput("beacon_station", "Dormont")
-    harness.setInput(name, value)
+    harness.set_input("beacon_station", "Dormont")
+    harness.set_input(name, value)
     assert not harness.sendInputs()
     assert harness.property("inputError")
     assert clock_ticks(harness) == 0
     assert state.property("snapshot")["clock"] == "00:00:00"
-    harness.setInput(name, 0.0 if name != "beacon_platform_side" else "L")
+    harness.set_input(name, 0.0 if name != "beacon_platform_side" else "L")
     assert harness.sendInputs()
     assert clock_ticks(harness) == harness.property("tick") == 1
 
 
 def test_rejected_first_advance_does_not_tick_the_clock() -> None:
-    """Check advancing a fresh run with a bad draft leaves time alone."""
+    """Check advancing a fresh run with a bad draft leaves time alone.
+    """
     _, harness = make()
-    harness.setInput("power_command", -1.0)
+    harness.set_input("power_command", -1.0)
     harness.advanceTick()
     assert harness.property("inputError")
     assert clock_ticks(harness) == harness.property("tick") == 0
@@ -248,7 +252,7 @@ def test_rejected_first_advance_does_not_tick_the_clock() -> None:
 def test_run_refuses_a_bad_first_draft() -> None:
     """Check Run does not start the clock on input that would fail."""
     _, harness = make()
-    harness.setInput("power_command", -1.0)
+    harness.set_input("power_command", -1.0)
     harness.setRunning(True)
     assert not harness.property("running")
     assert "nonnegative" in harness.property("inputError")
@@ -289,9 +293,9 @@ def test_no_drift_while_steps_keep_up() -> None:
     assert harness.sendInputs()
     for count in range(3 * harness_module.DRIFT_CHECK_TICKS):
         if count % 7 == 0:
-            harness.setInput("power_command", -1.0)
+            harness.set_input("power_command", -1.0)
             assert not harness.sendInputs()
-            harness.setInput("power_command", POWER_W)
+            harness.set_input("power_command", POWER_W)
         harness.advanceTick()
     assert clock_ticks(harness) == harness.property("tick")
     assert harness.property("driftTicks") == 0

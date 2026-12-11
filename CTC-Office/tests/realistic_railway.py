@@ -111,7 +111,8 @@ def clock(seconds: float) -> str:
             f"{seconds % 60:02d}")
 
 
-# ---------------------------------------------------------------- records
+# ----------------------------------------------------------------
+# records
 
 
 @dataclass(frozen=True)
@@ -130,13 +131,18 @@ class Overrun:
     suggested: tuple[int, int] | None
     # The CTC's authority for the train then: blocks, end, reason, at.
     ctc_authority: str
+    # It ran onto a switch the wayside had set against it, though the
+    # CTC asked for the switch to be set for it: the wayside moved the
+    # switch ahead of a moving train, then the CTC cut the authority.
+    wayside_threw: bool = False
 
     @property
     def past_ctc(self) -> bool:
         """Whether it ran past the CTC's own authority, not only past a
         wayside's cut of it (the CTC's suggestion for the block gave it
         at least one block more)."""
-        return self.suggested is None or self.suggested[1] < 1
+        return not self.wayside_threw and (
+            self.suggested is None or self.suggested[1] < 1)
 
     def __str__(self) -> str:
         return (f"{clock(self.time_s)} {self.train_id} {self.from_block}"
@@ -150,10 +156,10 @@ class Freeze:
     """Two trains standing in neighbouring blocks. The CTC never lets
     that happen (``keep_gap``: one empty block between trains), so one
     of them has run past its authority; and a wayside holds a train with
-    an occupied neighbour (Red's ``AUTH_n``; Green's ``AUTH_n`` holds one
-    whose next block is occupied), so neither may move again. ``why_a``
-    and ``why_b`` say what held each when it was found: the CTC's
-    authority, and whether the wayside zeroed its suggestion."""
+    an occupied neighbour (Red's ``AUTH_n``; Green's ``AUTH_n`` holds
+    one whose next block is occupied), so neither may move again.
+    ``why_a`` and ``why_b`` say what held each when it was found: the
+    CTC's authority, and whether the wayside zeroed its suggestion."""
 
     start_s: float
     train_a: str
@@ -190,6 +196,7 @@ class Wait:
 
 @dataclass
 class Train:
+    """Track a test train as it moves through the simulated network."""
     train_id: str
     block: str
     came_from: str          # a block, or YARD
@@ -200,8 +207,14 @@ class Train:
     stood_why: str = ""
 
 
+#: How far over a block's posted limit a train may enter it before it
+#: counts as over the limit: the railway steps every 0.1 s.
+OVERSPEED_TOLERANCE_MPS = 0.5
+
+
 @dataclass
 class Result:
+    """Collect arrival and timing results for a simulated service."""
     line: str
     reaction_s: float
     controller: str = "lookahead"
@@ -215,8 +228,13 @@ class Result:
     freezes: list[Freeze] = field(default_factory=list)
     waits: list[Wait] = field(default_factory=list)
     collisions: list[str] = field(default_factory=list)
+    # Trains that entered a block over its posted limit (SCRUM-141).
+    overspeeds: list[str] = field(default_factory=list)
     misroutes: list[str] = field(default_factory=list)
     trailed: list[str] = field(default_factory=list)
+    # Run-throughs of a switch the wayside set against the CTC's request
+    # for that train (Track Controller SW loop guard, 2026-12-10).
+    trailed_by_wayside: list[str] = field(default_factory=list)
     # What the railway could not follow: a train run into the yard or a
     # dead end, the CTC following a train somewhere else.
     anomalies: list[str] = field(default_factory=list)
@@ -227,12 +245,15 @@ class Result:
 
     @property
     def clock(self) -> str:
+        """Return the clock value used by the railway fixture."""
         return clock(SIMULATION_START_S + self.end_s)
 
     def longest_waits(self, count: int = 5) -> list[Wait]:
+        """Return the longest waits observed in the test run."""
         return sorted(self.waits, key=lambda w: -w.seconds)[:count]
 
     def summary(self) -> str:
+        """Summarize the recorded railway run."""
         lines = [f"{self.line} ({self.controller} controller, reaction "
                  f"{self.reaction_s} s): "
                  + (f"done at {self.clock}" if self.finished
@@ -245,6 +266,8 @@ class Result:
         lines += [f"  collision {c}" for c in self.collisions]
         lines += [f"  misroute {m}" for m in self.misroutes[:10]]
         lines += [f"  trailed {t}" for t in self.trailed[:10]]
+        lines += [f"  trailed (wayside) {t}"
+                  for t in self.trailed_by_wayside[:10]]
         lines += [f"  anomaly {a}" for a in self.anomalies[:10]]
         lines += [f"  wait {w}" for w in self.longest_waits()]
         if self.deadlock:
@@ -253,7 +276,8 @@ class Result:
         return "\n".join(lines)
 
 
-# ---------------------------------------------------------------- waysides
+# ----------------------------------------------------------------
+# waysides
 
 
 class _Wayside:
@@ -274,6 +298,7 @@ class _Wayside:
     def step(self, dt: float, time_s: float, out: CtcOutputs,
              occupied: set[str], switches: dict[str, str]
              ) -> tuple[dict[str, tuple[int, int]], dict[str, str]]:
+        """Advance the fixture by one step."""
         tc = out.track_controller
         key = (tuple(sorted(self._merged(out).items())),
                tuple(sorted((b.line, b.block_id) for b in tc.closed_blocks)),
@@ -310,7 +335,8 @@ class _Wayside:
 
 
 class RedHwWayside(_Wayside):
-    """The HW Track Controller with the three Red integration programs."""
+    """The HW Track Controller with the three Red integration
+    programs."""
 
     line = "Red"
 
@@ -413,7 +439,8 @@ class GreenSwWayside(_Wayside):
         return circuits, commands
 
 
-# ---------------------------------------------------------------- railway
+# ----------------------------------------------------------------
+# railway
 
 
 class RealisticRailway:
@@ -460,6 +487,8 @@ class RealisticRailway:
         self._tm_id = dict(self._tm)
         self.lengths = {n: self.layout.blocks[tm].length_m
                         for n, tm in self._tm.items()}
+        self.limits = {n: self.layout.blocks[tm].speed_limit_mps
+                       for n, tm in self._tm.items()}
         self._rate = {n: brake(n) for n in self._tm}
         self._brake = self._rate.__getitem__
         self._ahead_cache: dict[tuple, tuple[list[str], float]] = {}
@@ -495,6 +524,7 @@ class RealisticRailway:
     # -- the loop ----------------------------------------------------
 
     def run(self, max_s: float = 8 * 3600) -> Result:
+        """Execute the fixture and collect its results."""
         result = self.result
         for plan in self.ctc._auto.plans:
             if plan.line == self.line:
@@ -523,6 +553,7 @@ class RealisticRailway:
         return result
 
     def tick(self) -> None:
+        """Advance the railway scenario by one simulated tick."""
         self.now += self.dt
         report = (frozenset(t.block for t in self.trains.values()),
                   tuple(sorted(self.switches.items())))
@@ -574,6 +605,9 @@ class RealisticRailway:
                         if a.line == self.line}
         occupied = {t.block for t in self.trains.values()}
         self.suggested = self.wayside._merged(out)
+        self.requests = {c.switch_id: c.position
+                         for c in out.track_controller.route_requests
+                         if c.line == self.line}
         self.circuits, commands = self.wayside.step(
             max(dt, 1e-3), self._t(), out, occupied, dict(self.switches))
         for switch_id, position in commands.items():
@@ -726,8 +760,8 @@ class RealisticRailway:
         else:
             target = self._stop_speed(train, auth, float(speed_cmd))
         if v > target + 1e-6:
-            # The brake comes on ``reaction_s`` after it is first wanted;
-            # this tick runs from ``now - dt``.
+            # The brake comes on ``reaction_s`` after it is first
+            # wanted; this tick runs from ``now - dt``.
             if train.brake_wanted_since is None:
                 train.brake_wanted_since = self.now - self.dt
             if (self.now - self.dt - train.brake_wanted_since
@@ -756,17 +790,7 @@ class RealisticRailway:
             train.pos_m = self.lengths[here]
             train.speed_mps = 0.0
             return False
-        if circuit[1] < 1:
-            self.result.overruns.append(Overrun(
-                self._t(), train.train_id, here, nxt, train.speed_mps,
-                circuit, self.suggested.get(here),
-                self._authority_text.get(train.train_id, "none")))
-        limit = getattr(self, "_limits", {}).get(train.train_id)
-        if limit is not None and len(limit.route) > 1 \
-                and limit.route[0] == here and limit.route[1] != nxt:
-            self.result.misroutes.append(
-                f"{clock(self._t())} {train.train_id} {here}->{nxt}, "
-                f"routed to {limit.route[1]}")
+        trail = None
         switch = self._legs.get(self._tm[nxt])
         if switch is not None:
             legs = {switch.normal_block_id: "normal",
@@ -776,10 +800,33 @@ class RealisticRailway:
                 switch_id = next(s for s, p in self._points.items()
                                  if p == self._tm[nxt])
                 if self.switches[switch_id] != legs[tm_here]:
-                    self.result.trailed.append(
+                    asked = getattr(self, "requests", {}).get(switch_id)
+                    trail = (
                         f"{clock(self._t())} {train.train_id} {here}->{nxt}"
                         f" through switch {switch_id} set "
-                        f"{self.switches[switch_id]}")
+                        f"{self.switches[switch_id]}",
+                        asked == legs[tm_here])
+        if trail is not None:
+            (self.result.trailed_by_wayside if trail[1]
+             else self.result.trailed).append(trail[0])
+        if circuit[1] < 1:
+            self.result.overruns.append(Overrun(
+                self._t(), train.train_id, here, nxt, train.speed_mps,
+                circuit, self.suggested.get(here),
+                self._authority_text.get(train.train_id, "none"),
+                wayside_threw=trail is not None and trail[1]))
+        limit = getattr(self, "_limits", {}).get(train.train_id)
+        if limit is not None and len(limit.route) > 1 \
+                and limit.route[0] == here and limit.route[1] != nxt:
+            self.result.misroutes.append(
+                f"{clock(self._t())} {train.train_id} {here}->{nxt}, "
+                f"routed to {limit.route[1]}")
+        # Over the posted limit on entering, beyond what one step of the
+        # railway's own rounding can carry it.
+        if train.speed_mps > self.limits[nxt] + OVERSPEED_TOLERANCE_MPS:
+            self.result.overspeeds.append(
+                f"{clock(self._t())} {train.train_id} {here}->{nxt} at "
+                f"{train.speed_mps:.1f} m/s, limit {self.limits[nxt]:.2f}")
         for other in self.trains.values():
             if other is not train and other.block == nxt:
                 self.result.collisions.append(
@@ -858,7 +905,8 @@ class RealisticRailway:
 
     def _describe(self) -> list[str]:
         """What every train on the line is doing, and waiting for."""
-        lines = [f"nothing moved since {clock(SIMULATION_START_S + self._last_progress)}"]
+        since = clock(SIMULATION_START_S + self._last_progress)
+        lines = [f"nothing moved since {since}"]
         runs = {r.train_id: r for r in self._snap.scheduled_runs}
         for train in sorted(self.trains.values(),
                             key=lambda t: int(t.train_id[1:])):

@@ -84,9 +84,9 @@ class LinkError(Exception):
     """The Train Model could not be reached or failed to answer."""
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Interface types on the wire
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def _beacon(data: Mapping[str, Any] | None) -> Beacon | None:
     return None if data is None else Beacon(**data)
@@ -163,9 +163,9 @@ def _lines(socket: QLocalSocket) -> list[bytes]:
     return lines
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The roster
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def next_train_id(ids: Collection[str]) -> str:
     """The ID a new test train takes: one past the highest ``T-n``."""
@@ -223,15 +223,15 @@ class _FleetWatcher(QObject):
         self.changed.emit()
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Test UI side
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class LocalLink(QObject):
     """The link with the Train Model in the same process. For tests."""
 
-    outputsChanged = Signal()
-    connectedChanged = Signal()
+    outputsChanged = Signal()  # noqa: N815
+    connectedChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -286,8 +286,8 @@ class SocketLink(QObject):
     raises :class:`LinkError` and the link keeps trying to connect.
     """
 
-    outputsChanged = Signal()
-    connectedChanged = Signal()
+    outputsChanged = Signal()  # noqa: N815
+    connectedChanged = Signal()  # noqa: N815
 
     def __init__(
         self, name: str = SERVER_NAME, parent: QObject | None = None
@@ -425,12 +425,13 @@ def _error_from_wire(reply: Mapping[str, Any]) -> Exception:
     return LinkError(message)
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Train Model side
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class TestLinkServer(QObject):
-    """Serves the Train Model's trains to test UIs over a local socket."""
+    """Serves the Train Model's trains to test UIs over a local socket.
+    """
 
     __test__ = False  # not a pytest test class
 
@@ -453,7 +454,8 @@ class TestLinkServer(QObject):
         _FleetWatcher(self._fleet, self).changed.connect(self._push)
 
     def listen(self) -> bool:
-        """Listen, unless another Train Model already serves the name."""
+        """Listen, unless another Train Model already serves the name.
+        """
         probe = QLocalSocket()
         probe.connectToServer(self._name)
         if probe.waitForConnected(200):

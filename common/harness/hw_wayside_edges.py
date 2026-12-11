@@ -65,7 +65,8 @@ def track_model_to_track_controller(
     return result
 
 
-def _sw_outputs(outputs: Mapping[str, Any]) -> dict[str, Any]:
+def sw_outputs(outputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the HW variant's outputs in the SW variant's JSON form."""
     fields = {"track_circuits": None, "switch_commands": "position",
               "crossing_commands": "active", "signal_commands": "aspect"}
     model = {}
@@ -92,10 +93,10 @@ def track_controller_to_track_model(
 ) -> dict[str, Any]:
     """Translate encoded HW outputs into the Track Model's commands."""
     return sw.track_controller_to_track_model(
-        _sw_outputs(outputs), names, devices
+        sw_outputs(outputs), names, devices
     )
 
 
 def track_controller_to_ctc(outputs: Mapping[str, Any]) -> dict[str, Any]:
     """Translate HW reports, preserving line, readiness and reason."""
-    return sw.track_controller_to_ctc(_sw_outputs(outputs))
+    return sw.track_controller_to_ctc(sw_outputs(outputs))

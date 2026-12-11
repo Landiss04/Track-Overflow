@@ -16,6 +16,8 @@ from track_ctrl.qtenv import add_qt_dll_directory
 # Must run before the QML engine is built; see track_ctrl/qtenv.py.
 add_qt_dll_directory()
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
 from PySide6.QtCore import QUrl  # noqa: E402  must follow the DLL fix
 from PySide6.QtGui import QFont, QGuiApplication, QWindow  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
@@ -23,6 +25,7 @@ from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from track_ctrl.link import StimulusServer  # noqa: E402
 from track_ctrl.state import TrackControllerState  # noqa: E402
 from track_ctrl.theme import build_theme  # noqa: E402
+from ui.app_icon import install_app_icon  # noqa: E402
 from ui.aspect_lock import install_window_scaling  # noqa: E402
 
 _MAIN_QML = Path(__file__).resolve().parent / "ui" / "Main.qml"
@@ -39,7 +42,8 @@ def main() -> int:
     options, qt_arguments = parser.parse_known_args()
 
     app = QGuiApplication([sys.argv[0], *qt_arguments])
-    app.setApplicationName("Track Controller")
+    app.setApplicationName("Track Controller SW")
+    install_app_icon(app, "track-controller-sw")
 
     theme = build_theme()
     font = QFont()

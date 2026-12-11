@@ -1,4 +1,6 @@
-"""Fleet/core/state display proxies for the unchanged Train console backend."""
+"""Fleet/core/state display proxies for the unchanged Train console
+backend.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +11,9 @@ from train_ctrl.constants import CLOCK_START_S
 
 
 class RemoteState:
-    """Intercept the console's direct state assignments as ordered ACTIONs."""
+    """Intercept the console's direct state assignments as ordered
+    ACTIONs.
+    """
 
     def __init__(self, core: RemoteTrainCore) -> None:
         object.__setattr__(self, "_core", core)
@@ -25,7 +29,8 @@ class RemoteState:
 
 
 class RemoteTrainCore:
-    """An unstepped display mirror; control methods run only on the Pi."""
+    """An unstepped display mirror; control methods run only on the Pi.
+    """
 
     def __init__(self, train_id: str, relay: HardwareRelay) -> None:
         from train_ctrl.control import ControllerCore
@@ -60,6 +65,9 @@ class RemoteTrainCore:
         )
 
     def update(self, entry: dict[str, Any]) -> None:
+        """Copy the received train and core state into the display
+        mirror.
+        """
         for key, value in entry["state"].items():
             setattr(self._mirror.state, key, value)
         for key, value in entry["core"].items():
@@ -90,9 +98,11 @@ class RemoteTrainFleet:
             self._cores[key].update(entry)
 
     def ids(self) -> list[str]:
+        """Return the IDs currently in the mirrored train roster."""
         return list(self._cores)
 
     def get(self, train_id: str) -> RemoteTrainCore:
+        """Return the mirrored core for the requested train."""
         return self._cores[train_id]
 
     def __contains__(self, train_id: object) -> bool:

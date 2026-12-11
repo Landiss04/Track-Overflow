@@ -31,7 +31,7 @@ from common.harness.modules import (  # noqa: E402
     TRAIN_CONTROLLER_SW,
     TRAIN_MODEL,
 )
-from common.harness.roster import Roster  # noqa: E402
+from common.harness.roster import HW, SW, Roster  # noqa: E402
 from common.harness.track_devices import (  # noqa: E402
     LAYOUT_FILES,
     SwitchPlace,
@@ -108,6 +108,7 @@ class TrainEdgesTest(unittest.TestCase):
     """Each field lands where the other module reads it."""
 
     def test_commands_to_the_train_model(self) -> None:
+        """Check commands to the train model."""
         mapped = train_controller_to_train_model(commands())
         self.assertEqual(mapped, {
             "power_cmd_w": 1200.0,
@@ -122,6 +123,7 @@ class TrainEdgesTest(unittest.TestCase):
         })
 
     def test_report_to_the_train_controller(self) -> None:
+        """Check report to the train controller."""
         self.assertEqual(train_model_to_train_controller(report()), {
             "actual_speed": 4.5,
             "commanded_speed": 12.5,
@@ -136,6 +138,7 @@ class TrainEdgesTest(unittest.TestCase):
     def test_a_null_track_signal_reaches_the_controller(self) -> None:
         # Pickup failure: the Train Model sends null, and the Train
         # Controller reads it as one.
+        """Check a null track signal reaches the controller."""
         mapped = train_model_to_train_controller(report(
             commanded_speed_mps=None, authority_blocks=None))
         self.assertEqual(
@@ -143,6 +146,7 @@ class TrainEdgesTest(unittest.TestCase):
             (None, None))
 
     def test_a_beacon_is_passed_on_while_reported(self) -> None:
+        """Check a beacon is passed on while reported."""
         mapped = train_model_to_train_controller(report(beacon={
             "station_name": "GLENBURY",
             "platform_side": "R",
@@ -155,12 +159,14 @@ class TrainEdgesTest(unittest.TestCase):
         )
 
     def test_a_missing_field_is_an_error(self) -> None:
+        """Check a missing field is an error."""
         broken = commands()
         del broken["power_w"]
         with self.assertRaises(KeyError):
             train_controller_to_train_model(broken)
 
     def test_inert_commands_hold_the_train(self) -> None:
+        """Check inert commands hold the train."""
         self.assertEqual(INERT_COMMANDS["power_cmd_w"], 0.0)
         self.assertTrue(INERT_COMMANDS["service_brake"])
         self.assertFalse(INERT_COMMANDS["door_left_open"])
@@ -191,6 +197,7 @@ class RosterTest(unittest.TestCase):
         )
 
     def test_release_and_retire(self) -> None:
+        """Check release and retire."""
         events = self.apply(released=[("G1", "Green"), ("R1", "Red")])
         self.assertEqual(
             [entry.train_id for entry in self.roster], ["G1", "R1"]
@@ -202,7 +209,44 @@ class RosterTest(unittest.TestCase):
                          [("harness", "TRAIN_REMOVED", "G1")])
         self.assertEqual([entry.train_id for entry in self.roster], ["R1"])
 
+    def controllers(self) -> dict[str, str]:
+        """Each train in service and the variant that drives it."""
+        return {e.train_id: e.controller for e in self.roster}
+
+    def test_the_first_train_is_hw_and_the_rest_sw(self) -> None:
+        """Check the first train is hardware and the rest software."""
+        self.apply(released=[("G1", "Green")])
+        self.apply(released=[("R1", "Red")])
+        self.apply(released=[("G2", "Green")])
+        self.assertEqual(self.controllers(),
+                         {"G1": HW, "R1": SW, "G2": SW})
+
+    def test_two_releases_in_one_tick_give_hw_then_sw(self) -> None:
+        """Check two releases in one tick give hardware then software.
+        """
+        self.apply(released=[("R1", "Red"), ("G1", "Green")])
+        self.assertEqual(self.controllers(), {"R1": HW, "G1": SW})
+
+    def test_the_next_release_after_the_hw_train_retires_is_hw(
+        self,
+    ) -> None:
+        """Check the next release after the hardware train retires is
+        hardware.
+        """
+        self.apply(released=[("G1", "Green"), ("G2", "Green")])
+        self.apply(retired=["G2"])
+        # An SW train retiring frees nothing.
+        self.apply(released=[("R1", "Red")])
+        self.assertEqual(self.controllers(), {"G1": HW, "R1": SW})
+        self.apply(retired=["G1"])
+        # The very next release is HW, on either line.
+        self.apply(released=[("R2", "Red")])
+        self.apply(released=[("G3", "Green")])
+        self.assertEqual(self.controllers(),
+                         {"R1": SW, "R2": HW, "G3": SW})
+
     def test_bad_events_are_refused_and_logged(self) -> None:
+        """Check bad events are refused and logged."""
         self.apply(released=[("G1", "Green")])
         events = self.apply(
             released=[
@@ -220,6 +264,7 @@ class RosterTest(unittest.TestCase):
         self.assertEqual(len(self.roster), 1)
 
     def test_events_that_are_not_lists_are_refused(self) -> None:
+        """Check events that are not lists are refused."""
         events = self.roster.apply(
             {"new_trains": {"train_id": "G1"}}, SIM_TIME_S
         )
@@ -227,6 +272,7 @@ class RosterTest(unittest.TestCase):
         self.assertEqual(len(self.roster), 0)
 
     def test_no_events_is_no_change(self) -> None:
+        """Check no events is no change."""
         self.assertEqual(self.roster.apply({}, SIM_TIME_S), [])
 
 
@@ -293,6 +339,7 @@ class TrackEdgesTest(unittest.TestCase):
         self.names.learn(TRACK_MODEL_BLOCKS)
 
     def test_block_names_both_ways(self) -> None:
+        """Check block names both ways."""
         self.assertEqual(
             self.names.track_model_name("Green", "63"), "GREEN K-63"
         )
@@ -304,10 +351,12 @@ class TrackEdgesTest(unittest.TestCase):
             self.names.track_model_name("Green", "1")
 
     def test_no_names_before_the_track_model_reports(self) -> None:
+        """Check no names before the track model reports."""
         self.assertFalse(BlockNames())
         self.assertTrue(self.names)
 
     def test_report_to_the_track_model(self) -> None:
+        """Check report to the track model."""
         mapped = train_model_to_track_model(
             {"track": track_outputs(), "controller": report()},
             "Green", self.names,
@@ -322,6 +371,7 @@ class TrackEdgesTest(unittest.TestCase):
         })
 
     def test_doors_open_means_either_door(self) -> None:
+        """Check doors open means either door."""
         for left, right, either in (
             (False, False, False), (True, False, True), (False, True, True),
         ):
@@ -333,6 +383,7 @@ class TrackEdgesTest(unittest.TestCase):
             self.assertIs(mapped["doors_open"], either)
 
     def test_feed_to_the_train_model(self) -> None:
+        """Check feed to the train model."""
         mapped = track_model_to_train_model(feed(), self.names)
         self.assertEqual(mapped["track_info"]["block_id"], "64")
         self.assertEqual(mapped["track_signal"], {
@@ -346,6 +397,7 @@ class TrackEdgesTest(unittest.TestCase):
 
     def test_a_beacon_passes_unchanged_even_when_malformed(self) -> None:
         # The Train Model checks it, and rejects only that train.
+        """Check a beacon passes unchanged even when malformed."""
         for changes in (
             {}, {"platform_side": "LR"}, {"platform_side": None},
             {"underground": "false"}, {"station_name": "S" * 120},
@@ -357,6 +409,7 @@ class TrackEdgesTest(unittest.TestCase):
             self.assertEqual(mapped["beacon"], beacon)
 
     def test_a_new_train_is_placed_at_rest(self) -> None:
+        """Check a new train is placed at rest."""
         placed = placement_report("GREEN K-63")
         self.assertEqual(placed["block_id"], "GREEN K-63")
         self.assertEqual(placed["offset_m"], 0.0)
@@ -412,6 +465,7 @@ def wayside_outputs(
             "sent_at_s": SIM_TIME_S,
             "ready": ready,
             "reason": "" if ready else "no PLC program",
+            "program": "0123456789ab" if ready else "",
             "blocks": [
                 {"block": _green(number), "value": {
                     "occupied": number in occupied,
@@ -441,6 +495,7 @@ class TrackDevicesTest(unittest.TestCase):
         cls.devices = TrackDevices.load()
 
     def test_the_green_switches(self) -> None:
+        """Check the green switches."""
         self.assertEqual(
             [(place.switch_id, place.point, place.light)
              for place in self.devices.places("Green")],
@@ -448,6 +503,7 @@ class TrackDevicesTest(unittest.TestCase):
         )
 
     def test_lookups_by_each_name(self) -> None:
+        """Check lookups by each name."""
         place = SwitchPlace("Green", "62", "63", "63")
         self.assertEqual(self.devices.by_switch("Green", "62"), place)
         self.assertEqual(self.devices.by_point("Green", "63"), place)
@@ -456,6 +512,7 @@ class TrackDevicesTest(unittest.TestCase):
             self.devices.by_switch("Red", "62")
 
     def test_the_track_model_reads_the_same_points_and_lights(self) -> None:
+        """Check the track model reads the same points and lights."""
         from track_model.layout import load_layout
 
         for line, file_name in LAYOUT_FILES.items():
@@ -479,6 +536,7 @@ class TrackDevicesTest(unittest.TestCase):
     def test_the_track_controller_reads_the_same_ids_and_points(
         self,
     ) -> None:
+        """Check the track controller reads the same IDs and points."""
         from track_ctrl.layout import load_layout_file
 
         for line, file_name in LAYOUT_FILES.items():
@@ -491,6 +549,7 @@ class TrackDevicesTest(unittest.TestCase):
             )
 
     def test_a_switch_it_cannot_read_is_refused(self) -> None:
+        """Check a switch it cannot read is refused."""
         with self.assertRaises(ValueError):
             switch_places({"line": "Green", "blocks": [
                 {"block_number": 1, "next_blocks": [2],
@@ -513,6 +572,7 @@ class WaysideEdgesTest(unittest.TestCase):
         self.names.learn(TRACK_MODEL_BLOCKS)
 
     def test_suggestions_by_block_without_the_train(self) -> None:
+        """Check suggestions by block without the train."""
         mapped = ctc_to_track_controller({"track_controller": {
             "suggestions": [
                 suggestion("63", 12, 2),
@@ -545,6 +605,9 @@ class WaysideEdgesTest(unittest.TestCase):
     def test_a_route_request_has_its_own_field_and_is_never_a_command(
         self,
     ) -> None:
+        """Check a route request has its own field and is never a
+        command.
+        """
         sent = {"track_controller": {
             "suggestions": [],
             "closed_blocks": [],
@@ -568,7 +631,8 @@ class WaysideEdgesTest(unittest.TestCase):
             {"line": "Red", "switch_id": "15", "position": "reverse"},
         ])
         self.assertEqual(hw["switch_commands"], [])
-        # A request is not filtered against a command for the same switch.
+        # A request is not filtered against a command for the same
+        # switch.
         both = {"track_controller": {**sent["track_controller"],
                 "switch_commands": [{"line": "Green", "switch_id": "76",
                                      "position": "reverse"}]}}
@@ -577,6 +641,7 @@ class WaysideEdgesTest(unittest.TestCase):
         self.assertEqual(len(mapped["switch_commands"]), 1)
 
     def test_a_ctc_that_sends_no_requests_maps_to_none(self) -> None:
+        """Check a CTC that sends no requests maps to none."""
         mapped = ctc_to_track_controller({"track_controller": {
             "suggestions": [], "closed_blocks": [], "switch_commands": [],
         }}, "Green")
@@ -585,6 +650,8 @@ class WaysideEdgesTest(unittest.TestCase):
     def test_two_suggestions_for_one_block_take_the_lower_of_each(
         self,
     ) -> None:
+        """Check two suggestions for one block take the lower of each.
+        """
         mapped = ctc_to_track_controller({"track_controller": {
             "suggestions": [
                 suggestion("64", 12, 1),
@@ -601,6 +668,7 @@ class WaysideEdgesTest(unittest.TestCase):
     def test_the_track_models_read_back_by_the_controllers_names(
         self,
     ) -> None:
+        """Check the track models read back by the controllers names."""
         mapped = track_model_to_track_controller({"controller": {
             "block_occupancy": {
                 "GREEN K-63": True, "GREEN K-64": False, "RED C-9": True,
@@ -623,6 +691,7 @@ class WaysideEdgesTest(unittest.TestCase):
         })
 
     def test_commands_to_the_track_model_by_its_names(self) -> None:
+        """Check commands to the track model by its names."""
         mapped = track_controller_to_track_model(wayside_outputs(
             circuits={"63": (12, 2), "64": (12, 1)},
             switches={"62": "normal"},
@@ -640,6 +709,7 @@ class WaysideEdgesTest(unittest.TestCase):
         self.assertIsInstance(speed, float)
 
     def test_a_switch_no_layout_lists_is_an_error(self) -> None:
+        """Check a switch no layout lists is an error."""
         with self.assertRaises(KeyError):
             track_controller_to_track_model(
                 wayside_outputs(switches={"63": "normal"}),
@@ -647,6 +717,7 @@ class WaysideEdgesTest(unittest.TestCase):
             )
 
     def test_reports_to_the_ctc_office(self) -> None:
+        """Check reports to the CTC office."""
         mapped = track_controller_to_ctc(
             wayside_outputs(ready=False, occupied=("64",))
         )
@@ -666,8 +737,36 @@ class WaysideEdgesTest(unittest.TestCase):
         self.assertEqual(mapped["crossings"], [
             {"line": "Green", "crossing_id": "65", "state": "active"},
         ])
+        # The aspect the light shows, upper-cased, named by its switch.
+        self.assertEqual(mapped["signals"], [
+            {"line": "Green", "signal_id": "62", "aspect": "RED"},
+        ])
+
+    def test_every_aspect_reaches_the_ctc_office_and_none_is_left_out(
+        self,
+    ) -> None:
+        """Check every aspect reaches the CTC office and none is left
+        out.
+        """
+        for aspect in ("red", "yellow", "green", "super_green"):
+            with self.subTest(aspect=aspect):
+                outputs = wayside_outputs()
+                for entry in outputs["ctc_reports"][0]["blocks"]:
+                    if entry["value"]["signal_aspect"] is not None:
+                        entry["value"]["signal_aspect"] = aspect
+                self.assertEqual(
+                    track_controller_to_ctc(outputs)["signals"],
+                    [{"line": "Green", "signal_id": "62",
+                      "aspect": aspect.upper()}],
+                )
+        # A light with no read-back is not reported.
+        outputs = wayside_outputs()
+        for entry in outputs["ctc_reports"][0]["blocks"]:
+            entry["value"]["signal_aspect"] = None
+        self.assertEqual(track_controller_to_ctc(outputs)["signals"], [])
 
     def test_a_line_is_ready_once_every_wayside_on_it_is(self) -> None:
+        """Check a line is ready once every wayside on it is."""
         def wayside(line: str, ready: bool) -> dict[str, Any]:
             return {"wayside_id": "X", "line": line, "ready": ready,
                     "reason": ""}
@@ -686,6 +785,7 @@ class CtcEdgesTest(unittest.TestCase):
     """Into the CTC Office: every Track Controller, and ticket sales."""
 
     def test_reports_of_both_track_controllers_are_joined(self) -> None:
+        """Check reports of both track controllers are joined."""
         green = track_controller_to_ctc(wayside_outputs(occupied=("64",)))
         red = {
             "occupancy": [{"line": "Red", "block_id": "9",
@@ -693,20 +793,24 @@ class CtcEdgesTest(unittest.TestCase):
             "switches": [],
             "crossings": [{"line": "Red", "crossing_id": "11",
                            "state": "inactive"}],
+            "signals": [{"line": "Red", "signal_id": "9",
+                         "aspect": "SUPER_GREEN"}],
             "waysides": [{"wayside_id": "RTC-01", "line": "Red",
                           "ready": False, "reason": "no PLC program"}],
         }
         merged = merge_ctc_inputs([green, red])
-        for field in ("occupancy", "switches", "crossings", "waysides"):
+        for field in ("occupancy", "switches", "crossings", "signals",
+                      "waysides"):
             self.assertEqual(merged[field], green[field] + red[field])
         self.assertTrue(line_ready(merged["waysides"], "Green"))
         self.assertFalse(line_ready(merged["waysides"], "Red"))
         self.assertEqual(merge_ctc_inputs([]), {
             "occupancy": [], "switches": [], "crossings": [],
-            "waysides": [],
+            "signals": [], "waysides": [],
         })
 
     def test_ticket_sales_leave_out_stations_that_sold_none(self) -> None:
+        """Check ticket sales leave out stations that sold none."""
         self.assertEqual(
             track_model_to_ctc({"ctc": {"tickets_sold_now": {
                 "GLENBURY": 0, "DORMONT": 4,
@@ -722,6 +826,7 @@ class CtcEdgesTest(unittest.TestCase):
             track_model_to_ctc({})
 
     def test_unsent_sales_wait_and_add_up(self) -> None:
+        """Check unsent sales wait and add up."""
         sales = TicketSales()
         sales.add({"ctc": {"tickets_sold_now": {"DORMONT": 1}}})
         self.assertEqual(sales.send(), {"DORMONT": 1})
@@ -745,9 +850,11 @@ class EdgeContractTest(unittest.TestCase):
         self.devices = TrackDevices.load()
 
     def test_the_track_controller_takes_its_inputs(self) -> None:
+        """Check the track controller takes its inputs."""
         from track_ctrl.wire import inputs_from_wire, outputs_from_wire
 
-        # The helper is a Track Controller's outputs, as its wire has it.
+        # The helper is a Track Controller's outputs, as its wire has
+        # it.
         outputs_from_wire(wayside_outputs(
             circuits={"63": (12, 2)}, switches={"62": "normal"},
             lights={"62": "green"},
@@ -771,6 +878,7 @@ class EdgeContractTest(unittest.TestCase):
         self.assertEqual(len(inputs.track_model.occupied_blocks), 1)
 
     def test_the_track_model_takes_its_commands(self) -> None:
+        """Check the track model takes its commands."""
         from track_model.wire import decode_inputs
 
         commands = track_controller_to_track_model(wayside_outputs(
@@ -784,6 +892,7 @@ class EdgeContractTest(unittest.TestCase):
                          {"GREEN K-63": 2})
 
     def test_the_ctc_office_takes_its_input(self) -> None:
+        """Check the CTC office takes its input."""
         sys.path.insert(0, str(_REPO / "CTC-Office"))
         try:
             from ctc.wire import inputs_from_wire
@@ -802,6 +911,7 @@ class EdgeContractTest(unittest.TestCase):
         # Every station the Track Model sells at is one the CTC Office
         # knows: it refuses any other (R52), and no Blue Line station
         # reaches it (R67).
+        """Check the CTC office takes the track models sales."""
         from track_model.interface import TrackConfig
         from track_model.model import TrackModel
         from track_model.module_process import layout_paths
@@ -815,8 +925,13 @@ class EdgeContractTest(unittest.TestCase):
             sys.path.remove(str(_REPO / "CTC-Office"))
         model = TrackModel(TrackConfig(layout_paths(),
                                        tickets_per_minute=600.0))
+        # Ticket demand on each line opens when its first train appears.
+        trains = {
+            "G1": placement_report("GREEN K-63"),
+            "R1": placement_report("RED C-9"),
+        }
         outputs = encode_outputs(model.step(DT_S, decode_inputs(
-            {"controller": {}, "trains": {}}, SIM_TIME_S
+            {"controller": {}, "trains": trains}, SIM_TIME_S
         )))
         sales = TicketSales()
         sales.add(json.loads(json.dumps(outputs)))
@@ -857,12 +972,14 @@ class SystemEdgesTest(unittest.TestCase):
         )
 
     def test_release_is_logged(self) -> None:
+        """Check release is logged."""
         self.assertEqual(
             [event[1:] for event in self.events],
             [("TRAIN_ADDED", "G1 on Green"), ("TRAIN_ADDED", "R1 on Red")],
         )
 
     def test_track_model_places_each_train_at_its_yard_exit(self) -> None:
+        """Check track model places each train at its yard exit."""
         inputs = self.inputs(TRACK_MODEL, {})
         self.assertEqual(inputs["trains"], {
             "G1": placement_report("GREEN K-63"),
@@ -872,6 +989,7 @@ class SystemEdgesTest(unittest.TestCase):
         self.assertEqual(inputs["controller"], {})
 
     def test_track_model_takes_the_train_models_report(self) -> None:
+        """Check track model takes the train models report."""
         trains = self.inputs(TRACK_MODEL, {TRAIN_MODEL: {"trains": {
             "G1": {"track": track_outputs(), "controller": report()},
             "R1": {"track": track_outputs(block_id=""),
@@ -885,6 +1003,7 @@ class SystemEdgesTest(unittest.TestCase):
     def test_track_model_takes_the_track_controllers_commands(
         self,
     ) -> None:
+        """Check track model takes the track controllers commands."""
         controller = self.inputs(TRACK_MODEL, {
             TRACK_CONTROLLER_SW: wayside_outputs(
                 circuits={"63": (12, 2)}, lights={"62": "green"}
@@ -899,6 +1018,7 @@ class SystemEdgesTest(unittest.TestCase):
     def test_track_controller_takes_the_track_models_read_back(
         self,
     ) -> None:
+        """Check track controller takes the track models read back."""
         self.assertEqual(self.inputs(TRACK_CONTROLLER_SW, {}), {
             "ctc": {"closed_blocks": [], "switch_commands": [],
                     "route_requests": [], "suggestions": []},
@@ -908,13 +1028,24 @@ class SystemEdgesTest(unittest.TestCase):
         inputs = self.inputs(TRACK_CONTROLLER_SW, {
             TRACK_MODEL: track_model_outputs(("GREEN K-64", "RED C-9")),
         })
-        self.assertEqual(inputs["track_model"]["occupied_blocks"],
-                         [_green("64")])
+        # Both lines: every Track Controller runs both.
+        self.assertEqual(
+            inputs["track_model"]["occupied_blocks"],
+            [_green("64"), {"line": "Red", "block_id": "9"}])
 
     def test_readiness_is_logged_as_it_changes(self) -> None:
+        """Check readiness is logged as it changes."""
         edges = SystemEdges()
 
         def complete(tick: int, fresh: dict[str, Any]) -> list[Any]:
+            for outputs in fresh.values():
+                if "ctc_reports" in outputs:
+                    # The line's two other waysides, ready throughout.
+                    outputs["ctc_reports"] += [
+                        {**wayside_outputs()["ctc_reports"][0],
+                         "wayside_id": wayside_id, "blocks": []}
+                        for wayside_id in ("GTC-01", "GTC-02")
+                    ]
             return edges.tick_completed(tick, SIM_TIME_S + tick * DT_S,
                                         fresh)
 
@@ -939,9 +1070,11 @@ class SystemEdgesTest(unittest.TestCase):
     def test_the_ctc_office_takes_the_track_controllers_reports(
         self,
     ) -> None:
+        """Check the CTC office takes the track controllers reports."""
         self.assertEqual(self.inputs(CTC_OFFICE, {}), {
             "track_controller": {"occupancy": [], "switches": [],
-                                 "crossings": [], "waysides": []},
+                                 "crossings": [], "signals": [],
+                                 "waysides": []},
             "track_model": {"ticket_sales": {}},
         })
         sent = wayside_outputs(occupied=("64",))
@@ -949,12 +1082,20 @@ class SystemEdgesTest(unittest.TestCase):
             TRACK_CONTROLLER_SW: sent,
             # The HW controller has not reported yet.
         })
-        self.assertEqual(inputs["track_controller"],
-                         track_controller_to_ctc(sent))
+        expected = track_controller_to_ctc(sent)
+        # The line is not ready by its one loaded wayside alone.
+        waysides = inputs["track_controller"].pop("waysides")
+        self.assertEqual(waysides[-1:], expected.pop("waysides"))
+        self.assertEqual(
+            [(each["wayside_id"], each["ready"]) for each in waysides],
+            [("GTC-01", False), ("GTC-02", False), ("GTC-03", True)])
+        self.assertEqual(inputs["track_controller"], expected)
 
     def test_the_track_controller_takes_the_ctc_offices_suggestions(
         self,
     ) -> None:
+        """Check the track controller takes the CTC offices suggestions.
+        """
         inputs = self.inputs(TRACK_CONTROLLER_SW, {CTC_OFFICE: {
             "track_controller": {
                 "suggestions": [suggestion("63", 12, 2),
@@ -975,6 +1116,7 @@ class SystemEdgesTest(unittest.TestCase):
         ])
 
     def test_each_ticket_sale_reaches_the_ctc_office_once(self) -> None:
+        """Check each ticket sale reaches the CTC office once."""
         def sold(**sales: int) -> dict[str, Any]:
             return {**track_model_outputs(),
                     "ctc": {"tickets_sold_now": sales}}
@@ -997,6 +1139,7 @@ class SystemEdgesTest(unittest.TestCase):
         self.assertEqual(sent(), {})
 
     def test_train_model_takes_a_train_once_fed(self) -> None:
+        """Check train model takes a train once fed."""
         self.assertEqual(self.inputs(TRAIN_MODEL, {})["trains"], {})
         trains = self.inputs(TRAIN_MODEL, {
             TRACK_MODEL: track_model_outputs(feeds={"G1": feed()}),
@@ -1009,33 +1152,48 @@ class SystemEdgesTest(unittest.TestCase):
                          "64")
 
     def test_train_model_gets_each_trains_commands(self) -> None:
+        # G1, released first, is the HW train; only its own Train
+        # Controller's commands count.
+        """Check train model gets each trains commands."""
+        trains = self.inputs(TRAIN_MODEL, {
+            TRACK_MODEL: track_model_outputs(feeds={"G1": feed()}),
+            TRAIN_CONTROLLER_HW: {"trains": {"G1": commands()}},
+        })["trains"]
+        self.assertEqual(trains["G1"]["controller"]["power_cmd_w"], 1200.0)
         trains = self.inputs(TRAIN_MODEL, {
             TRACK_MODEL: track_model_outputs(feeds={"G1": feed()}),
             TRAIN_CONTROLLER_SW: {"trains": {"G1": commands()}},
         })["trains"]
-        self.assertEqual(trains["G1"]["controller"]["power_cmd_w"], 1200.0)
+        self.assertEqual(trains["G1"]["controller"], dict(INERT_COMMANDS))
 
     def test_controller_takes_a_train_once_reported(self) -> None:
+        """Check controller takes a train once reported."""
         self.assertEqual(
             self.inputs(TRAIN_CONTROLLER_SW, {})["trains"], {}
         )
-        trains = self.inputs(TRAIN_CONTROLLER_SW, {
+        outputs = {
             TRAIN_MODEL: {"trains": {
                 "G1": {"controller": report(), "track": {}},
                 "R1": {"controller": report(), "track": {}},
             }},
             TRACK_MODEL: track_model_outputs(seen={"G1": "SUPER_GREEN"}),
-        })["trains"]
-        # Only the Green Line's train: the Red Line's goes to the HW.
+        }
+        # G1, released first, is the one HW train, on the Green Line;
+        # R1 is SW, on the Red.
+        trains = self.inputs(TRAIN_CONTROLLER_HW, outputs)["trains"]
         self.assertEqual(set(trains), {"G1"})
         self.assertEqual(trains["G1"]["line"], "Green")
         self.assertEqual(
             trains["G1"]["inputs"]["signal_light_ahead"], "SUPER_GREEN"
         )
         self.assertEqual(trains["G1"]["inputs"]["actual_speed"], 4.5)
+        trains = self.inputs(TRAIN_CONTROLLER_SW, outputs)["trains"]
+        self.assertEqual(set(trains), {"R1"})
+        self.assertEqual(trains["R1"]["line"], "Red")
 
     def test_no_light_is_sent_on_a_tick_none_is_seen(self) -> None:
-        trains = self.inputs(TRAIN_CONTROLLER_SW, {
+        """Check no light is sent on a tick none is seen."""
+        trains = self.inputs(TRAIN_CONTROLLER_HW, {
             TRAIN_MODEL: {"trains": {"G1": {"controller": report()}}},
             TRACK_MODEL: track_model_outputs(seen={"G1": None}),
         })["trains"]
@@ -1044,6 +1202,7 @@ class SystemEdgesTest(unittest.TestCase):
     def test_a_train_that_leaves_the_track_leaves_every_input(
         self,
     ) -> None:
+        """Check a train that leaves the track leaves every input."""
         self.complete({TRACK_MODEL: track_model_outputs(
             ("GREEN K-63",), feeds={"G1": feed()})})
         events = self.complete({TRACK_MODEL: track_model_outputs()})
@@ -1062,6 +1221,7 @@ class SystemEdgesTest(unittest.TestCase):
         )
 
     def test_explicit_stubs_get_producers_outputs_whole(self) -> None:
+        """Check explicit stubs get producers outputs whole."""
         outputs = {TRAIN_MODEL: {"tick": 1}, CTC_OFFICE: {"tick": 1}}
         self.assertEqual(
             SystemEdges(wired=()).inputs_for(
@@ -1071,6 +1231,7 @@ class SystemEdgesTest(unittest.TestCase):
         )
 
     def test_one_trains_rejection_is_logged_by_name(self) -> None:
+        """Check one trains rejection is logged by name."""
         events = self.complete({
             TRAIN_MODEL: {"trains": {}, "rejected": {"G1": "too fast"}},
         })
@@ -1079,6 +1240,7 @@ class SystemEdgesTest(unittest.TestCase):
         )
 
     def test_retired_trains_leave_every_input(self) -> None:
+        """Check retired trains leave every input."""
         self.complete({
             CTC_OFFICE: {"retired_trains": [{"train_id": "G1"}]},
         })

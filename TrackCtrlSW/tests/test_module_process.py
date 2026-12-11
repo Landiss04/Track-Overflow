@@ -13,6 +13,7 @@ Run from ``TrackCtrlSW``::
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -34,10 +35,13 @@ from track_ctrl.module_process import (  # noqa: E402
     CLOCK_IDLE_MS,
     TrackControllerProcess,
     green_line,
+    load_starters,
+    red_line,
 )
 from track_ctrl.state import TrackControllerState  # noqa: E402
 from track_ctrl.wire import outputs_from_wire  # noqa: E402
 from utils.module_link import TickRejectedError  # noqa: E402
+from utils.starter_programs import starter_program  # noqa: E402
 
 _APP = QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
 
@@ -75,7 +79,8 @@ def wire_inputs(**changes: Any) -> dict[str, Any]:
 
 
 def wait_for(condition: Callable[[], bool], timeout_s: float = 3.0) -> bool:
-    """Spin the event loop until ``condition`` holds or time runs out."""
+    """Spin the event loop until ``condition`` holds or time runs out.
+    """
     deadline = time.monotonic() + timeout_s
     while not condition() and time.monotonic() < deadline:
         _APP.processEvents()
@@ -112,15 +117,35 @@ class ProcessTest(unittest.TestCase):
                 outputs).track_model.track_circuits.items()
         }
 
-    def test_it_runs_the_green_line_alone(self) -> None:
-        system = self.state.system
-        self.assertEqual([line.key for line in system.lines], ["Green"])
+    def test_it_runs_both_lines_on_the_programs_both_variants_share(
+        self,
+    ) -> None:
+        """Check it runs both lines on the programs both variants share.
+        """
+        state = TrackControllerState(lines=(green_line(), red_line()))
+        self.addCleanup(state.deleteLater)
+        system = state.system
         self.assertEqual(
             system.wayside_ids,
-            ("GTC-01", "GTC-02", "GTC-03", "GTC-04", "GTC-05", "GTC-06"),
+            ("GTC-01", "GTC-02", "GTC-03", "RTC-01", "RTC-02", "RTC-03"),
         )
+        self.assertFalse(system.ready)
+        load_starters(state)
+        self.assertTrue(system.ready)
+        for wayside_id, (line, number) in {
+            "GTC-02": ("Green", 2), "RTC-01": ("Red", 1),
+        }.items():
+            controller = system.controller(wayside_id)
+            source, file_name = starter_program(line, number)
+            assert controller.program is not None
+            self.assertEqual(controller.program.source, source)
+            self.assertEqual(controller.file_name, file_name)
+            self.assertEqual(
+                controller.checksum,
+                hashlib.sha256(source.encode("utf-8")).hexdigest()[:12])
 
     def test_not_ready_until_a_person_loads_the_programs(self) -> None:
+        """Check not ready until a person loads the programs."""
         outputs = self.step()
         decoded = outputs_from_wire(outputs)
         self.assertFalse(decoded.ready)
@@ -128,13 +153,13 @@ class ProcessTest(unittest.TestCase):
             {report.reason for report in decoded.ctc_reports},
             {"no PLC program"},
         )
-        # A wayside running nothing transmits nothing (README, Startup).
-        # That is fail-safe: the Track Model reads a block not commanded
-        # this tick as speed 0, authority 0.
-        self.assertEqual(self.circuits(outputs), {})
+        # Every block the CTC Office suggests for is told to stop.
+        self.assertEqual(self.circuits(outputs),
+                         {"63": (0, 0), "64": (0, 0)})
 
     def test_started_up_it_passes_the_suggestions_on(self) -> None:
-        self.state.loadStarterPrograms()
+        """Check started up it passes the suggestions on."""
+        self.state.load_starter_programs()
         outputs = self.step()
         self.assertTrue(outputs_from_wire(outputs).ready)
         # Block 64 is the next block, preloaded for G1 in 63.
@@ -142,6 +167,7 @@ class ProcessTest(unittest.TestCase):
                          {"63": (12, 2), "64": (12, 1)})
 
     def test_the_steps_time_is_the_modules(self) -> None:
+        """Check the steps time is the modules."""
         self.step(tick=3)
         self.assertAlmostEqual(self.state.system.time_s or 0.0,
                                FIVE_AM_S + 0.3)
@@ -154,7 +180,8 @@ class ProcessTest(unittest.TestCase):
     def test_a_bad_input_refuses_the_tick_and_changes_nothing(
         self,
     ) -> None:
-        self.state.loadStarterPrograms()
+        """Check a bad input refuses the tick and changes nothing."""
+        self.state.load_starter_programs()
         self.step()
         before = self.state.system.snapshot()
         fractional = wire_inputs()
@@ -174,6 +201,7 @@ class ProcessTest(unittest.TestCase):
     def test_the_header_shows_the_clock_running_while_steps_come(
         self,
     ) -> None:
+        """Check the header shows the clock running while steps come."""
         self.assertTrue(self.state.property("clockPaused"))
         self.step()
         self.assertFalse(self.state.property("clockPaused"))

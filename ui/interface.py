@@ -1,13 +1,14 @@
 """Train Model boundary contract.
 
-These are the Train Model's own boundary types. The central harness owns one
-pure mapping function per producer-to-consumer edge, translating other
-modules' types into these and back. Other modules' struct layouts do not
-appear here.
+These are the Train Model's own boundary types. The central harness owns
+one pure mapping function per producer-to-consumer edge, translating
+other modules' types into these and back. Other modules' struct layouts
+do not appear here.
 
-Field names carry their backend units, per ``truth/conventions/units.md``:
-temperature in degrees Celsius, grade in degrees, and authority as a count
-of blocks.
+Field names carry their backend units, per
+``truth/conventions/units.md``:
+temperature in degrees Celsius, grade in degrees, and authority as a
+count of blocks.
 """
 
 import math
@@ -15,13 +16,14 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Configuration
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class TrainConfig:
-    """Vehicle constants. Bombardier FLEXITY 2 (Blackpool), 5-module consist.
+    """Vehicle constants. Bombardier FLEXITY 2 (Blackpool), 5-module
+    consist.
 
     Primitives only. Everything derived is a property, so the set stays
     consistent if a primitive changes.
@@ -45,7 +47,7 @@ class TrainConfig:
 
     # Rated performance, all at 2/3 load (datasheet)
     ref_load_fraction: float = 2.0 / 3.0
-    accel_ref_mps2: float = 0.5             # medium, 0 to 70 km/h average; not the cap
+    accel_ref_mps2: float = 0.5  # medium, 0 to 70 km/h average; not the cap
     decel_service_mps2: float = 1.2
     decel_emergency_mps2: float = 2.73
     max_gradient: float = 0.06              # 60 per mille, datasheet
@@ -59,13 +61,17 @@ class TrainConfig:
 
     @property
     def m_ref_kg(self) -> float:
-        """2/3-load reference mass: 2/3 of the datasheet load, 51,433 kg."""
+        """2/3-load reference mass: 2/3 of the datasheet load, 51,433
+        kg.
+        """
         load_kg = self.m_loaded_kg - self.m_empty_kg
         return self.m_empty_kg + self.ref_load_fraction * load_kg
 
     @property
     def f_max_n(self) -> float:
-        """Traction cap: holds a full train on max_gradient, about 35.5 kN."""
+        """Traction cap: holds a full train on max_gradient, about 35.5
+        kN.
+        """
         m_full_kg = (self.m_empty_kg
                      + (self.capacity + self.n_crew) * self.passenger_mass_kg)
         theta = math.atan(self.max_gradient)
@@ -74,26 +80,31 @@ class TrainConfig:
 
     @property
     def f_service_n(self) -> float:
+        """Return the service brake force in newtons."""
         return self.m_ref_kg * self.decel_service_mps2
 
     @property
     def f_emergency_n(self) -> float:
+        """Return the emergency brake force in newtons."""
         return self.m_ref_kg * self.decel_emergency_mps2
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Shared value types
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 PlatformSide = Literal["L", "R", "LR"]  # "LR": platforms on both sides
 
 
 @dataclass(frozen=True, slots=True)
 class Beacon:
-    """Received near stations only. Serialized form must fit 128 characters."""
+    """Received near stations only. Serialized form must fit 128
+    characters.
+    """
 
     # Complete compact ASCII JSON [name, side, underground], including
-    # syntax/escapes, is bounded; keep these typed/named boundary fields.
+    # syntax/escapes, is bounded; keep these typed/named boundary
+    # fields.
     station_name: str
     platform_side: PlatformSide
     underground: bool
@@ -108,9 +119,9 @@ class FailureState:
     brake: bool = False
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Inputs
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class ControllerCommands:
@@ -160,20 +171,23 @@ class TrackInputs:
     track_info: TrackInfo
     track_signal: TrackSignal
     beacon: Beacon | None           # None when not over a beacon
-    # Track Model sends only at stations, once per event, within capacity.
-    # Train Model checks rest, doors, count/capacity without a station gate.
+    # Track Model sends only at stations, once per event, within
+    # capacity.
+    # Train Model checks rest, doors, count/capacity without a station
+    # gate.
     passengers_boarded: int
 
 
 @dataclass(frozen=True, slots=True)
 class TrainModelInputs:
+    """Carry the Train Model inputs shown in the test UI."""
     controller: ControllerCommands
     track: TrackInputs
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Outputs
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class ControllerOutputs:
@@ -181,7 +195,8 @@ class ControllerOutputs:
 
     actual_speed_mps: float
     # Brake State, bool[2]: emergency then service. Engaged, not
-    # commanded: failure blocks only service. Both can engage; configured
+    # commanded: failure blocks only service. Both can engage;
+    # configured
     # forces sum (October 20 SDD review).
     emergency_brake_active: bool    # controller or passenger
     service_brake_active: bool
@@ -216,6 +231,7 @@ class TrackOutputs:
 
 @dataclass(frozen=True, slots=True)
 class TrainModelOutputs:
+    """Carry the Train Model outputs shown in the test UI."""
     controller: ControllerOutputs
     track: TrackOutputs
 
@@ -230,16 +246,17 @@ class TrainModelSnapshot:
     n_crew: int
     n_passengers: int
     passenger_ebrake_pulled: bool
-    # Shown on the Train Model UI only; not sent to the Train Controller.
+    # Shown on the Train Model UI only; not sent to the Train
+    # Controller.
     failures: FailureState
     outputs: TrainModelOutputs
     inputs: TrainModelInputs | None = None
     elapsed_s: float = 0.0
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Module contract
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class TrainModel(Protocol):
     """Constructed as TrainModel(config: TrainConfig)."""
@@ -269,8 +286,11 @@ class TrainModel(Protocol):
         ...
 
     def pull_passenger_emergency_brake(self) -> None:
+        """Apply the passenger emergency brake."""
         ...
 
     def clear_passenger_brake_for_test(self) -> None:
-        """Developer override; normal release is the controller one-shot command."""
+        """Developer override; normal release is the controller one-shot
+        command.
+        """
         ...

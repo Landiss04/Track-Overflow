@@ -2,9 +2,8 @@
 
 Point-mass longitudinal dynamics for one fixed consist, per the Train
 Model backend design, section 1 and sections 5.1 to 5.95. State is SI
-internally. Temperature crosses the boundary in degrees Celsius and grade
-in degrees, the backend units; grade becomes radians where the physics
-uses it.
+internally. The boundary uses degrees Celsius for temperature and
+degrees for grade. The physics calculations use radians for grade.
 
 Sites that take a default for an item the design leaves open are
 marked ``OPEN(<section>)``.
@@ -16,7 +15,6 @@ import math
 import random
 
 from utils.beacon_codec import encode_beacon
-
 from train_model.interface import (
     Beacon,
     ControllerOutputs,
@@ -93,7 +91,7 @@ def _brakes_engaged(
     Args:
         service_cmd: The Train Controller's service brake command.
         emergency_cmd: The Train Controller's emergency brake command.
-        passenger_pulled: Whether the passenger emergency brake is pulled.
+        passenger_pulled: Whether the passenger pulled the brake.
         brake_failed: Whether Murphy has injected a brake failure.
 
     Returns:
@@ -144,22 +142,22 @@ class TrainModel:
             inputs=None, block_changed=False
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Protocol
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def step(self, dt: float, inputs: TrainModelInputs) -> TrainModelOutputs:
         """Advance one tick of length ``dt`` seconds.
 
         Args:
-            dt: Fixed sample period in seconds. Must be finite and positive.
+            dt: Finite, positive sample period in seconds.
             inputs: This tick's controller commands and track inputs.
 
         Returns:
             The outputs for this tick.
 
         Raises:
-            InvalidTimeStepError: If ``dt`` is nonfinite or not positive.
+            InvalidTimeStepError: If ``dt`` is outside the valid range.
             InvalidInputError: If numeric inputs are invalid.
         """
         self.validate_inputs(dt, inputs)
@@ -171,7 +169,8 @@ class TrainModel:
             # 2026-10-28). A pull made since its last true is kept.
             self._passenger_ebrake_pulled = False
         self._pull_held_by_controller = (
-            cmd.emergency_brake and self._passenger_ebrake_pulled)
+            cmd.emergency_brake and self._passenger_ebrake_pulled
+        )
         if track.beacon is not None:
             self._held_beacon = track.beacon
 
@@ -197,7 +196,7 @@ class TrainModel:
         grade_rad = math.radians(track.track_info.grade_deg)
         self._integrate(dt, inputs, grade_rad)
         if self._velocity_mps != 0.0:
-            # Historical model interlock, disabled; controller owns closure.
+            # The controller now owns the historical door interlock.
             # self._door_left_open = False
             # self._door_right_open = False
             self._stop_drawn = False
@@ -210,7 +209,12 @@ class TrainModel:
 
     @staticmethod
     def validate_inputs(dt: float, inputs: TrainModelInputs) -> None:
-        """Validate a step without changing state, including test actions."""
+        """Validate a step before any state changes or test actions.
+
+        Args:
+            dt: Proposed step duration in seconds.
+            inputs: Controller commands and track inputs for the tick.
+        """
         if not _is_number(dt) or not _is_finite(dt) or dt <= 0.0:
             raise InvalidTimeStepError(
                 f"dt must be finite and positive, got {dt!r}"
@@ -288,7 +292,8 @@ class TrainModel:
         if track.track_signal.commanded_speed_mps < 0.0:
             raise InvalidInputError("commanded_speed_mps must be nonnegative")
         if not _is_number(track.passengers_boarded) or not isinstance(
-                track.passengers_boarded, int):
+                track.passengers_boarded, int
+        ):
             raise InvalidInputError("passengers_boarded must be an integer")
         if track.passengers_boarded < 0:
             raise InvalidInputError("passengers_boarded must be nonnegative")
@@ -298,7 +303,8 @@ class TrainModel:
             )
         authority_blocks = track.track_signal.authority_blocks
         if not _is_number(authority_blocks) or not isinstance(
-                authority_blocks, int):
+                authority_blocks, int
+        ):
             raise InvalidInputError("authority_blocks must be an integer")
         if authority_blocks < 0:
             raise InvalidInputError("authority_blocks must be nonnegative")
@@ -331,7 +337,11 @@ class TrainModel:
         )
 
     def set_failures(self, failures: FailureState) -> None:
-        """Apply a fault's discrete effects now; physics acts next step."""
+        """Apply discrete fault effects before the next physics step.
+
+        Args:
+            failures: Complete set of fault flags.
+        """
         self._failures = failures
         self._refresh_discrete_outputs()
 
@@ -341,7 +351,7 @@ class TrainModel:
         self._refresh_discrete_outputs()
 
     def clear_passenger_brake_for_test(self) -> None:
-        """Clear the latch for testing, without defining normal UI release."""
+        """Clear the passenger brake latch for a test override."""
         self._passenger_ebrake_pulled = False
         self._pull_held_by_controller = False
         self._refresh_discrete_outputs()
@@ -353,9 +363,9 @@ class TrainModel:
             self._last_inputs, self._outputs.track.block_changed
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Physics
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _mass_kg(self) -> float:
         # Operating mass; crew counts toward it.
@@ -385,8 +395,10 @@ class TrainModel:
             service, emergency,
             self._passenger_ebrake_pulled, self._failures.brake,
         )
-        return ((cfg.f_emergency_n if emergency_on else 0.0)
-                + (cfg.f_service_n if service_on else 0.0))
+        return (
+            (cfg.f_emergency_n if emergency_on else 0.0)
+            + (cfg.f_service_n if service_on else 0.0)
+        )
 
     def _integrate(
         self, dt: float, inputs: TrainModelInputs, grade_rad: float
@@ -424,8 +436,10 @@ class TrainModel:
                 h = min(h, m * scale * (scale / power))
                 if 0.0 < resistance < cfg.f_max_n:
                     equilibrium = power / resistance
-                    if math.isclose(v, equilibrium, rel_tol=1e-12,
-                                    abs_tol=math.ulp(equilibrium)):
+                    if math.isclose(
+                        v, equilibrium, rel_tol=1e-12,
+                        abs_tol=math.ulp(equilibrium)
+                    ):
                         # At floating-point equilibrium, skip vanishing
                         # substeps rather than accumulating roundoff.
                         v = equilibrium
@@ -434,12 +448,15 @@ class TrainModel:
                 # A substep stays in one traction regime: it ends at the
                 # base speed v_base = P / F_max rather than straddle it.
                 if v < v_base or (
-                        v == v_base and resistance > cfg.f_max_n):
-                    # Force-limited: F_max is constant, so this is exact.
+                        v == v_base and resistance > cfg.f_max_n
+                ):
+                    # This is exact because the force limit is constant.
                     v_next = v + h * (cfg.f_max_n - resistance) / m
                     if v_next > v_base:
-                        h = min(h, (v_base - v) * m
-                                / (cfg.f_max_n - resistance))
+                        h = min(
+                            h, (v_base - v) * m
+                            / (cfg.f_max_n - resistance)
+                        )
                         v_next = v_base
                 else:
                     # Power-limited. Scale the midpoint quadratic by
@@ -448,8 +465,10 @@ class TrainModel:
                     b = v / scale - (h / scale) * resistance / (2.0 * m)
                     c = (h / scale) * (power / scale) / (2.0 * m)
                     root = math.hypot(b, 2.0 * math.sqrt(c))
-                    u = ((b + root) / 2.0 if b >= 0.0
-                         else 2.0 * c / (root - b))
+                    u = (
+                        (b + root) / 2.0 if b >= 0.0
+                        else 2.0 * c / (root - b)
+                    )
                     v_next = 2.0 * scale * u - v
                     if v_next < v_base < v:
                         # Slowing into the force limit: end where the
@@ -465,19 +484,24 @@ class TrainModel:
                 w_base = power / cfg.f_max_n
                 if 0.0 < resistance < cfg.f_max_n:
                     equilibrium = power / resistance
-                    if math.isclose(w, equilibrium, rel_tol=1e-12,
-                                    abs_tol=math.ulp(equilibrium)):
+                    if math.isclose(
+                        w, equilibrium, rel_tol=1e-12,
+                        abs_tol=math.ulp(equilibrium)
+                    ):
                         # Traction balances the rollback.
                         v = -equilibrium
                         self._offset_m += v * remaining
                         break
                 if w < w_base or (
-                        w == w_base and resistance <= cfg.f_max_n):
+                        w == w_base and resistance <= cfg.f_max_n
+                ):
                     # Force-limited: F_max is constant: exact.
                     w_next = w + h * (resistance - cfg.f_max_n) / m
                     if w_next > w_base:
-                        h = min(h, (w_base - w) * m
-                                / (resistance - cfg.f_max_n))
+                        h = min(
+                            h, (w_base - w) * m
+                            / (resistance - cfg.f_max_n)
+                        )
                         w_next = w_base
                 else:
                     # Power-limited: traction P/u at the midpoint
@@ -525,9 +549,9 @@ class TrainModel:
         else:
             self._accel_mps2 = (drive - _sign(v) * hold) / m
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Blocks, passengers, cabin
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _detect_block_change(self, polarity: bool) -> bool:
         # OPEN(5.3): a block change is the tick polarity differs from
@@ -558,7 +582,7 @@ class TrainModel:
         if door_open and stopped and not self._stop_drawn:
             self._n_passengers -= self._rng.randint(0, self._n_passengers)
             self._stop_drawn = True
-        # Track Model sends boarding events only at stations. Train Model
+        # Track Model sends boarding events only at stations. The model
         # checks rest, doors, count and capacity without a station gate.
         # An ineligible event boards nobody and is not retained.
         if not (stopped and (door_left or door_right)):
@@ -573,9 +597,9 @@ class TrainModel:
             setpoint_c + (self._cabin_temp_c - setpoint_c) * decay
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Outputs
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _build_outputs(
         self, inputs: TrainModelInputs | None, block_changed: bool

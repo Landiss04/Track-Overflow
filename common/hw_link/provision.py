@@ -1,4 +1,6 @@
-"""Generate one offline Pi agent bundle parameterized by hardware module."""
+"""Generate one offline Pi agent bundle parameterized by hardware
+module.
+"""
 
 from __future__ import annotations
 
@@ -56,12 +58,15 @@ set -- /sys/class/udc/*
 [ "$#" -eq 1 ] && [ -e "$1" ]
 printf '%s' "${1##*/}" > UDC
 """
-GADGET_UNIT = """[Unit]
+GADGET_UNIT = (
+    """[Unit]
 Description=Track Overflow CDC-ACM gadget
 # Early boot: needs only configfs and the USB controller, not basic.target.
 DefaultDependencies=no
-After=systemd-modules-load.service sys-kernel-config.mount systemd-udev-trigger.service
-Wants=sys-kernel-config.mount
+"""
+    "After=systemd-modules-load.service sys-kernel-config.mount "
+    "systemd-udev-trigger.service\n"
+    """Wants=sys-kernel-config.mount
 Before=track-overflow-agent.service shutdown.target
 Conflicts=shutdown.target
 
@@ -74,7 +79,9 @@ TimeoutStartSec=15
 [Install]
 WantedBy=multi-user.target
 """
-AGENT_UNIT = """[Unit]
+)
+AGENT_UNIT = (
+    """[Unit]
 Description=Track Overflow @MODULE@ core
 # Early boot: start once the gadget is bound and /var/lib is writable.
 DefaultDependencies=no
@@ -91,7 +98,17 @@ SupplementaryGroups=dialout
 WorkingDirectory=/opt/track-overflow
 StateDirectory=track-overflow
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 -m common.hw_link.agent \\
+# Only strips the agent's type-guard asserts; nothing else on the Pi uses them.
+Environment=PYTHONOPTIMIZE=1
+Nice=-10
+# No frequency ramp-up between ticks. "-" tolerates a Pi without cpufreq;
+# "+" runs it as root, since the agent does not. No CPUAffinity: pinning is
+# an A/B test on the Pi (10x-log.md), not a default.
+"""
+    "ExecStartPre=-+/bin/sh -c 'for f in "
+    "/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; "
+    'do echo performance > "$$f"; done\'\n'
+    """ExecStart=/usr/bin/python3 -m common.hw_link.agent \\
  --module @MODULE@ --device /dev/ttyGS0 \\
  --journal /var/lib/track-overflow/session.json \\
  --log /var/lib/track-overflow/agent.log
@@ -101,6 +118,7 @@ RestartSec=1
 [Install]
 WantedBy=multi-user.target
 """
+)
 INSTALL = """#!/bin/sh
 set -eu
 [ "$(id -u)" = 0 ] || { echo 'Run sudo ./install.sh' >&2; exit 1; }
@@ -109,7 +127,10 @@ sha256sum -c SHA256SUMS
 /usr/bin/python3 -c 'import sys; assert sys.version_info >= (3,10)'
 id trackoverflow >/dev/null 2>&1 || \\
     useradd --system --create-home --groups dialout trackoverflow
-# Stop before replacing source; keep the durable journal.
+# Stop before replacing source; keep the durable journal. A running agent
+# is started again at the end (try-restart would do nothing once stopped).
+running=
+if systemctl is-active --quiet track-overflow-agent.service; then running=1; fi
 systemctl stop track-overflow-agent.service 2>/dev/null || true
 install -d /opt/track-overflow
 cp -R source/. /opt/track-overflow/
@@ -122,6 +143,7 @@ systemctl disable --now serial-getty@ttyGS0.service 2>/dev/null || true
 systemctl mask serial-getty@ttyGS0.service
 systemctl daemon-reload
 systemctl enable track-overflow-gadget.service track-overflow-agent.service
+[ -z "$running" ] || systemctl start track-overflow-agent.service
 printf '%s\\n' 'Enable dtoverlay=dwc2,dr_mode=peripheral under [all].'
 printf '%s\\n' 'Use the active config.txt; reboot.'
 printf '%s\\n' 'Inspect both track-overflow services and host HELLO.'
@@ -195,6 +217,8 @@ def build(module: str, output: Path) -> dict[str, str]:
 
 
 def main() -> None:
+    """Build or install a hardware agent bundle from the command line.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--module", required=True, choices=MODULES)
     parser.add_argument("--output", required=True, type=Path)

@@ -4,6 +4,79 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-10 — Program checksums on load and upload
+
+Asked for by Harry Tye, for both variants, so that only the program that was checked can
+run. Here:
+
+- **`load_program` takes an optional `checksum`** (`HwTrackController`, `Wayside`, the
+  `TrackController` Protocol). This is the SHA-256 of the program, whole or at least its first
+  12 hex digits. A program that does not match it is refused with `PlcError`, and the program already
+  running stays (`plc.source_checksum`, `plc.checksum_problem`).
+- **The window sends the checksum of the file it read** (`state.loadProgram`).
+- **Uploads to the Pi carry the checksum** (`common/hw_link/remote_track.py`,
+  `cores.py`). The Pi verifies it before installing, and the host checks the checksum the Pi
+  reports back. A Pi still running older code ignores the extra field, so deploy this code to
+  the Pi to get the check there.
+- Tests: `tests/test_checksums.py`, `common/hw_link/tests/test_program_checksum.py`.
+
+## 2026-12-04 — Both lines at once
+
+Both Track Controllers now run both lines, and the harness passes on each wayside's
+output from the variant a configuration file assigns it to (Harry Tye; see
+`common/harness/README.md`). Here:
+
+- **Waysides of both lines load side by side.** A database for another line is no longer
+  refused. One wayside that is not ready still stops its whole line, and now only its
+  line. `MAINT` stays one flag for both, as on the software variant.
+- **`--load-starters` loads all six waysides**, with the programs both variants share
+  (`utils/starter_programs.py`): the software starters on Green, Braden's on Red.
+- **Every report carries its program's checksum** (`CtcReport.program`), for the harness
+  to compare. The checksum is now the software variant's, the first 12 hex digits of the
+  source's SHA-256, in place of a CRC-32.
+- **Faster scans.** Each channel of a program runs as one Python function, made when the
+  program is loaded rather than on the first scan. The channels keep their separate
+  parsers and evaluation orders. Twice the waysides cost about what the Red Line alone
+  did.
+- The window shows the line of the wayside on screen.
+
+## 2026-12-04 — Behaviour merged with the software Track Controller
+
+Decided by Harry Tye from the SW/HW comparison of the same day, with Braden's
+go-ahead to decide for both variants. See also `TrackCtrlSW/CHANGELOG.md`. Here:
+
+- **Signals.** The vital block also shows red while the block a switch is
+  *listed* on is occupied or closed (`V_OK_s`); before, only its points block
+  counted. The Red programs are unchanged. `test_red_integration` expected a
+  signal on the other leg to stay lit at 15, 32 and 43, where that leg is the
+  listed block; it now expects red.
+- **`MAINT`** is a program input, as on the software variant: 1 while the CTC
+  Office commands any switch of any wayside of this controller.
+- **Green databases.** `green_wayside_{1,2,3}_integration_test.json` cut the
+  whole Green Line as the software variant now does (1..50 with 145..150,
+  51..101, 102..144), from Kevin's prototype of 2026-11-13. There are no PLC
+  programs for them, and nothing loads them at start-up.
+- **Yellow halves the speed** of its signal's block, rounded down, after the cap.
+  The Red programs light yellow, so their trains now slow at those blocks.
+- **A train commanded speed 0 on a switch's listed block, off the points, no longer
+  locks the switch.** A train on the points always does.
+- **Switches can be set by hand** in maintenance: `set_switch`, `HAND_n` and
+  `HANDREV_n` in the vital block, and **Set by hand** in the Switches panel. The
+  CTC Office's command still wins and a train still locks the switch. On the Pi
+  it is a new window action (`common/hw_link`), never replayed after a restart.
+- **A warning refuses a program**, as an error does, and so does an output the
+  wayside has and the program does not drive. `ProgramInfo.warnings` is gone.
+- **A suggestion over 31 m/s is clamped** to 31, where it refused the whole tick.
+- **A reset drops the programs**, and so does loading a wayside's database again.
+- A held wayside keeps each switch at its reported position, and the report of a
+  wayside with no program says `no PLC program`, as on the software variant.
+- The Pi agent's content hash changes, so the Track Controller Pi needs the new
+  bundle.
+- `TrackCtrlSW/tests/test_hw_parity.py` steps both variants side by side on the
+  same cut and fails when their outputs differ.
+
+---
+
 ## 2026-11-05 — CTC route requests at the Red passing sidings (Braden)
 
 Branch `feature/TrackCtrl-HW-route-requests-pr56`, rebased onto the harness

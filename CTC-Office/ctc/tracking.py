@@ -86,6 +86,7 @@ class Tracked:
 
     @property
     def head(self) -> str:
+        """The block the train's head is in."""
         return self.blocks[-1]
 
 
@@ -103,6 +104,11 @@ class Plan:
     # The block it was heading for, which it may run on into even when
     # it has no ``next_block``.
     onward_block: str | None = None
+    # When no ``onward_block`` is known (a train past the end of its
+    # route, facing a switch's points with no position reported), the
+    # blocks it could run on into: it is followed into whichever one of
+    # them alone becomes occupied.
+    onward_choices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,8 +137,8 @@ class TrainTracker:
         self._now_s = 0.0
 
     def place(self, train_id: str, line: str, block_id: str) -> None:
-        """Track a train at a block, standing at its start: for tests and
-        for seeding a scenario."""
+        """Track a train at a block, standing at its start: for tests
+        and for seeding a scenario."""
         self.trains[train_id] = Tracked(line, (block_id,))
         self.lost.discard(train_id)
         self.failures.discard((line, block_id))
@@ -202,14 +208,22 @@ class TrainTracker:
                 self.trains[train_id] = replace(train, blocks=left)
                 continue
             plan = plans.get(train_id)
+            taken = {(t.line, b) for t in self.trains.values()
+                     for b in t.blocks}
             onward = (train.line, plan.onward_block) if plan else None
-            if (onward in occupied and onward not in
-                    {(t.line, b) for t in self.trains.values()
-                     for b in t.blocks}):
+            if onward is not None and plan.onward_block is None:
+                # Facing points with no switch position known: the
+                # train ran on into whichever choice alone came up.
+                came_up = [b for b in plan.onward_choices
+                           if (train.line, b) in occupied
+                           and (train.line, b) not in taken]
+                if len(came_up) == 1:
+                    onward = (train.line, came_up[0])
+            if onward in occupied and onward not in taken:
                 self.failures.discard(onward)
                 claimed.add(onward)
                 self.trains[train_id] = replace(
-                    train, blocks=(plan.onward_block,),
+                    train, blocks=(onward[1],),
                     reach_m=0.0, came_from=train.head)
                 continue
             del self.trains[train_id]

@@ -70,10 +70,12 @@ class _FakeHarness:
         self.received.extend(decode(line) for line in self._buffer.feed(data))
 
     def send(self, message: Mapping[str, Any]) -> None:
+        """Send a request through the test link."""
         self.socket.write(encode(message))
         self.socket.flush()
 
     def close(self) -> None:
+        """Close the test connection."""
         if self.socket is not None:
             self.socket.abort()
         self.server.close()
@@ -103,15 +105,18 @@ class ModuleLinkTest(unittest.TestCase):
         sim_time_s: float,
         inputs: Mapping[str, Any],
     ) -> Mapping[str, Any]:
+        """Advance the fixture by one step."""
         self.steps.append((tick, dt, sim_time_s, inputs))
         return self.step_result()
 
     def connect_ready(self) -> None:
+        """Connect to the test peer and wait until it is ready."""
         self.link.announce_ready()
         self.link.connect_to_harness()
         self.assertTrue(wait_until(lambda: len(self.harness.received) == 1))
 
     def reply_to(self, message: Mapping[str, Any]) -> dict[str, Any]:
+        """Build a reply for the given protocol request."""
         count = len(self.harness.received)
         self.harness.send(message)
         self.assertTrue(
@@ -120,6 +125,7 @@ class ModuleLinkTest(unittest.TestCase):
         return self.harness.received[-1]
 
     def test_deferred_reply_waits_and_matches_request_once(self) -> None:
+        """Check deferred reply waits and matches request once."""
         requests = []
         self.link._deferred_handler = requests.append
         self.connect_ready()
@@ -140,6 +146,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertIsNone(self.link.pending_request)
 
     def test_deferred_refusal_and_disconnect(self) -> None:
+        """Check deferred refusal and disconnect."""
         requests = []
         self.link._deferred_handler = requests.append
         self.connect_ready()
@@ -155,6 +162,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertIsNone(self.link.pending_request)
 
     def test_deferred_handler_mutation_cannot_change_pending(self) -> None:
+        """Check deferred handler mutation cannot change pending."""
         kept = []
 
         def handler(request: Mapping[str, Any]) -> None:
@@ -194,6 +202,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(self.steps, [])
 
     def test_deferred_handler_exception_rejects_and_clears(self) -> None:
+        """Check deferred handler exception rejects and clears."""
         calls = []
 
         def handler(request: Mapping[str, Any]) -> None:
@@ -219,6 +228,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(self.steps, [])
 
     def test_harness_loss_clears_deferred_request(self) -> None:
+        """Check harness loss clears deferred request."""
         requests = []
         self.link._deferred_handler = requests.append
         self.connect_ready()
@@ -230,6 +240,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertFalse(self.link.reply_outputs(48, 9, {}))
 
     def test_synchronous_step_inputs_follow_each_request(self) -> None:
+        """Check synchronous step inputs follow each request."""
         self.connect_ready()
         first = {"trains": {"T1": [1]}}
         self.reply_to(step_message(49, 10, 0.1, 18001.0, first))
@@ -240,6 +251,8 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertIsNone(self.link.pending_request)
 
     def test_clock_state_is_delivered_between_steps_without_reply(self):
+        """Check clock state is delivered between steps without reply.
+        """
         states = []
         self.link.clockStateChanged.connect(states.append)
         self.connect_ready()
@@ -256,6 +269,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(len(self.harness.received), 1)
 
     def test_ready_waits_for_the_link_then_goes_once(self) -> None:
+        """Check ready waits for the link then goes once."""
         self.link.announce_ready()
         self.link.announce_ready()
         self.link.push_state({"clock_paused": False})
@@ -269,6 +283,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(state["state"], {"clock_paused": False})
 
     def test_step_is_answered_with_outputs(self) -> None:
+        """Check step is answered with outputs."""
         self.connect_ready()
         inputs = {"track-model": {"tick": 6}}
         reply = self.reply_to(step_message(41, 7, 0.1, 18000.7, inputs))
@@ -280,6 +295,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(self.link.last_reply, reply)
 
     def test_refused_tick_is_rejected_with_its_reason(self) -> None:
+        """Check refused tick is rejected with its reason."""
         self.connect_ready()
 
         def refuse() -> Mapping[str, Any]:
@@ -292,6 +308,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(reply["reason"], "grade out of range")
 
     def test_failing_step_is_rejected_and_the_module_lives_on(self) -> None:
+        """Check failing step is rejected and the module lives on."""
         self.connect_ready()
 
         def fail() -> Mapping[str, Any]:
@@ -306,18 +323,21 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(reply["op"], OUTPUTS)
 
     def test_outputs_that_cannot_be_sent_are_rejected(self) -> None:
+        """Check outputs that cannot be sent are rejected."""
         self.connect_ready()
         self.step_result = lambda: {"speed_mps": float("nan")}
         reply = self.reply_to(step_message(9, 4, 0.1, 18000.4, {}))
         self.assertEqual(reply["op"], REJECTED)
 
     def test_quit_is_signalled(self) -> None:
+        """Check quit is signalled."""
         self.connect_ready()
         self.harness.send(quit_message(3))
         self.assertTrue(wait_until(lambda: self.quits == [True]))
         self.assertEqual(self.losses, [])
 
     def test_show_signals_without_a_reply_or_a_step(self) -> None:
+        """Check show signals without a reply or a step."""
         self.connect_ready()
         shown = []
         self.link.showRequested.connect(lambda: shown.append(True))
@@ -329,6 +349,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(len(self.harness.received), 1)
 
     def test_losing_the_harness_is_signalled_once(self) -> None:
+        """Check losing the harness is signalled once."""
         self.connect_ready()
         self.harness.close()
         self.assertTrue(wait_until(lambda: self.losses == [True]))
@@ -336,6 +357,7 @@ class ModuleLinkTest(unittest.TestCase):
         self.assertEqual(self.losses, [True])
 
     def test_no_harness_is_signalled(self) -> None:
+        """Check no harness is signalled."""
         link = ModuleLink("ctc-office", "no-such-harness", self.step)
         self.addCleanup(link.close)
         lost: list[bool] = []

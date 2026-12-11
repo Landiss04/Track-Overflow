@@ -145,15 +145,15 @@ class Harness(QObject):
 
     #: A tick is over: its number, and real seconds from the first
     #: ``STEP`` sent to the last reply.
-    tickCompleted = Signal(int, float)
+    tickCompleted = Signal(int, float)  # noqa: N815
     #: Modules that have not replied in time.
-    modulesLate = Signal(object)
+    modulesLate = Signal(object)  # noqa: N815
     #: A module ended or dropped its link.
-    moduleDown = Signal(str)
+    moduleDown = Signal(str)  # noqa: N815
     #: Every module said ``READY``.
-    allReady = Signal()
+    allReady = Signal()  # noqa: N815
     #: An event was logged: source, event, detail.
-    eventLogged = Signal(str, str, str)
+    eventLogged = Signal(str, str, str)  # noqa: N815
 
     def __init__(
         self,
@@ -317,7 +317,8 @@ class Harness(QObject):
 
     @property
     def lag_s(self) -> float:
-        """Real seconds the run is behind real time, owed not dropped."""
+        """Real seconds the run is behind real time, owed not dropped.
+        """
         return self._pacer.lag_s
 
     @property
@@ -329,6 +330,24 @@ class Harness(QObject):
     def log_path(self) -> str:
         """Return the CSV log's path."""
         return self._log_path
+
+    @property
+    def track_controllers_text(self) -> str:
+        """Whether the two Track Controllers agree, in a few words.
+
+        Empty until both have replied to one tick, and in a run of
+        stubs.
+        """
+        sync = getattr(self._edges, "sync", None)
+        if sync is None or not sync.compared:
+            return ""
+        if not sync.mismatched:
+            return "SW = HW"
+        names = sync.mismatched
+        # The header has room for three; the event log names them all.
+        return "SW ≠ HW: " + (
+            ", ".join(names) if len(names) <= 3 else f"{len(names)} waysides"
+        )
 
     @property
     def hold_reason(self) -> str | None:
@@ -393,6 +412,9 @@ class Harness(QObject):
             "HARNESS_STARTED",
             f"{len(names)} modules; server {self.server_name}",
         )
+        assigned = getattr(self._edges, "assignment_text", "")
+        if assigned:
+            self._log_event(HARNESS, "WAYSIDES_ASSIGNED", assigned)
         self._supervisor.start()
         self._pacer.start()
 

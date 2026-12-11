@@ -1,4 +1,5 @@
-"""Whole schedule_v4 lines on a realistic railway (``realistic_railway``).
+"""Whole schedule_v4 lines on a realistic railway
+(``realistic_railway``).
 
 Each line's ten runs are dispatched by the CTC Office through the real
 waysides (Red: the HW Track Controller with the integration PLC
@@ -54,7 +55,9 @@ class _LineRun:
     result: Result
 
     @classmethod
+    # pylint: disable-next=invalid-name
     def setUpClass(cls) -> None:
+        """Prepare the fixture shared by this test class."""
         cls.result = run_line(cls.line, controller=cls.controller,
                               reaction_s=cls.reaction_s)
 
@@ -62,6 +65,7 @@ class _LineRun:
         return "\n" + self.result.summary()
 
     def test_every_run_finishes(self) -> None:
+        """Check every run finishes."""
         result = self.result
         self.assertTrue(result.finished, self._why())
         self.assertEqual(set(result.statuses.values()), {"done"},
@@ -72,6 +76,7 @@ class _LineRun:
         self.assertEqual(sorted(result.retired), sorted(result.stops))
 
     def test_every_run_stops_in_file_order(self) -> None:
+        """Check every run stops in file order."""
         expected = EXPECTED_STOPS[self.line]
         for train_id, stops in self.result.stops.items():
             with self.subTest(train=train_id):
@@ -83,6 +88,7 @@ class _LineRun:
         # Two trains standing in neighbouring blocks: the waysides hold
         # a train with an occupied neighbour, and the CTC gives neither
         # authority toward the other, so they stand there for good.
+        """Check no train frozen beside another."""
         self.assertEqual([str(f) for f in self.result.freezes], [],
                          self._why())
 
@@ -92,28 +98,44 @@ class _LineRun:
         # already moving can make it run on too (on Green, the Track
         # Controller SW's loop guard for 1..12 on 145..150, 2026-11-12):
         # that is the wayside's, listed in the summary, not failed here.
+        """Check no train enters a block beyond its authority."""
         self.assertEqual(
             [str(o) for o in self.result.overruns if o.past_ctc], [],
             self._why())
 
+    def test_no_train_enters_a_block_over_its_limit(self) -> None:
+        # SCRUM-141: a train learns a block's limit only on entering it,
+        # so the CTC has it down to that limit before then.
+        """Check no train enters a block over its limit."""
+        self.assertEqual(self.result.overspeeds, [], self._why())
+
     def test_no_collision_and_no_switch_run_through(self) -> None:
+        # A run through a switch the wayside set against the CTC's own
+        # request for that train is the wayside's (the Track Controller
+        # SW loop guard for 1..12 throws 28 ahead of a train on 150):
+        # listed in the summary, not failed here.
+        """Check no collision and no switch run through."""
         self.assertEqual(self.result.collisions, [], self._why())
         self.assertEqual(self.result.trailed, [], self._why())
 
 
 class RedLookaheadTest(_LineRun, unittest.TestCase):
+    """Exercise red lookahead."""
     line, controller = "Red", "lookahead"
 
 
 class GreenLookaheadTest(_LineRun, unittest.TestCase):
+    """Exercise green lookahead."""
     line, controller = "Green", "lookahead"
 
 
 class RedTrainControllerLawTest(_LineRun, unittest.TestCase):
+    """Exercise red train controller law."""
     line, controller = "Red", "speed"
 
 
 class GreenTrainControllerLawTest(_LineRun, unittest.TestCase):
+    """Exercise green train controller law."""
     line, controller = "Green", "speed"
 
 

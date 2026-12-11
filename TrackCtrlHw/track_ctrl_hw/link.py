@@ -126,7 +126,7 @@ class TestLinkServer(QObject):
     stepped = Signal()
     #: The module was reset by the test UI.
     reset = Signal()
-    connectedChanged = Signal()
+    connectedChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -175,7 +175,8 @@ class TestLinkServer(QObject):
         self._server.close()
 
     def push_territories(self) -> None:
-        """Send the loaded territories to the test UI, if one is here."""
+        """Send the loaded territories to the test UI, if one is here.
+        """
         if self._client is not None:
             _send(self._client, self._territories_message())
 
@@ -235,7 +236,8 @@ class TestLinkServer(QObject):
                 continue
             request_id = _request_id(request)
             if request_id is None:
-                # No reply could be matched to it, so it is not acted on.
+                # No reply could be matched to it, so it is not acted
+                # on.
                 _send(socket, {"op": "error", "kind": "request",
                                "message": "no integer id"})
                 continue
@@ -286,9 +288,9 @@ class TestLinkClient(QObject):
 
     __test__ = False  # not a pytest test class
 
-    connectedChanged = Signal()
-    territoriesChanged = Signal()
-    outputsChanged = Signal()
+    connectedChanged = Signal()  # noqa: N815
+    territoriesChanged = Signal()  # noqa: N815
+    outputsChanged = Signal()  # noqa: N815
 
     def __init__(
         self, name: str = SERVER_NAME, parent: QObject | None = None

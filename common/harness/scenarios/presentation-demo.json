@@ -1,0 +1,39 @@
+{
+  "time_unit": "s",
+  "lines": [
+    {
+      "line": "Green",
+      "trains": [
+        {
+          "train_id": "1",
+          "stops": [{"block_id": "65", "station": "GLENBURY", "arrival_s": 60}]
+        },
+        {
+          "train_id": "2",
+          "stops": [{"block_id": "57", "station": "OVERBROOK", "arrival_s": 240}]
+        },
+        {
+          "train_id": "3",
+          "stops": [{"block_id": "141", "station": "CENTRAL", "arrival_s": 420}]
+        }
+      ]
+    },
+    {
+      "line": "Red",
+      "trains": [
+        {
+          "train_id": "1",
+          "stops": [{"block_id": "16", "station": "HERRON AVE", "arrival_s": 60}]
+        },
+        {
+          "train_id": "2",
+          "stops": [{"block_id": "60", "station": "SOUTH HILLS JUNCTION", "arrival_s": 240}]
+        },
+        {
+          "train_id": "3",
+          "stops": [{"block_id": "35", "station": "STEEL PLAZA", "arrival_s": 420}]
+        }
+      ]
+    }
+  ]
+}

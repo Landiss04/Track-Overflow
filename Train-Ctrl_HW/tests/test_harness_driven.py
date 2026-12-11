@@ -31,8 +31,15 @@ from train_ctrl import (  # noqa: E402
     TrainControllerFleet,
 )
 from train_ctrl.control import ControllerCore  # noqa: E402
-from train_ctrl.module_process import TrainControllerProcess  # noqa: E402
-from utils.module_link import TickRejectedError  # noqa: E402
+
+# utils/module_link is only on the harness branch; without it only
+# ModuleProcessTest is skipped, not the whole file.
+try:
+    from train_ctrl.module_process import TrainControllerProcess
+    from utils.module_link import TickRejectedError
+    HAS_MODULE_LINK = True
+except ModuleNotFoundError:
+    HAS_MODULE_LINK = False
 
 _APP = QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
 
@@ -91,6 +98,7 @@ class EchoTest(unittest.TestCase):
         self.assertTrue(self.core.release_emergency())
 
     def test_release_survives_the_echo_of_the_brake(self) -> None:
+        """Check release survives the echo of the brake."""
         self.brake_then_release()
         # The Train Model reports the brake for two more ticks: the
         # commands it acted on were sent before the release.
@@ -101,6 +109,7 @@ class EchoTest(unittest.TestCase):
     def test_a_new_pull_after_the_echo_latches(self) -> None:
         # A pull is the brake turning on while the controller is not
         # commanding it (control.py): clear once, then on again.
+        """Check a new pull after the echo latches."""
         self.brake_then_release()
         for _ in range(ECHO_TICKS):
             self.step(emergency=True)
@@ -109,6 +118,7 @@ class EchoTest(unittest.TestCase):
         self.assertTrue(self.core.state.emergency_brake)
 
     def test_a_pull_while_running_latches_at_once(self) -> None:
+        """Check a pull while running latches at once."""
         self.step(speed_mps=5.0)
         self.step(emergency=True, speed_mps=5.0)
         self.assertTrue(self.core.state.emergency_brake)
@@ -134,6 +144,7 @@ class SignalPickupTest(unittest.TestCase):
     def test_a_valid_stop_is_not_a_pickup_failure(self) -> None:
         # Running with 4 blocks, then authority and speed cut to 0 at
         # once: a stop order, not a lost signal.
+        """Check a valid stop is not a pickup failure."""
         for _ in range(3):
             self.step(speed_mps=8.0)
         for _ in range(3):
@@ -141,6 +152,7 @@ class SignalPickupTest(unittest.TestCase):
             self.assertFalse(self.core.state.failures["signal_pickup"])
 
     def test_null_is_a_pickup_failure(self) -> None:
+        """Check null is a pickup failure."""
         for key in ("commanded_mps", "authority"):
             with self.subTest(null=key):
                 self.setUp()
@@ -155,6 +167,7 @@ class SignalPickupTest(unittest.TestCase):
     def test_pickup_failure_resolves_when_the_signal_returns(self) -> None:
         # Resolved on the first tick both arrive non-null (BUGS.md B1);
         # the emergency brake stays on until the driver releases it.
+        """Check pickup failure resolves when the signal returns."""
         self.step(speed_mps=8.0)
         self.step(speed_mps=8.0, commanded_mps=None, authority=None)
         self.step(speed_mps=0.0, commanded_mps=None)
@@ -192,12 +205,14 @@ class LowerLimitAheadTest(unittest.TestCase):
             TICK_S, {"G1": report(**values)}, _START_S)["G1"]
 
     def test_brakes_on_the_first_tick_in_the_slower_block(self) -> None:
+        """Check brakes on the first tick in the slower block."""
         commands = self.step(speed_mps=17.9, commanded_mps=10.0)
         self.assertTrue(commands.service_brake)
         self.assertEqual(commands.power_w, 0.0)
         self.assertFalse(commands.emergency_brake)
 
     def test_holds_the_service_brake_until_under_the_limit(self) -> None:
+        """Check holds the service brake until under the limit."""
         speed = 17.9
         while speed > 10.0:
             commands = self.step(speed_mps=speed, commanded_mps=10.0,
@@ -245,11 +260,13 @@ class BrakeFailureTest(unittest.TestCase):
             self.step(emergency=True, service=answered)
 
     def test_an_unanswered_press_latches_it_and_is_dropped(self) -> None:
+        """Check an unanswered press latches it and is dropped."""
         self.assertEqual(self.core.failed, ["brake"])
         self.assertTrue(self.s.emergency_brake)
         self.assertFalse(self.s.service_request)
 
     def test_a_press_under_the_emergency_brake_clears_it(self) -> None:
+        """Check a press under the emergency brake clears it."""
         self.press(answered=False)
         self.assertEqual(self.core.failed, ["brake"])
         self.assertFalse(self.s.service_request)
@@ -258,6 +275,7 @@ class BrakeFailureTest(unittest.TestCase):
         self.assertTrue(self.s.emergency_brake)
 
     def test_moving_after_the_release_engages_it_again(self) -> None:
+        """Check moving after the release engages it again."""
         for speed, reason in ((-0.2, "rollback"), (0.2, "runaway")):
             with self.subTest(reason=reason):
                 self.assertTrue(self.core.release_emergency())
@@ -301,14 +319,17 @@ class ManualDipTest(unittest.TestCase):
         return self.core.state.target_mps
 
     def test_the_target_comes_back_after_a_dip(self) -> None:
+        """Check the target comes back after a dip."""
         targets = [self.step(commanded) for commanded in (8.0, 8.0, 4.0, 8.0)]
         self.assertEqual(targets, [8.0, 8.0, 4.0, 8.0])
 
     def test_a_commanded_stop_clears_the_setpoint(self) -> None:
+        """Check a commanded stop clears the setpoint."""
         targets = [self.step(commanded) for commanded in (8.0, 0.0, 8.0)]
         self.assertEqual(targets, [8.0, 0.0, 0.0])
 
     def test_no_authority_clears_the_setpoint(self) -> None:
+        """Check no authority clears the setpoint."""
         targets = [self.step(authority=blocks) for blocks in (4, 0, 4)]
         self.assertEqual(targets, [8.0, 0.0, 0.0])
 
@@ -317,6 +338,7 @@ class ConsoleFleetTest(unittest.TestCase):
     """The console's own fleet reads reports as answering this step."""
 
     def test_a_report_right_after_a_release_latches(self) -> None:
+        """Check a report right after a release latches."""
         fleet = TrainControllerFleet()
         core = fleet.add("G1", "Green")
         arm(core)
@@ -328,6 +350,8 @@ class ConsoleFleetTest(unittest.TestCase):
         self.assertTrue(core.state.emergency_brake)
 
 
+@unittest.skipUnless(HAS_MODULE_LINK,
+                     "utils.module_link is only on the harness branch")
 class ModuleProcessTest(unittest.TestCase):
     """The process steps the fleet on the harness's roster."""
 
@@ -347,12 +371,14 @@ class ModuleProcessTest(unittest.TestCase):
         }})
 
     def test_roster_follows_the_inputs(self) -> None:
+        """Check roster follows the inputs."""
         self.step({"G1": ("Green", report()), "G2": ("Green", report())})
         self.assertEqual(self.fleet.ids(), ["G1", "G2"])
         self.step({"G2": ("Green", report())})
         self.assertEqual(self.fleet.ids(), ["G2"])
 
     def test_reply_carries_every_command(self) -> None:
+        """Check reply carries every command."""
         reply = self.step({"G1": ("Green", report())})
         self.assertEqual(set(reply["trains"]["G1"]), {
             "power_w", "service_brake", "emergency_brake", "door_command",
@@ -361,6 +387,7 @@ class ModuleProcessTest(unittest.TestCase):
         })
 
     def test_engineer_option_commissions_each_new_train(self) -> None:
+        """Check engineer option commissions each new train."""
         reply = self.step({"G1": ("Green", report())})
         core = self.fleet.get("G1")
         self.assertTrue(core.armed)
@@ -368,6 +395,7 @@ class ModuleProcessTest(unittest.TestCase):
         self.assertGreater(reply["trains"]["G1"]["power_w"], 0.0)
 
     def test_bad_inputs_reject_the_tick(self) -> None:
+        """Check bad inputs reject the tick."""
         values = report()
         del values["service_brake_state"]
         with self.assertRaises(TickRejectedError):
@@ -376,6 +404,7 @@ class ModuleProcessTest(unittest.TestCase):
             self.process.step(1, TICK_S, 18_000.1, {"trains": []})
 
     def test_the_console_clock_runs_with_no_trains(self) -> None:
+        """Check the console clock runs with no trains."""
         from train_ctrl.backend import ConsoleBackend
         console = ConsoleBackend(fleet=self.fleet, variant="SW")
         self.process.step(1, TICK_S, 21_600.0, {"trains": {}})

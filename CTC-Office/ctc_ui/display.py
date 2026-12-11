@@ -41,5 +41,6 @@ def format_time_of_day(seconds: float) -> str:
 
 
 def block_key(line: str, block_id: str) -> str:
-    """``Line:block``, the text form of a block (or switch) reference."""
+    """``Line:block``, the text form of a block (or switch)
+    reference."""
     return f"{line}:{block_id}"

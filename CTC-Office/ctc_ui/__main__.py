@@ -36,7 +36,7 @@ def main() -> int:
     """Create the app, load the QML views, and run the event loop."""
     app = QGuiApplication(sys.argv)
     app.setApplicationName("CTC Office")
-    install_app_icon(app)
+    install_app_icon(app, "ctc-office")
 
     # One CTC Office at a time: a second would leave the test UI talking
     # to the first while this one runs a module of its own.

@@ -9,13 +9,13 @@ and ``common/interfaces.py`` is never imported (decision D008).
 
 The CTC exchanges data with two modules:
 
-- Track Controller: sends block occupancy, switch states and crossing
-  states in; receives suggested speed and authority per train, the
-  blocks closed in maintenance mode (which it may not override) and
-  switch commands out. Occupancy is all it says about trains: no train
-  IDs, positions or speeds, and a failed block reports occupied
-  (``block-occupancy``, proposed on ``ctc-deployment``). The CTC follows
-  its own trains from it (``ctc.tracking``).
+- Track Controller: sends block occupancy, switch states, crossing
+  states and signal aspects in; receives suggested speed and authority
+  per train, the blocks closed in maintenance mode (which it may not
+  override) and switch commands out. Occupancy is all it says about
+  trains: no train IDs, positions or speeds, and a failed block reports
+  occupied (``block-occupancy``, proposed on ``ctc-deployment``). The
+  CTC follows its own trains from it (``ctc.tracking``).
 - Track Model: sends ticket sales per station in.
 
 It also sends the central harness the clock commands (speedup and
@@ -29,21 +29,23 @@ m/s, distances in m. Every ID is a string
 (``truth/conventions/identifiers.md``). Authority is a count of blocks,
 not an ID (decision D013, proposed on ``ctc-interfacing``). Block
 numbers repeat across
-lines, so every block, switch and crossing reference carries its
-``line`` too. A switch or crossing is identified by the block it is
-listed on in the track layout file.
+lines, so every block, switch, crossing and signal reference carries
+its ``line`` too. A switch or crossing is identified by the block it is
+listed on in the track layout file; a signal light, one per switch, by
+its switch's ID.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, Mapping, Protocol
+from typing import TYPE_CHECKING, Literal, Mapping, Protocol, Sequence
 
 if TYPE_CHECKING:
     from ctc.schedule import Schedule
 
 SwitchPosition = Literal["normal", "reverse"]
 CrossingState = Literal["inactive", "active"]
+SignalAspect = Literal["RED", "YELLOW", "GREEN", "SUPER_GREEN"]
 
 
 # ------------------------------------------------------------------ #
@@ -61,6 +63,7 @@ class BlockOccupancy:
 
 @dataclass(frozen=True, slots=True)
 class SwitchReport:
+    """A switch's position, as the wayside reports it."""
     line: str
     switch_id: str
     position: SwitchPosition
@@ -68,9 +71,24 @@ class SwitchReport:
 
 @dataclass(frozen=True, slots=True)
 class CrossingReport:
+    """A crossing's state, as the wayside reports it."""
     line: str
     crossing_id: str
     state: CrossingState
+
+
+@dataclass(frozen=True, slots=True)
+class SignalReport:
+    """The aspect lit at one signal light, as the Track Controller reads
+    it back from the Track Model. There is one light per switch, named
+    by the switch's ID (the block the switch is listed on); it stands
+    at the switch's points (``ctc.track_layout.Line.light_blocks``).
+    Shown on the map only: an aspect never changes an authority or a
+    speed."""
+
+    line: str
+    signal_id: str
+    aspect: SignalAspect
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +113,9 @@ class TrackControllerInputs:
     occupancy: tuple[BlockOccupancy, ...] = ()
     switches: tuple[SwitchReport, ...] = ()
     crossings: tuple[CrossingReport, ...] = ()
+    # The aspect at each signal light; a light the Track Controller has
+    # no read-back for is left out.
+    signals: tuple[SignalReport, ...] = ()
     # Every wayside's startup, as each reports it
     # (``track-controller-ready``, proposed on ``Track-Ctrl-SW``). The
     # waysides are vital: a line is ready only once a wayside on it has
@@ -116,6 +137,7 @@ class TrackModelInputs:
 
 @dataclass(frozen=True, slots=True)
 class CtcInputs:
+    """Everything the CTC Office reads in one step."""
     track_controller: TrackControllerInputs = TrackControllerInputs()
     track_model: TrackModelInputs = TrackModelInputs()
 
@@ -224,6 +246,7 @@ class RetiredTrain:
 
 @dataclass(frozen=True, slots=True)
 class CtcOutputs:
+    """Everything the CTC Office sends in one step."""
     track_controller: TrackControllerOutputs = TrackControllerOutputs()
     # Clock speedup command, for the central harness to relay to every
     # module so all run at one speed: True for 10x, False for 1x.
@@ -354,8 +377,19 @@ class CtcSnapshot:
     # midnight, once it has started (the clock ran with it loaded);
     # None before then, or with no schedule.
     schedule_start_s: float | None = None
-    # Dispatcher orders, by train ID.
+    # Dispatcher orders, by train ID: each train's stop it is heading
+    # for.
     orders: tuple[DispatchOrder, ...] = ()
+    # Stops queued after each train's order (Manual mode), by train ID,
+    # then in the order the train is to make them.
+    queued_stops: tuple[DispatchOrder, ...] = ()
+    # Manual trains sent back to the yard ("return to yard"), whose
+    # order to the yard entry block still stands.
+    returning_trains: tuple[str, ...] = ()
+    # Manual trains whose last queued stop is the yard ("return to
+    # yard" queued after their other stops): that stop is the last of
+    # their ``queued_stops``.
+    yard_queued: tuple[str, ...] = ()
     # The dispatcher's closed blocks and switch
     # commands. The same as in ``outputs`` while the Track Controller is
     # ready; kept here while it is not, when nothing is sent to it.
@@ -411,7 +445,8 @@ class CtcOffice(Protocol):
         ...
 
     def validate_inputs(self, inputs: CtcInputs) -> None:
-        """Raise if ``step`` would reject these inputs. No side effects."""
+        """Raise if ``step`` would reject these inputs. No side
+        effects."""
         ...
 
     def stage_inputs(self, inputs: CtcInputs) -> None:
@@ -432,6 +467,34 @@ class CtcOffice(Protocol):
         replaces the old one. Refused (safety) into a closed or
         failed block, and onto a line other than the train's own.
         """
+        ...
+
+    def queue_stop(self, train_id: str, line: str,
+                   destination_block_id: str,
+                   arrival_s: float | None = None) -> None:
+        """Add a stop after the last of a train's stops (Manual mode).
+        A train with no order, or on its way back to the yard, is
+        dispatched to it instead. Once a train has stopped at a stop and
+        dwelt there (D007) it is sent on to the next; after the last it
+        stays there. Refused as ``dispatch`` is, and for a run of the
+        loaded schedule."""
+        ...
+
+    def remove_stop(self, train_id: str, index: int,
+                    expected: Sequence[str] | None = None) -> None:
+        """Remove one of a train's stops (0: the one it is heading
+        for, which sends it on to the next). Refused for its only stop.
+        With ``expected`` (the stops' blocks as the dispatcher saw
+        them), refused unless they are still the train's stops."""
+        ...
+
+    def move_stop(self, train_id: str, from_index: int,
+                  to_index: int,
+                  expected: Sequence[str] | None = None) -> None:
+        """Move one of a train's stops to another place in its order.
+        A new first stop is the one it heads for at once, unless the
+        train could not stop for it (refused). ``expected`` as for
+        ``remove_stop``."""
         ...
 
     def preview_dispatch(self, train_id: str, line: str,
@@ -479,7 +542,8 @@ class CtcOffice(Protocol):
         ...
 
     def set_clock_paused(self, paused: bool) -> None:
-        """Command the shared clock to pause (True) or resume (False)."""
+        """Command the shared clock to pause (True) or resume
+        (False)."""
         ...
 
     def load_schedule(self, schedule: Schedule) -> None:

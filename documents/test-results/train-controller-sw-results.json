@@ -1,0 +1,1101 @@
+{
+ "module": "Train Controller (Software)",
+ "module_subtitle": "Train Controller SW Module",
+ "prepared_by": "Jonathan Tsang (Train Controller SW owner)",
+ "test_plan": "test_plan_train_controller_sw.md v1.0 (2026-12-10)",
+ "purpose": "This report records the execution of the Train Controller SW Test Plan v1.0 against the module on hw_pi_test: what was run, how, the result of every test case with who ran it and when, the defects found and the requirements they affect. It is the WP3 executed test plan deliverable for the module.",
+ "environment": [
+  [
+   "Date run",
+   "2026-12-10, 13:30–17:00 local time (EST)"
+  ],
+  [
+   "Machine",
+   "JT, Microsoft Windows 11 Home build 26300, Intel Core i7-1165G7, 16 GB"
+  ],
+  [
+   "Toolchain",
+   "Python 3.14.3, PySide6 6.11.2, pytest 9.2.0, flake8 7.4.1 (Train-Ctrl_HW/.venv); meets the toolchain convention (Python 3.10+, PySide6 6.11+)"
+  ],
+  [
+   "Display",
+   "Qt offscreen platform (QT_QPA_PLATFORM=offscreen) with QT_QPA_FONTDIR=C:\\Windows\\Fonts"
+  ],
+  [
+   "Source",
+   "Branch hw_pi_test @ 206d10e (automated runs and console cases); SCRUM-147 case @ 3ad5cf4, which changes only the Train Model test plan"
+  ],
+  [
+   "Hardware",
+   "None needed: the SW module runs on the PC"
+  ]
+ ],
+ "how_run": [
+  "Console cases (§5.1): documents/test-evidence/train-controller-sw/sw_console_cases.py started the real test bench (main.py --test) offscreen, spawned G-1, R-2 and G-3, and drove R-2 on the SW console through the console's own actions (sign in, set gains, dial, brakes, doors, lights), injected failures from the bench, read what the console showed and saved a screenshot. 35 of 36 cases; SCRUM-147 by sw_scrum147_case.py.",
+  "Self-check (§5.2): from Train-Ctrl_HW, python main.py --check. Each section of check.py is a case; the run reports every broken rule.",
+  "Unit cases (§5.3): python -m pytest on tests/test_engine_detection.py, test_harness_driven.py and test_window_scaling.py; RosterTest in common/harness/tests/test_harness_edges.py. JUnit XML mapped to each case by file and class.",
+  "Integration (§5.4): from the repository root, python -m pytest common/harness/tests/test_harness_train_loop.py with TRACK_OVERFLOW_ROUND_TRIP=1, test_harness_red_loop.py and the seven-module case of test_harness_hw_system.py.",
+  "A person should repeat the console cases on the live window before acceptance."
+ ],
+ "verdict": "One case failed: TC-SW-36, the open defect SCRUM-147 (doors open on the non-platform side on a station block). Its retest TC-SW-65 is blocked until the door rule is decided. TC-SW-63 is the 12-10 test fault, fixed and passed on retest (TC-SW-64). Every other safety case passed.",
+ "automated_totals": "Unit: 73 passed, 97 subtests, 0 failed; RosterTest 7 passed. Self-check: 0 QML warnings, 0 behaviour problems. Integration: train loop 29 passed (round trips on); red loop and seven-module run 3 passed. Console script: 35 of 36 as expected, 1 failed (SCRUM-147).",
+ "results_intro": "Result per case of the plan, with the tester and date. Evidence names what was observed; figures are in §7. Colours: green pass, red fail, amber blocked, grey not run.",
+ "defects_intro": "Entered in Jira (project SCRUM). Severity: Critical (unsafe, no work-around), Major (wrong behaviour of a requirement), Minor (work-around or test fault), Cosmetic.",
+ "defects": [
+  {
+   "id": "D1",
+   "severity": "Major",
+   "description": "SCRUM-147: on a station block before arrival, the driver can open the doors on the side away from the platform at a stand. Rule M6 allows either side away from the stop; the fix changes M6 and needs the owners' decision.",
+   "cases": "TC-SW-36, TC-SW-65",
+   "owner": "Jonathan Tsang / Ivan Zheng"
+  },
+  {
+   "id": "D2",
+   "severity": "Minor (test)",
+   "description": "After 34ff758 (one HW train on either line) the red-loop and seven-module tests still asserted Green SW / Red HW. Fixed in 601712a; passed on retest.",
+   "cases": "TC-SW-63, TC-SW-64",
+   "owner": "Jonathan Tsang"
+  }
+ ],
+ "risks": [
+  {
+   "id": "R1",
+   "risk": "A driver opens doors away from the platform on a station block",
+   "status": "Open",
+   "note": "Confirmed by TC-SW-36 (SCRUM-147); fix waits on the M6 decision."
+  },
+  {
+   "id": "R2",
+   "risk": "Where a train stops depends on the wayside's commands",
+   "status": "Open",
+   "note": "The controller's part passed (TC-SW-37, TC-SW-56, TC-SW-57); stops are shown at system level."
+  },
+  {
+   "id": "R3",
+   "risk": "Tests drift from the rules they check",
+   "status": "Mitigated",
+   "note": "Seen on 12-10 (D2); the tests now check routing through the roster, not by line."
+  }
+ ],
+ "approvals": [
+  {
+   "name": "Jonathan Tsang",
+   "role": "Train Controller SW owner, tester",
+   "date": "2026-12-10"
+  },
+  {
+   "name": "Landis Strohecker",
+   "role": "QA lead, reviewer",
+   "date": "Pending"
+  }
+ ],
+ "evidence_intro": "Screenshots of the SW console taken by the scripted run, offscreen at 800 × 500. Raw artifacts (JUnit XML, logs, scripts) are kept with the run; the scripts are in documents/test-evidence/train-controller-sw/.",
+ "version": "1.0",
+ "date": "2026-12-10",
+ "project": "ECE1140 Train Management System — Team 3 “Track Overflow”",
+ "project_short": "ECE1140 Train Management System",
+ "items": [
+  {
+   "title": "SW console cases",
+   "plan_ref": "plan §5.1",
+   "cases": [
+    {
+     "id": "TC-SW-01",
+     "result": "PASS",
+     "evidence": "HW fleet [G-1]; SW fleet [R-2, G-3].",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-SW-02",
+     "result": "PASS",
+     "evidence": "Operator empty, gains not set. 01-signed-out.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-SW-03",
+     "result": "PASS",
+     "evidence": "Operator stayed empty.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-SW-04",
+     "result": "PASS",
+     "evidence": "Operator engineer, Manual. 02-gains-popup.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4",
+      "FUNC-030"
+     ]
+    },
+    {
+     "id": "TC-SW-05",
+     "result": "PASS",
+     "evidence": "\"Kp and Ki cannot be negative.\"; gains not set. 03-negative-kp-refused.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4",
+      "NFR-003/004",
+      "ST-14"
+     ]
+    },
+    {
+     "id": "TC-SW-06",
+     "result": "PASS",
+     "evidence": "Kp 400000, Ki 8000; note \"Set to Kp 400000, Ki 8000. Fixed for this run.\"; operator driver. 04-gains-set.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4",
+      "FUNC-030"
+     ]
+    },
+    {
+     "id": "TC-SW-07",
+     "result": "PASS",
+     "evidence": "Operator stayed driver.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-SW-08",
+     "result": "PASS",
+     "evidence": "Manual; commanded 40.0 mph, authority 20.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "FUNC-025"
+     ]
+    },
+    {
+     "id": "TC-SW-09",
+     "result": "PASS",
+     "evidence": "75.0 °F.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.1",
+      "FUNC-027"
+     ]
+    },
+    {
+     "id": "TC-SW-10",
+     "result": "PASS",
+     "evidence": "80.0 °F.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.1"
+     ]
+    },
+    {
+     "id": "TC-SW-11",
+     "result": "PASS",
+     "evidence": "60.0 °F.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.1"
+     ]
+    },
+    {
+     "id": "TC-SW-12",
+     "result": "PASS",
+     "evidence": "68.0 °F.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.1"
+     ]
+    },
+    {
+     "id": "TC-SW-13",
+     "result": "PASS",
+     "evidence": "25.30 mph.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.5",
+      "FUNC-031",
+      "M14"
+     ]
+    },
+    {
+     "id": "TC-SW-14",
+     "result": "PASS",
+     "evidence": "40.00 mph.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "M1"
+     ]
+    },
+    {
+     "id": "TC-SW-15",
+     "result": "PASS",
+     "evidence": "12.18 mph after 8 s at 480 kW (the maximum, M10). 05-driving.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "FUNC-025"
+     ]
+    },
+    {
+     "id": "TC-SW-16",
+     "result": "PASS",
+     "evidence": "Left doors closed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "M6"
+     ]
+    },
+    {
+     "id": "TC-SW-17",
+     "result": "PASS",
+     "evidence": "Interior on, exterior on.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.7",
+      "M8"
+     ]
+    },
+    {
+     "id": "TC-SW-18",
+     "result": "PASS",
+     "evidence": "Interior off, exterior on.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.7",
+      "FUNC-033"
+     ]
+    },
+    {
+     "id": "TC-SW-19",
+     "result": "PASS",
+     "evidence": "Service brake on, 0 kW, 9.62 mph. 06-service-brake.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.3",
+      "FUNC-029"
+     ]
+    },
+    {
+     "id": "TC-SW-20",
+     "result": "PASS",
+     "evidence": "E-brake on; \"Cannot release: the train is still moving.\" 07-ebrake.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.2",
+      "FUNC-028",
+      "M2"
+     ]
+    },
+    {
+     "id": "TC-SW-21",
+     "result": "PASS",
+     "evidence": "0.00 mph.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.2",
+      "4.10"
+     ]
+    },
+    {
+     "id": "TC-SW-22",
+     "result": "PASS",
+     "evidence": "E-brake off.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.2",
+      "M2"
+     ]
+    },
+    {
+     "id": "TC-SW-23",
+     "result": "PASS",
+     "evidence": "Right doors open. 08-doors.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "FUNC-034",
+      "M6"
+     ]
+    },
+    {
+     "id": "TC-SW-24",
+     "result": "PASS",
+     "evidence": "Right doors closed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8"
+     ]
+    },
+    {
+     "id": "TC-SW-25",
+     "result": "PASS",
+     "evidence": "No announcement sent.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.9",
+      "M7"
+     ]
+    },
+    {
+     "id": "TC-SW-26",
+     "result": "PASS",
+     "evidence": "Engine fault shown, e-brake on, 0 kW, slowing (2.73 mph). 09-fail-engine.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "FUNC-037.2",
+      "ST-10"
+     ]
+    },
+    {
+     "id": "TC-SW-27",
+     "result": "PASS",
+     "evidence": "Latched after the bench cleared it; cleared after the release.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M3"
+     ]
+    },
+    {
+     "id": "TC-SW-28",
+     "result": "PASS",
+     "evidence": "Brake fault shown, e-brake on. 09-fail-brake.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "M4"
+     ]
+    },
+    {
+     "id": "TC-SW-29",
+     "result": "PASS",
+     "evidence": "Latched after the bench cleared it; cleared after the press.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M4"
+     ]
+    },
+    {
+     "id": "TC-SW-30",
+     "result": "PASS",
+     "evidence": "Pickup fault shown, e-brake on, 0.00 mph. 09-fail-signal_pickup.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "ST-10"
+     ]
+    },
+    {
+     "id": "TC-SW-31",
+     "result": "PASS",
+     "evidence": "Cleared on the next Track Signal; commanded 40 mph and authority 20 shown again.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M3"
+     ]
+    },
+    {
+     "id": "TC-SW-32",
+     "result": "PASS",
+     "evidence": "Target 40.00 mph; 8.64 mph and rising at 480 kW. 10-automatic.png",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "FUNC-026"
+     ]
+    },
+    {
+     "id": "TC-SW-33",
+     "result": "PASS",
+     "evidence": "Rate 10; clock 05:00:54 to 05:00:57.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-002",
+      "M11"
+     ]
+    },
+    {
+     "id": "TC-SW-34",
+     "result": "PASS",
+     "evidence": "Clock stayed 05:00:57.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-003",
+      "M11"
+     ]
+    },
+    {
+     "id": "TC-SW-35",
+     "result": "PASS",
+     "evidence": "HW fleet [R-4].",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-SW-36",
+     "result": "FAIL",
+     "evidence": "Right doors opened (commanded 20 mph, authority 5, at a stand). 11-scrum-147-right-door.png Failure: Doors open on the non-platform side at any stand on a station block before arrival. Open defect SCRUM-147. The current rule M6 allows either side away from the stop; the fix changes M6 and needs Jonathan's and Ivan's decision.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "M6"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Module self-check cases",
+   "plan_ref": "plan §5.2",
+   "cases": [
+    {
+     "id": "TC-SW-37",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.10",
+      "FUNC-037.1",
+      "M17"
+     ]
+    },
+    {
+     "id": "TC-SW-38",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M21"
+     ]
+    },
+    {
+     "id": "TC-SW-39",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.0",
+      "M1"
+     ]
+    },
+    {
+     "id": "TC-SW-40",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.2",
+      "M2"
+     ]
+    },
+    {
+     "id": "TC-SW-41",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.4",
+      "M9"
+     ]
+    },
+    {
+     "id": "TC-SW-42",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.5",
+      "M14"
+     ]
+    },
+    {
+     "id": "TC-SW-43",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.1"
+     ]
+    },
+    {
+     "id": "TC-SW-44",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "M6"
+     ]
+    },
+    {
+     "id": "TC-SW-45",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8",
+      "4.9",
+      "M6"
+     ]
+    },
+    {
+     "id": "TC-SW-46",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.9",
+      "FUNC-035",
+      "M7"
+     ]
+    },
+    {
+     "id": "TC-SW-47",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.7",
+      "M8"
+     ]
+    },
+    {
+     "id": "TC-SW-48",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "M3",
+      "M4"
+     ]
+    },
+    {
+     "id": "TC-SW-49",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M11"
+     ]
+    },
+    {
+     "id": "TC-SW-50",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "NFR-003/004",
+      "INTF-004"
+     ]
+    },
+    {
+     "id": "TC-SW-51",
+     "result": "PASS",
+     "evidence": "No problem reported.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Unit cases",
+   "plan_ref": "plan §5.3",
+   "cases": [
+    {
+     "id": "TC-SW-52",
+     "result": "PASS",
+     "evidence": "29 passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "M3"
+     ]
+    },
+    {
+     "id": "TC-SW-53",
+     "result": "PASS",
+     "evidence": "20 passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M2",
+      "M4",
+      "M1",
+      "FUNC-038"
+     ]
+    },
+    {
+     "id": "TC-SW-54",
+     "result": "PASS",
+     "evidence": "24 passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "INTF-001.6"
+     ]
+    },
+    {
+     "id": "TC-SW-55",
+     "result": "PASS",
+     "evidence": "7 passed (59 passed in the file).",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Integration cases (central harness, real modules)",
+   "plan_ref": "plan §5.4",
+   "cases": [
+    {
+     "id": "TC-SW-56",
+     "result": "PASS",
+     "evidence": "16 passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.6",
+      "4.9",
+      "ST-02",
+      "ST-03"
+     ]
+    },
+    {
+     "id": "TC-SW-57",
+     "result": "PASS",
+     "evidence": "5 passed (147.8 s).",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.9",
+      "4.10"
+     ]
+    },
+    {
+     "id": "TC-SW-58",
+     "result": "PASS",
+     "evidence": "Passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-037.2"
+     ]
+    },
+    {
+     "id": "TC-SW-59",
+     "result": "PASS",
+     "evidence": "Passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-038",
+      "ST-10"
+     ]
+    },
+    {
+     "id": "TC-SW-60",
+     "result": "PASS",
+     "evidence": "2 passed.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "FUNC-047",
+      "ST-09"
+     ]
+    },
+    {
+     "id": "TC-SW-61",
+     "result": "PASS",
+     "evidence": "2 passed (83.7 s, 17.7 s).",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13",
+      "4.9"
+     ]
+    },
+    {
+     "id": "TC-SW-62",
+     "result": "PASS",
+     "evidence": "Passed (15.5 s).",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13",
+      "INTF-010"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Defects found and retests",
+   "plan_ref": "plan §6",
+   "cases": [
+    {
+     "id": "TC-SW-63",
+     "result": "FAIL",
+     "evidence": "2 red-loop tests and the seven-module test failed: assert \"R1\" not in TRAIN_CONTROLLER_SW (test-run-2026-12-10.md). Failure: The tests still asserted the old rule (Green SW, Red HW); under the new rule R1, released second, is SW. Test fault, not a controller fault.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ],
+     "superseded_by": "TC-SW-64"
+    },
+    {
+     "id": "TC-SW-64",
+     "result": "PASS",
+     "evidence": "Same tests passed; passed again at 206d10e (TC-SW-61, TC-SW-62).",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "M13"
+     ]
+    },
+    {
+     "id": "TC-SW-65",
+     "result": "BLOCKED",
+     "evidence": "Not yet retestable: the fix waits on the M6 decision. Re-run sw_scrum147_case.py after it. Failure: SCRUM-147 open.",
+     "tester": "Jonathan Tsang (Claude Code)",
+     "date": "2026-12-10",
+     "requirements": [
+      "4.8"
+     ]
+    }
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "4.0",
+   "feature": "Manual: regulate to the driver's setpoint"
+  },
+  {
+   "id": "4.1",
+   "feature": "Set the cabin temperature setpoint"
+  },
+  {
+   "id": "4.2",
+   "feature": "Driver emergency brake"
+  },
+  {
+   "id": "4.3",
+   "feature": "Driver service brake"
+  },
+  {
+   "id": "4.4",
+   "feature": "Engineer sets Kp and Ki"
+  },
+  {
+   "id": "4.5",
+   "feature": "Driver increases and decreases speed"
+  },
+  {
+   "id": "4.6",
+   "feature": "Use speed and authority from the track circuit"
+  },
+  {
+   "id": "4.7",
+   "feature": "Lights on and off"
+  },
+  {
+   "id": "4.8",
+   "feature": "Doors open and close"
+  },
+  {
+   "id": "4.9",
+   "feature": "Announce stations; stop correctly at each station"
+  },
+  {
+   "id": "4.10",
+   "feature": "Stop when authority is exhausted, or a failure is detected"
+  },
+  {
+   "id": "FUNC-002",
+   "feature": "Run at 1× and 10×"
+  },
+  {
+   "id": "FUNC-003",
+   "feature": "Pause"
+  },
+  {
+   "id": "FUNC-025",
+   "feature": "Manual: regulate to the driver's setpoint"
+  },
+  {
+   "id": "FUNC-026",
+   "feature": "Automatic: regulate to the commanded speed"
+  },
+  {
+   "id": "FUNC-027",
+   "feature": "Set the cabin temperature setpoint"
+  },
+  {
+   "id": "FUNC-028",
+   "feature": "Driver emergency brake"
+  },
+  {
+   "id": "FUNC-029",
+   "feature": "Driver service brake"
+  },
+  {
+   "id": "FUNC-030",
+   "feature": "Engineer sets Kp and Ki"
+  },
+  {
+   "id": "FUNC-031",
+   "feature": "Driver increases and decreases speed"
+  },
+  {
+   "id": "FUNC-033",
+   "feature": "Lights on and off"
+  },
+  {
+   "id": "FUNC-034",
+   "feature": "Doors open and close"
+  },
+  {
+   "id": "FUNC-035",
+   "feature": "Announce stations"
+  },
+  {
+   "id": "FUNC-037.1",
+   "feature": "Stop when authority is exhausted"
+  },
+  {
+   "id": "FUNC-037.2",
+   "feature": "Stop when a failure is detected"
+  },
+  {
+   "id": "FUNC-038",
+   "feature": "Detect engine, signal pickup and brake failures"
+  },
+  {
+   "id": "FUNC-047",
+   "feature": "Passenger emergency brake"
+  },
+  {
+   "id": "M1",
+   "feature": "The target is capped by the commanded speed only, in both modes"
+  },
+  {
+   "id": "M2",
+   "feature": "Emergency brake"
+  },
+  {
+   "id": "M3",
+   "feature": "Failures are detected, and so is their resolution"
+  },
+  {
+   "id": "M4",
+   "feature": "Brake failure"
+  },
+  {
+   "id": "M6",
+   "feature": "Doors and station boarding"
+  },
+  {
+   "id": "M7",
+   "feature": "Announcements are commands"
+  },
+  {
+   "id": "M8",
+   "feature": "Automatic lights, in both modes"
+  },
+  {
+   "id": "M9",
+   "feature": "Kp/Ki"
+  },
+  {
+   "id": "M11",
+   "feature": "Time follows the harness"
+  },
+  {
+   "id": "M13",
+   "feature": "The SW and HW variants are this one module"
+  },
+  {
+   "id": "M14",
+   "feature": "Driver speed changes are in 0.1 mph steps"
+  },
+  {
+   "id": "M17",
+   "feature": "Authority 0 sets the target to 0"
+  },
+  {
+   "id": "M21",
+   "feature": "The power command is vital: three calculations, voted two out of three"
+  },
+  {
+   "id": "INTF-001.6",
+   "feature": "A GUI for the HW and the SW Train Controller"
+  },
+  {
+   "id": "NFR-003/004",
+   "feature": "Validate input; reject without changing state"
+  },
+  {
+   "id": "INTF-004",
+   "feature": "Consistent error messages"
+  },
+  {
+   "id": "INTF-010",
+   "feature": "HW and SW interfaces equivalent"
+  },
+  {
+   "id": "ST-02",
+   "feature": "Group system test: dispatch on the Green Line"
+  },
+  {
+   "id": "ST-03",
+   "feature": "Group system test: dispatch on the Red Line (HW variants)"
+  },
+  {
+   "id": "ST-09",
+   "feature": "Group system test: passenger emergency brake"
+  },
+  {
+   "id": "ST-10",
+   "feature": "Group system test: train failure"
+  },
+  {
+   "id": "ST-14",
+   "feature": "Group system test: invalid input"
+  }
+ ],
+ "figures": [
+  {
+   "path": "../test-evidence/train-controller-sw/01-signed-out.png",
+   "caption": "SW console — sign-in view; the train is waiting for its gains (01-signed-out.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/02-gains-popup.png",
+   "caption": "SW console — the engineer's Control gains pop-up (02-gains-popup.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/03-negative-kp-refused.png",
+   "caption": "SW console — Kp −5 refused: \"Kp and Ki cannot be negative.\" (03-negative-kp-refused.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/04-gains-set.png",
+   "caption": "SW console — gains set (Kp 400000, Ki 8000); console handed to the driver (04-gains-set.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/05-driving.png",
+   "caption": "SW console — Manual, target 30 mph, accelerating at 480 kW (05-driving.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/06-service-brake.png",
+   "caption": "SW console — service brake applied, speed falling (06-service-brake.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/07-ebrake.png",
+   "caption": "SW console — emergency brake on; release refused while moving (07-ebrake.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/08-doors.png",
+   "caption": "SW console — right doors open at a stand away from a station (08-doors.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/09-fail-brake.png",
+   "caption": "SW console — brake failure detected; emergency brake on (09-fail-brake.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/09-fail-engine.png",
+   "caption": "SW console — engine failure detected; emergency brake on (09-fail-engine.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/09-fail-signal_pickup.png",
+   "caption": "SW console — signal pickup failure detected; commanded speed and authority shown as -- (09-fail-signal_pickup.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/10-automatic.png",
+   "caption": "SW console — Automatic, following the commanded 40 mph (10-automatic.png)",
+   "width": 5.2
+  },
+  {
+   "path": "../test-evidence/train-controller-sw/11-scrum-147-right-door.png",
+   "caption": "SW console — SCRUM-147: right doors opened on DORMONT's block with the platform on the left (11-scrum-147-right-door.png)",
+   "width": 5.2
+  }
+ ]
+}

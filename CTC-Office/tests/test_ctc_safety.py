@@ -19,6 +19,7 @@ from ctc.interface import (  # noqa: E402
     CancelledOrder,
     CrossingReport,
     CtcInputs,
+    SignalReport,
     SwitchReport,
     TrackControllerInputs,
     TrackControllerOutputs,
@@ -61,6 +62,7 @@ class AuthoritySafetyTest(unittest.TestCase):
     into it is taken and kept, and the train waits short of it."""
 
     def test_no_authority_into_a_closed_block(self) -> None:
+        """Check no authority into a closed block."""
         ctc = _maintenance()
         ctc.set_block_closed("Green", "65", True)
         with self.assertRaisesRegex(UnsafeActionError, "closed"):
@@ -69,6 +71,7 @@ class AuthoritySafetyTest(unittest.TestCase):
 
     def test_an_order_into_an_inferred_failure_is_kept(self) -> None:
         # Green 73 occupied with no train in it: a failure.
+        """Check an order into an inferred failure is kept."""
         ctc = ready_office()
         step_at(ctc, occupied=[("Green", "73")])
         ctc.dispatch("T1", "Green", "73")
@@ -84,6 +87,7 @@ class AuthoritySafetyTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().authorities[0].blocks, 3)
 
     def test_no_authority_onto_another_line(self) -> None:
+        """Check no authority onto another line."""
         ctc = ready_office()
         step_at(ctc, at("T5", "62"))
         with self.assertRaisesRegex(UnsafeActionError, "Green line"):
@@ -94,8 +98,8 @@ class AuthoritySafetyTest(unittest.TestCase):
 
 
 class TrackControllerReadyTest(unittest.TestCase):
-    """The waysides are vital: the CTC sends the Track Controller nothing
-    until it reports ready (a PLC program on every wayside)."""
+    """The waysides are vital: the CTC sends the Track Controller
+    nothing until it reports ready (a PLC program on every wayside)."""
 
     def _set_up(self) -> StubCtcOffice:
         # T1 out of the yard on Green 63 toward 65; a closure and a
@@ -109,6 +113,7 @@ class TrackControllerReadyTest(unittest.TestCase):
         return ctc
 
     def test_nothing_is_sent_until_ready(self) -> None:
+        """Check nothing is sent until ready."""
         ctc = self._set_up()
         for not_ready in (CtcInputs(), reports(at("T1", "63"),
                                                ready=False)):
@@ -137,6 +142,7 @@ class TrackControllerReadyTest(unittest.TestCase):
 
     def test_no_train_moves_while_not_ready(self) -> None:
         # With no authority sent, 64 becoming occupied is not T1.
+        """Check no train moves while not ready."""
         ctc = self._set_up()
         for _ in range(30):
             ctc.step(1.0, reports(at("T1", "63"), ready=False))
@@ -148,6 +154,7 @@ class TrackControllerReadyTest(unittest.TestCase):
     def test_one_line_ready_and_not_the_other(self) -> None:
         # Green ready, Red not: Green trains get speed and authority,
         # and the Red closure and train get nothing.
+        """Check one line ready and not the other."""
         ctc = self._set_up()
         ctc.dispatch("R1", "Red", "7")
         ctc.set_block_closed("Red", "2", True)
@@ -163,6 +170,7 @@ class TrackControllerReadyTest(unittest.TestCase):
         self.assertEqual(limits["T1"].reason, "destination")
 
     def test_no_dispatch_on_a_line_that_is_not_ready(self) -> None:
+        """Check no dispatch on a line that is not ready."""
         ctc = StubCtcOffice()           # nothing reported yet
         with self.assertRaisesRegex(UnsafeActionError, "not ready"):
             ctc.dispatch("T1", "Green", "65")
@@ -183,6 +191,7 @@ class TrackControllerReadyTest(unittest.TestCase):
         ctc.set_switch("Green", "12", "reverse")
 
     def test_a_line_is_ready_when_every_wayside_on_it_is(self) -> None:
+        """Check a line is ready when every wayside on it is."""
         ctc = StubCtcOffice()
         green = (WaysideStatus("G1", "Green", True),
                  WaysideStatus("G2", "Green", False, "no PLC program"),
@@ -203,6 +212,7 @@ class TrackControllerReadyTest(unittest.TestCase):
         ctc.dispatch("T1", "Green", "65")
 
     def test_wayside_reports_are_checked(self) -> None:
+        """Check wayside reports are checked."""
         bad = {
             "unknown line": WaysideStatus("W1", "Blue", True),
             "no ID": WaysideStatus(" ", "Green", True),
@@ -231,6 +241,7 @@ class SuggestedSpeedTest(unittest.TestCase):
     """Suggested speed stays under the current block's speed limit."""
 
     def test_a_little_under_the_current_block_limit(self) -> None:
+        """Check a little under the current block limit."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65")
         # Green 117 is limited to 15 km/h (4.2 m/s): suggest 3 m/s.
@@ -239,6 +250,7 @@ class SuggestedSpeedTest(unittest.TestCase):
                          .suggested_speed_mps, 3)
 
     def test_never_above_any_block_limit(self) -> None:
+        """Check never above any block limit."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65")
         for block in range(1, 151):
@@ -250,6 +262,7 @@ class SuggestedSpeedTest(unittest.TestCase):
                 self.assertLess(suggestion.suggested_speed_mps, limit_mps)
 
     def test_no_suggestion_before_the_train_is_on_the_track(self) -> None:
+        """Check no suggestion before the train is on the track."""
         ctc = ready_office()
         ctc.dispatch("T9", "Green", "65")
         self.assertEqual(ctc.step(DT_S, CtcInputs())
@@ -260,8 +273,10 @@ class SuggestedSpeedTest(unittest.TestCase):
 
 class SwitchSafetyTest(unittest.TestCase):
 
+    """Exercise switch safety."""
     def test_no_switch_under_a_train(self) -> None:
         # A train the CTC follows, or occupancy it cannot explain.
+        """Check no switch under a train."""
         for trains, occupied in (((at("T1", "12"),), ()),
                                  ((), (("Green", "12"),))):
             with self.subTest(trains=trains):
@@ -277,12 +292,14 @@ class ClosureTest(unittest.TestCase):
     """Closures are maintenance-only and wait for a train to leave."""
 
     def test_close_and_reopen_need_maintenance_mode(self) -> None:
+        """Check close and reopen need maintenance mode."""
         ctc = ready_office()
         for closed in (True, False):
             with self.assertRaises(MaintenanceModeRequiredError):
                 ctc.set_block_closed("Green", "5", closed)
 
     def test_closing_a_clear_block_cancels_orders_into_it(self) -> None:
+        """Check closing a clear block cancels orders into it."""
         ctc = _maintenance()
         ctc.dispatch("T1", "Green", "65")
         ctc.set_block_closed("Green", "65", True)
@@ -295,6 +312,7 @@ class ClosureTest(unittest.TestCase):
     def test_listed_until_reopened_even_out_of_maintenance(self) -> None:
         # The list is what locks the Track Controller out of a block:
         # leaving maintenance mode keeps it, reopening clears it.
+        """Check listed until reopened even out of maintenance."""
         ctc = _maintenance()
         ctc.set_block_closed("Green", "5", True)
         ctc.set_block_closed("Red", "2", True)
@@ -309,6 +327,7 @@ class ClosureTest(unittest.TestCase):
                          (BlockRef("Red", "2"),))
 
     def test_occupied_block_closes_at_once(self) -> None:
+        """Check occupied block closes at once."""
         ctc = _maintenance()
         step_at(ctc, at("T1", "65"))
         ctc.dispatch("T2", "Green", "65")
@@ -331,6 +350,7 @@ class ClosureTest(unittest.TestCase):
             (BlockRef("Green", "65"),))
 
     def test_reopen_an_occupied_closed_block(self) -> None:
+        """Check reopen an occupied closed block."""
         ctc = _maintenance()
         step_at(ctc, at("T1", "65"))
         ctc.set_block_closed("Green", "65", True)
@@ -345,11 +365,23 @@ class InputCheckTest(unittest.TestCase):
     """Every reported value is checked, not just its block."""
 
     def test_bad_values_rejected(self) -> None:
+        """Check bad values rejected."""
         cases = {
             "switch position": TrackControllerInputs(
                 switches=(SwitchReport("Green", "12", "sideways"),)),
             "crossing state": TrackControllerInputs(
                 crossings=(CrossingReport("Green", "19", "blinking"),)),
+            "signal aspect": TrackControllerInputs(
+                signals=(SignalReport("Green", "12", "PURPLE"),)),
+            "signal aspect spelling": TrackControllerInputs(
+                signals=(SignalReport("Green", "12", "red"),)),
+            "signal off a switch": TrackControllerInputs(
+                signals=(SignalReport("Green", "5", "RED"),)),
+            "signal on an unknown line": TrackControllerInputs(
+                signals=(SignalReport("Blue", "12", "RED"),)),
+            "contradictory signal": TrackControllerInputs(signals=(
+                SignalReport("Green", "12", "RED"),
+                SignalReport("Green", "12", "GREEN"))),
             "occupancy flag": TrackControllerInputs(
                 occupancy=(BlockOccupancy("Green", "5", "no"),)),
             "contradictory switch": TrackControllerInputs(switches=(
@@ -364,7 +396,31 @@ class InputCheckTest(unittest.TestCase):
                 ready_office().step(DT_S,
                                     CtcInputs(track_controller=track))
 
+    def test_every_aspect_and_a_repeated_signal_are_accepted(self) -> None:
+        """Check every aspect and a repeated signal are accepted."""
+        for aspect in ("RED", "YELLOW", "GREEN", "SUPER_GREEN"):
+            signal = SignalReport("Green", "12", aspect)
+            with self.subTest(aspect):
+                ready_office().step(DT_S, CtcInputs(
+                    track_controller=TrackControllerInputs(
+                        signals=(signal, signal))))
+
+    def test_signals_staged_while_paused_are_checked_the_same(
+            self) -> None:
+        # While the clock is paused reports are staged, not stepped
+        # with; they are checked as they arrive, as a step checks them.
+        """Check signals staged while paused are checked the same."""
+        office = ready_office()
+        green = SignalReport("Green", "12", "GREEN")
+        office.stage_inputs(CtcInputs(track_controller=TrackControllerInputs(
+            signals=(green, green))))
+        with self.assertRaises(InvalidInputError):
+            office.stage_inputs(CtcInputs(
+                track_controller=TrackControllerInputs(signals=(
+                    green, SignalReport("Green", "12", "RED")))))
+
     def test_repeated_identical_reports_are_fine(self) -> None:
+        """Check repeated identical reports are fine."""
         ready_office().step(DT_S, CtcInputs(
             track_controller=TrackControllerInputs(
                 switches=(SwitchReport("Green", "12", "normal"),
@@ -373,6 +429,7 @@ class InputCheckTest(unittest.TestCase):
                            BlockOccupancy("Green", "5", True)))))
 
     def test_train_ids_are_trimmed(self) -> None:
+        """Check train IDs are trimmed."""
         ctc = ready_office()
         ctc.dispatch(" T1 ", "Green", "65")
         ctc.dispatch("T1", "Green", "73")
@@ -384,6 +441,7 @@ class InputCheckTest(unittest.TestCase):
     def test_the_dispatcher_cannot_cancel_an_order(self) -> None:
         # Not asked for by the customer: an order can be replaced
         # (reroute) but never withdrawn by the dispatcher.
+        """Check the dispatcher cannot cancel an order."""
         ctc = ready_office()
         self.assertFalse(hasattr(ctc, "cancel_dispatch"))
         ctc.dispatch("T1", "Green", "65")
@@ -393,11 +451,13 @@ class InputCheckTest(unittest.TestCase):
                          ["T1"])
 
     def test_dt_must_be_a_real_number(self) -> None:
+        """Check dt must be a real number."""
         for dt in (True, "0.1"):
             with self.subTest(dt=dt), self.assertRaises(InvalidTimeStepError):
                 ready_office().step(dt, CtcInputs())  # type: ignore
 
     def test_schedule_stops_must_be_on_the_layout(self) -> None:
+        """Check schedule stops must be on the layout."""
         def schedule(line: str, block: str):
             return parse_schedule({"time_unit": "s", "lines": [
                 {"line": line, "trains": [{"train_id": "1", "stops": [
@@ -413,6 +473,7 @@ class StrictActionTest(unittest.TestCase):
     """Actions sent over a link take real booleans only."""
 
     def test_string_false_is_not_true(self) -> None:
+        """Check string false is not true."""
         ctc = _maintenance()
         for op, args in (
                 ("set_block_closed", {"line": "Green", "block_id": "3",
@@ -427,6 +488,7 @@ class StrictActionTest(unittest.TestCase):
         self.assertTrue(snap.maintenance_mode)
 
     def test_wrongly_shaped_inputs_are_a_clear_error(self) -> None:
+        """Check wrongly shaped inputs are a clear error."""
         for bad in ([], {"track_controller": []},
                     {"track_controller": {"occupancy": {"x": 1}}},
                     {"track_controller": {"occupancy": [5]}}):

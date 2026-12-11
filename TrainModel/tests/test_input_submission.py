@@ -1,4 +1,6 @@
-"""Regression coverage for rejected submissions and display-unit boundaries."""
+"""Regression coverage for rejected submissions and display-unit
+boundaries.
+"""
 
 import math
 
@@ -13,6 +15,7 @@ from tests.test_physics import make_inputs
 
 @pytest.fixture
 def pair():
+    """Create the pair of fixtures used by this test."""
     app = QCoreApplication.instance() or QCoreApplication([])
     state = TrainModelState()
     yield state, Harness(LocalLink(state))
@@ -33,12 +36,13 @@ def pair():
 ])
 def test_rejected_send_preserves_state_and_can_retry(pair, failure,
                                                      bad_field, bad_value):
+    """Check rejected send preserves state and can retry."""
     state, harness = pair
-    harness.setInput("station", "Station")
-    harness.setInput("left_door_command", True)
-    harness.setInput("passengers_boarded", 40)
+    harness.set_input("station", "Station")
+    harness.set_input("left_door_command", True)
+    harness.set_input("passengers_boarded", 40)
     assert harness.sendInputs()
-    harness.setInput("left_door_command", False)
+    harness.set_input("left_door_command", False)
     assert harness.sendInputs()
     state.applyEmergencyBrake()
     state.setFailure("brake_failure", failure)
@@ -46,11 +50,11 @@ def test_rejected_send_preserves_state_and_can_retry(pair, failure,
     previous_tick = harness.tick
     notifications = []
     state.snapshotChanged.connect(lambda: notifications.append(True))
-    harness.setInput("emergency_brake_command", False)
-    harness.setInput("beacon_station", "Station")
-    harness.setInput("left_door_command", True)
-    harness.setInput("passengers_boarded", 10)
-    harness.setInput(bad_field, bad_value)
+    harness.set_input("emergency_brake_command", False)
+    harness.set_input("beacon_station", "Station")
+    harness.set_input("left_door_command", True)
+    harness.set_input("passengers_boarded", 10)
+    harness.set_input(bad_field, bad_value)
     harness.setRunning(True)
     assert not harness.sendInputs()
     assert state.snapshot == before
@@ -59,7 +63,10 @@ def test_rejected_send_preserves_state_and_can_retry(pair, failure,
     assert not harness.running
     assert harness.inputError
     assert "emergency_brake_command" in harness.pendingInputs
-    harness.setInput(bad_field, "L" if bad_field == "beacon_platform_side" else 0)
+    harness.set_input(
+        bad_field,
+        "L" if bad_field == "beacon_platform_side" else 0,
+    )
     assert harness.sendInputs()
     assert not harness.inputError
     assert not harness.pendingInputs
@@ -67,7 +74,8 @@ def test_rejected_send_preserves_state_and_can_retry(pair, failure,
     assert not state.snapshot["passenger_ebrake_pulled"]
     assert not state.snapshot["emergency_brake"]
     assert state.isFailed("brake_failure") == failure
-    # Rejection did not consume the seeded disembark draw or board anyone.
+    # Rejection did not consume the seeded disembark draw or board
+    # anyone.
     control = TrainModelState()
     control.step(.1, make_inputs(boarded=40, door_left=True, station="S"))
     control.step(.1, make_inputs(station="S"))
@@ -77,10 +85,11 @@ def test_rejected_send_preserves_state_and_can_retry(pair, failure,
 
 @pytest.mark.parametrize("dt", [0, -1, math.inf, math.nan])
 def test_invalid_time_cannot_clear_test_latch(pair, dt):
+    """Check invalid time cannot clear test latch."""
     state, harness = pair
     state.applyEmergencyBrake()
     before = state.snapshot
-    harness.setInput("emergency_brake_command", False)
+    harness.set_input("emergency_brake_command", False)
     # dt is the shared clock's tick length, which the clock itself
     # keeps positive; force it to reach the module's own check.
     harness._clock._tick_s = dt
@@ -94,9 +103,10 @@ def test_invalid_time_cannot_clear_test_latch(pair, dt):
 
 
 def test_initial_advance_rejection_and_reset(pair):
+    """Check initial advance rejection and reset."""
     state, harness = pair
     state.applyEmergencyBrake()
-    harness.setInput("emergency_brake_command", False)
+    harness.set_input("emergency_brake_command", False)
     harness.setDisplayInput("power_command", -1)
     harness.advanceTick()
     assert state.snapshot["passenger_ebrake_pulled"]
@@ -127,6 +137,7 @@ DISPLAY_CASES = [
 @pytest.mark.parametrize("name,display,backend,unit", DISPLAY_CASES)
 def test_display_input_round_trip_keeps_backend_metric(pair, name, display,
                                                        backend, unit):
+    """Check display input round trip keeps backend metric."""
     state, harness = pair
     harness.setDisplayInput(name, display)
     if isinstance(backend, (float, int)):
@@ -149,20 +160,22 @@ def test_display_input_round_trip_keeps_backend_metric(pair, name, display,
 
 
 def test_live_inputs_and_outputs_convert_after_a_send(pair):
+    """Check live inputs and outputs convert after a send."""
     state, harness = pair
     for name, value in {
         "power_command": 100000, "commanded_speed": 10.0,
         "authority": 9, "block": "A1", "speed_limit": 19.0,
         "polarity": True, "elevation": 100, "temperature_setpoint": 25,
     }.items():
-        harness.setInput(name, value)
+        harness.set_input(name, value)
     assert harness.sendInputs()
     assert harness.displayInputValues["power_command"] == 100
     assert harness.displayInputValues["commanded_speed"] == 22.36936
     assert harness.displayInputValues["elevation"] == 328.084
     assert harness.displayInputValues["temperature_setpoint"] == 77
     out = {r["name"]: r for r in harness.outputs}
-    # Outputs the Train Model window shows stay outputs of the module but
+    # Outputs the Train Model window shows stay outputs of the module
+    # but
     # leave the output table.
     for name in ("commanded_speed", "speed_limit", "cabin_temp",
                  "actual_speed"):

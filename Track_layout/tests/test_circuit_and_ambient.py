@@ -1,4 +1,5 @@
-"""Per-block track circuit in the snapshot, and ambient set in the UI."""
+"""Per-block track circuit in the snapshot, and ambient set in the UI.
+"""
 
 from __future__ import annotations
 

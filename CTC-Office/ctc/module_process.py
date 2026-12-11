@@ -14,8 +14,9 @@ Controller itself. The window shows the time each step brings
 (``ctc_ui.harness_clock``).
 
 Each ``STEP``'s inputs are the module's own, in the JSON form of
-``ctc.wire``: ``track_controller`` (occupancy, switches, crossings and
-every wayside's readiness, from the Track Controllers) and
+``ctc.wire``: ``track_controller`` (occupancy, switches, crossings,
+signal aspects and every wayside's readiness, from the Track
+Controllers) and
 ``track_model`` (ticket sales since the last step, from the Track
 Model), already mapped by the harness
 (``common/harness/wayside_edges.py``, ``track_edges.py``). The reply
@@ -50,7 +51,9 @@ dispatcher as ``--engineer-gains`` stands in for the engineer and
   first step with ``0``;
 - ``--dispatch TRAIN:LINE:BLOCK`` dispatches a train from the yard to a
   block, once the line's waysides are ready (``CtcOffice.dispatch``
-  refuses it before);
+  refuses it before); given again for the same train, it queues the
+  block as the train's next stop (``CtcOffice.queue_stop``), as the
+  dispatcher's Queue stop does;
 - ``--schedule FILE`` loads a schedule and runs it in automatic mode
   (D020).
 """
@@ -60,6 +63,7 @@ from __future__ import annotations
 __all__ = [
     "MODULE_NAME",
     "WINDOW_REFRESH_MS",
+    "WINDOW_REFRESH_MS_AT_SPEEDUP",
     "CtcOfficeProcess",
     "Dispatch",
     "layout_files",
@@ -94,6 +98,12 @@ MODULE_NAME = "ctc-office"
 
 #: Real milliseconds between window redraws while steps arrive.
 WINDOW_REFRESH_MS = 200
+
+#: EXPERIMENT (10x-pi-speed): redraw interval while the clock runs at
+#: 10x. The refresh costs about 27 ms of event-loop time and caused the
+#: round-trip tail at 10x (bench/pi_hw_results/ctc-office-tail.md). Set
+#: equal to ``WINDOW_REFRESH_MS`` to turn the experiment off.
+WINDOW_REFRESH_MS_AT_SPEEDUP = 1000
 
 #: The inputs a step may carry (``ctc.wire.inputs_from_wire``).
 INPUT_KEYS = frozenset({"track_controller", "track_model"})
@@ -171,7 +181,6 @@ class CtcOfficeProcess(QObject):
         self._speedup_at_tick = speedup_at_tick
         self._dispatches = list(dispatches)
         self._announced = False
-        host.start_at(SIMULATION_START_S)
         self._clock = HarnessClockBridge(
             host, SIMULATION_START_S, self._push_controls, self
         )
@@ -241,7 +250,11 @@ class CtcOfficeProcess(QObject):
             # would: a STATE sent now would arrive before the reply.
             QTimer.singleShot(0, self._press_speedup)
         if not self._redraw.isActive():
-            self._redraw.start()
+            self._redraw.start(
+                WINDOW_REFRESH_MS_AT_SPEEDUP
+                if self._clock.speed == SPEEDUP_FACTOR
+                else WINDOW_REFRESH_MS
+            )
         wire: dict[str, Any] = to_wire(outputs)
         return wire
 
@@ -286,7 +299,9 @@ class CtcOfficeProcess(QObject):
                 waiting.append(order)
                 continue
             try:
-                self._host.module.dispatch(
+                # The first for a train dispatches it; the next
+                # queue its later stops.
+                self._host.module.queue_stop(
                     order.train_id, order.line, order.block_id
                 )
             except CtcError as error:
@@ -320,7 +335,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("CTC Office")
-    install_app_icon(app)
+    install_app_icon(app, "ctc-office")
     keep_windows_open(app)
     theme = build_theme()
     font = QFont()
@@ -409,7 +424,8 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         default=[],
         metavar="TRAIN:LINE:BLOCK",
         help="dispatch a train from the yard to a block once its line "
-        "is ready; may be repeated",
+        "is ready; may be repeated, and repeated for one train queues "
+        "its later stops in order",
     )
     tests.add_argument(
         "--schedule",

@@ -52,7 +52,8 @@ def run(harness: Any, ticks: int) -> None:
 
 
 def test_well_below_the_cap_the_entered_power_passes_through() -> None:
-    """Check that the limiter leaves the power alone far from the cap."""
+    """Check that the limiter leaves the power alone far from the cap.
+    """
     limited = SpeedLimiter().apply(DT, CAP, 0.0, 120_000.0, False)
     assert limited.power_w == 120_000.0
     assert not limited.service_brake
@@ -125,20 +126,22 @@ def test_reset_forgets_the_state() -> None:
 @pytest.mark.parametrize("passengers", [0, 222])
 def test_full_power_settles_at_the_blue_line_speed_limit(
         passengers: int) -> None:
-    """Check full power on the Blue Line settles at 50 km/h, empty or full."""
+    """Check full power on the Blue Line settles at 50 km/h, empty or
+    full.
+    """
     state, harness = make_harness()
     if passengers:
         # Board at a station with a door open, then close it.
         for name, value in {"station": "Station B", "left_door_command": True,
                             "passengers_boarded": passengers}.items():
-            harness.setInput(name, value)
+            harness.set_input(name, value)
         assert harness.sendInputs()
         # The open door started the station dwell; let it run out.
         while harness.dwellLeft > 0.0:
             harness.advanceTick()
-        harness.setInput("left_door_command", False)
-        harness.setInput("station", "")
-    harness.setInput("power_command", 480_000.0)
+        harness.set_input("left_door_command", False)
+        harness.set_input("station", "")
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     speeds = []
     for _ in range(900):
@@ -156,7 +159,7 @@ def test_without_a_speed_limit_the_cap_is_the_maximum_speed() -> None:
     """Check that the vehicle's maximum speed caps a manual track."""
     state, harness = make_harness(track=None)
     assert harness.speedCap == pytest.approx(V_MAX * MPH)
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     run(harness, 1500)
     speed = state.outputs().controller.actual_speed_mps
@@ -166,11 +169,11 @@ def test_without_a_speed_limit_the_cap_is_the_maximum_speed() -> None:
 def test_lowering_the_speed_limit_brakes_down_to_it() -> None:
     """Check that a lower limit mid-run brings the train down to it."""
     state, harness = make_harness(track=None)
-    harness.setInput("power_command", 480_000.0)
-    harness.setInput("speed_limit", CAP)
+    harness.set_input("power_command", 480_000.0)
+    harness.set_input("speed_limit", CAP)
     assert harness.sendInputs()
     run(harness, 600)
-    harness.setInput("speed_limit", 8.0)
+    harness.set_input("speed_limit", 8.0)
     assert harness.sendInputs()
     assert state.outputs().controller.service_brake_active
     run(harness, 600)
@@ -186,7 +189,7 @@ def test_after_an_engine_failure_the_speed_settles_without_hunting() -> None:
     train coasts. Clearing the failure brings that power back at once.
     """
     state, harness = make_harness()
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     run(harness, 600)
     state.setFailure("engine_failure", True)
@@ -207,8 +210,8 @@ def test_after_an_engine_failure_the_speed_settles_without_hunting() -> None:
 def test_level_track_never_needs_the_brake() -> None:
     """Check full power to the cap on level track never brakes."""
     state, harness = make_harness(track=None)
-    harness.setInput("power_command", 480_000.0)
-    harness.setInput("speed_limit", CAP)
+    harness.set_input("power_command", 480_000.0)
+    harness.set_input("speed_limit", CAP)
     assert harness.sendInputs()
     for _ in range(900):
         harness.advanceTick()
@@ -227,7 +230,7 @@ def test_a_downhill_holds_the_cap_without_chattering(
     state, harness = make_harness(track=None)
     for name, value in {"power_command": 480_000.0, "speed_limit": CAP,
                         "grade": grade_deg}.items():
-        harness.setInput(name, value)
+        harness.set_input(name, value)
     assert harness.sendInputs()
     run(harness, 1200)
     braking, speeds = [], []
@@ -245,7 +248,7 @@ def test_a_downhill_holds_the_cap_without_chattering(
 def test_reset_clears_the_limiter() -> None:
     """Check that resetting the module also resets the limiter."""
     _, harness = make_harness()
-    harness.setInput("power_command", 480_000.0)
+    harness.set_input("power_command", 480_000.0)
     assert harness.sendInputs()
     run(harness, 400)
     assert harness.limiting

@@ -1,4 +1,5 @@
-"""Red integration copies: topology agreement and PLC safety behavior."""
+"""Red integration copies: topology agreement and PLC safety behavior.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from tests.support import DATA, inputs  # noqa: E402
 
 
 def loaded_red() -> HwTrackController:
+    """Create the Red Line controller with its waysides and programs."""
     controller = HwTrackController()
     for number in (1, 2, 3):
         stem = f"red_wayside_{number}_integration_test"
@@ -40,7 +42,9 @@ def loaded_red() -> HwTrackController:
 
 
 class RedIntegration(unittest.TestCase):
+    """Exercise red integration."""
     def test_exact_cuts_and_single_ownership(self) -> None:
+        """Check exact cuts and single ownership."""
         layout = json.loads((ROOT / "TrackModel/red_line.json").read_text())
         rows = {row["block_number"]: row for row in layout["blocks"]}
         owners = {}
@@ -62,7 +66,8 @@ class RedIntegration(unittest.TestCase):
         self.assertEqual(rows[9]["section"], "C")
         self.assertNotIn("yard", rows[9]["next_blocks"])
         self.assertIn("yard", rows[75]["next_blocks"])
-        # Course source immediately before f27ba4e; byte-for-byte immutable.
+        # Course source immediately before f27ba4e; byte-for-byte
+        # immutable.
         self.assertEqual(
             hashlib.sha256((ROOT / "TrackModel/red_line.json").read_bytes())
             .hexdigest(),
@@ -71,11 +76,13 @@ class RedIntegration(unittest.TestCase):
         self.assertEqual(rows[9]["infrastructure"]["switch"], "75-yard")
 
     def test_every_red_switch_agrees_in_all_readers(self) -> None:
+        """Check every red switch agrees in all readers."""
         controller = loaded_red()
         track = load_layout([ROOT / "TrackModel/red_line.json"])
         devices = TrackDevices.load()
         software = load_layout_file(ROOT / "TrackModel/red_line.json")
-        # The SW reader keeps each switch as (point, normal end, reverse end).
+        # The SW reader keeps each switch as (point, normal end, reverse
+        # end).
         sw_by_id = software.switches
         for wayside in controller.snapshot().waysides:
             territory = wayside.territory
@@ -119,6 +126,7 @@ class RedIntegration(unittest.TestCase):
         self.assertEqual((yard.point, yard.light), ("9", "9"))
 
     def test_every_five_bit_speed_is_capped_for_every_block(self) -> None:
+        """Check every five bit speed is capped for every block."""
         controller = loaded_red()
         limits = {
             b.key: int(b.speed_limit_mps + 1e-9)
@@ -143,6 +151,7 @@ class RedIntegration(unittest.TestCase):
                     self.assertEqual(circuit.authority_blocks, 10)
 
     def test_crossings_drop_for_either_neighbor_or_own_block(self) -> None:
+        """Check crossings drop for either neighbor or own block."""
         for crossing, neighbors in (
             ("11", ("10", "11", "12")),
             ("47", ("46", "47", "48")),
@@ -163,6 +172,7 @@ class RedIntegration(unittest.TestCase):
 
     def test_cross_boundary_separation_and_empty_next_preload(self) -> None:
         # 24/25 belongs to Red-1/Red-2; 45/46 to Red-2/Red-3.
+        """Check cross boundary separation and empty next preload."""
         for first, second in (("24", "25"), ("45", "46")):
             controller = loaded_red()
             suggestions = {first: (15, 3), second: (15, 2)}
@@ -192,6 +202,7 @@ class RedIntegration(unittest.TestCase):
             )
 
     def test_closure_correspondence_signal_and_switch_lock(self) -> None:
+        """Check closure correspondence signal and switch lock."""
         controller = loaded_red()
         out = controller.step(
             0.1,
@@ -242,7 +253,9 @@ class RedIntegration(unittest.TestCase):
 
 
 class RedSwitchRouting(unittest.TestCase):
-    # Listed switch ID, actual points, normal approach, reverse approach.
+    # Listed switch ID, actual points, normal approach, reverse
+    # approach.
+    """Exercise red switch routing."""
     ROUTES = (("27", "27", "28", "76"),
               ("15", "16", "15", "1"),
               ("32", "33", "32", "72"),
@@ -251,6 +264,7 @@ class RedSwitchRouting(unittest.TestCase):
               ("52", "52", "53", "66"))
 
     def scan(self, key, **kwargs):
+        """Return the switch command and state after one scan."""
         controller = loaded_red()
         out = controller.step(0.1, inputs(controller, **kwargs))
         self.assertTrue(out.ready)
@@ -262,6 +276,7 @@ class RedSwitchRouting(unittest.TestCase):
         )
 
     def test_reverse_approach_and_normal_closure_select_reverse(self):
+        """Check reverse approach and normal closure select reverse."""
         for key, point, normal, reverse in self.ROUTES:
             with self.subTest(switch=key):
                 self.assertEqual(self.scan(key)[0], "normal")
@@ -275,6 +290,7 @@ class RedSwitchRouting(unittest.TestCase):
                     key, occupied=[reverse], closed=[reverse])[0], "normal")
 
     def test_ctc_override_and_points_lock_every_switch(self):
+        """Check CTC override and points lock every switch."""
         for key, point in (("9", "9"),) + tuple(
                 (key, point) for key, point, _, _ in self.ROUTES):
             for requested in ("normal", "reverse"):
@@ -287,6 +303,7 @@ class RedSwitchRouting(unittest.TestCase):
                         switch_commands={key: requested})[0], opposite)
 
     def test_signals_follow_reported_selected_route(self):
+        """Check signals follow reported selected route."""
         for key, point, normal, reverse in self.ROUTES:
             for position, selected, unselected in (
                     ("normal", normal, reverse),
@@ -299,7 +316,11 @@ class RedSwitchRouting(unittest.TestCase):
                         key, closed=[selected], **kwargs)[1], "red")
                     self.assertEqual(self.scan(
                         key, occupied=[selected], **kwargs)[1], "red")
-                    self.assertNotEqual(self.scan(
+                    # The listed block turns it red whichever leg is
+                    # set.
+                    check = (self.assertEqual if unselected == key
+                             else self.assertNotEqual)
+                    check(self.scan(
                         key, closed=[unselected], **kwargs)[1], "red")
                     self.assertEqual(self.scan(
                         key, occupied=[point], **kwargs)[1], "red")
@@ -308,18 +329,23 @@ class RedSwitchRouting(unittest.TestCase):
                 reported={key: "normal"})[1], "red")
 
     def test_yard_switch_never_automatically_selects_yard(self):
+        """Check yard switch never automatically selects yard."""
         for kwargs in ({}, {"occupied": ["8"]}, {"closed": ["8"]}):
             self.assertEqual(self.scan("9", **kwargs)[0], "normal")
 
-    # Every switch with two routed legs follows the CTC Office's requests.
+    # Every switch with two routed legs follows the CTC Office's
+    # requests.
     SIDINGS = ROUTES
 
     def test_yard_switch_ignores_route_requests(self):
-        # Decided 2026-11-11: switch 9 moves only on a maintenance command.
+        # Decided 2026-11-11: switch 9 moves only on a maintenance
+        # command.
+        """Check yard switch ignores route requests."""
         self.assertEqual(self.scan(
             "9", route_requests={"9": "reverse"})[0], "normal")
 
     def test_a_route_request_selects_the_leg(self):
+        """Check a route request selects the leg."""
         for key, point, normal, reverse in self.SIDINGS:
             with self.subTest(switch=key):
                 self.assertEqual(self.scan(
@@ -331,6 +357,7 @@ class RedSwitchRouting(unittest.TestCase):
                     route_requests={key: "normal"})[0], "normal")
 
     def test_a_route_request_never_overrides_a_protection(self):
+        """Check a route request never overrides a protection."""
         for key, point, normal, reverse in self.SIDINGS:
             request = {key: "reverse"}
             with self.subTest(switch=key, case="leg closed"):
@@ -347,6 +374,7 @@ class RedSwitchRouting(unittest.TestCase):
                     route_requests=request)[0], "normal")
 
     def test_a_requested_siding_shows_caution(self):
+        """Check a requested siding shows caution."""
         for key, point, normal, reverse in self.SIDINGS:
             with self.subTest(switch=key):
                 self.assertEqual(self.scan(

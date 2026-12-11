@@ -4,6 +4,22 @@ Changes to the owners' module code during Phase 5 integration, for review.
 
 ---
 
+## 2026-12-10 — Lower ticket demand again
+
+Still about ten times too high in an integrated run. The default
+`tickets_per_minute` drops from 2 to 0.2 per station: one ticket about every
+five minutes before the train and wait multipliers. `MAX_WAITING` stays 50.
+
+---
+
+## 2026-12-03 — Lower ticket demand
+
+The owner found demand too high in an integrated run. The default
+`tickets_per_minute` drops from 12 to 2 per station, and a station holds at
+most 50 waiting passengers (`MAX_WAITING`, was 300).
+
+---
+
 ## 2026-11-12 — Ticket demand follows the track
 
 `tickets_per_minute` is now the base rate. Each station's rate is scaled by

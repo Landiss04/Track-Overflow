@@ -37,6 +37,7 @@ class SlipEpisodesTest(unittest.TestCase):
         return [name for name, _detail in events]
 
     def test_first_drop_is_logged_as_before(self) -> None:
+        """Check first drop is logged as before."""
         events = self.slips.dropped(100.0, 99)
         self.assertEqual(
             events, [(SLIPPED, "99 ticks behind real time, not made up")]
@@ -45,6 +46,7 @@ class SlipEpisodesTest(unittest.TestCase):
         self.assertEqual(self.slips.total, 99)
 
     def test_drops_in_a_slip_are_reported_at_intervals(self) -> None:
+        """Check drops in a slip are reported at intervals."""
         self.slips.dropped(100.0, 50)
         logged = []
         # A drop every second for 25 s.
@@ -60,6 +62,7 @@ class SlipEpisodesTest(unittest.TestCase):
         self.assertEqual(self.slips.total, 300)
 
     def test_slip_ends_after_keeping_up_quietly(self) -> None:
+        """Check slip ends after keeping up quietly."""
         self.slips.dropped(100.0, 50)
         self.slips.dropped(101.0, 40)
         # Not keeping up yet: the slip goes on, however long.
@@ -82,11 +85,13 @@ class SlipEpisodesTest(unittest.TestCase):
         self.assertEqual(self.slips.total, 0)
 
     def test_a_slip_of_one_drop_ends_silently(self) -> None:
+        """Check a slip of one drop ends silently."""
         self.slips.dropped(100.0, 99)
         self.assertEqual(self.slips.ticked(200.0, keeping_up=True), [])
         self.assertFalse(self.slips.is_slipping)
 
     def test_pausing_ends_the_slip(self) -> None:
+        """Check pausing ends the slip."""
         self.slips.dropped(100.0, 50)
         self.slips.dropped(102.0, 9)
         self.assertEqual(
@@ -97,10 +102,12 @@ class SlipEpisodesTest(unittest.TestCase):
 
     def test_a_pause_drop_alone_is_one_line(self) -> None:
         # The clock pauses with ticks owed: one TIME_SLIPPED, as before.
+        """Check a pause drop alone is one line."""
         events = self.slips.dropped(100.0, 9) + self.slips.held()
         self.assertEqual(self.names(events), [SLIPPED])
 
     def test_the_next_slip_starts_afresh(self) -> None:
+        """Check the next slip starts afresh."""
         self.slips.dropped(100.0, 50)
         self.slips.dropped(101.0, 50)
         self.slips.ticked(110.0, keeping_up=True)
@@ -116,6 +123,7 @@ class SlipEpisodesTest(unittest.TestCase):
         )
 
     def test_no_slip_nothing_to_say(self) -> None:
+        """Check no slip nothing to say."""
         self.assertEqual(self.slips.ticked(100.0, keeping_up=True), [])
         self.assertEqual(self.slips.held(), [])
         self.assertFalse(self.slips.is_slipping)

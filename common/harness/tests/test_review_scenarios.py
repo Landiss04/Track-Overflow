@@ -47,7 +47,9 @@ PLATFORM_DOORS = {"G": (False, True), "R": (True, True)}
 
 
 def review_schedule(count):
-    """Actual CTC schedule format, 180 simulated seconds between releases."""
+    """Actual CTC schedule format, 180 simulated seconds between
+    releases.
+    """
     return {
         "time_unit": "s",
         "lines": [
@@ -76,7 +78,9 @@ def review_schedule(count):
 
 
 def run_review(tmp_path, count=1, scheduled=False):
-    """Observe every train's station dwell, separation, and clean shutdown."""
+    """Observe every train's station dwell, separation, and clean
+    shutdown.
+    """
     ctc = ["--run-on-ready"]
     if scheduled:
         schedule = tmp_path / "schedule.json"
@@ -125,13 +129,16 @@ def run_review(tmp_path, count=1, scheduled=False):
             occupied = set()
             for train_id, report in reports.items():
                 block, feed = report["track"]["block_id"], report["controller"]
-                controller = (
-                    TRAIN_CONTROLLER_SW if train_id.startswith("G")
-                    else TRAIN_CONTROLLER_HW
+                # One HW train at a time, on either line (roster): the
+                # train's commands are in whichever Train Controller
+                # drives it.
+                commands = next(
+                    (out["trains"][train_id] for out in (
+                        harness.outputs.get(TRAIN_CONTROLLER_SW, {}),
+                        harness.outputs.get(TRAIN_CONTROLLER_HW, {}),
+                    ) if train_id in out.get("trains", {})),
+                    None,
                 )
-                commands = harness.outputs.get(controller, {}).get(
-                    "trains", {}
-                ).get(train_id)
                 # Process replies expose commands, not internal failure
                 # latches. Pickup and other failures latch this brake.
                 if commands and commands["emergency_brake"]:
@@ -168,15 +175,18 @@ def run_review(tmp_path, count=1, scheduled=False):
                     and doors
                 ):
                     opened.setdefault(train_id, tick)
-                    # Measure the interval between observations: opening at
-                    # t and remaining open through t+45 proves a full dwell.
+                    # Measure the interval between observations: opening
+                    # at
+                    # t and remaining open through t+45 proves a full
+                    # dwell.
                     dwell[train_id] = (
                         tick - opened[train_id]
                     ) * harness.clock.tick_s
                 elif train_id in opened and dwell.get(train_id, 0) < DWELL_S:
                     elapsed = (tick - opened[train_id]) * harness.clock.tick_s
                     # A closed observation exactly 45 s after opening
-                    # completes the last open interval. Requiring another
+                    # completes the last open interval. Requiring
+                    # another
                     # open observation here would demand a 45.1-s dwell.
                     if (
                         not doors
@@ -219,10 +229,12 @@ def run_review(tmp_path, count=1, scheduled=False):
 
 
 def test_manual_review_both_lines(tmp_path):
+    """Check manual review both lines."""
     run_review(tmp_path)
 
 
 def test_scheduled_review_both_lines(tmp_path):
+    """Check scheduled review both lines."""
     run_review(tmp_path, scheduled=True)
 
 
@@ -232,8 +244,11 @@ def test_scheduled_review_both_lines(tmp_path):
 )
 @pytest.mark.parametrize("count", [2, 3])
 def test_scheduled_multiple_trains_each_line(count):
-    # The same seven cores and prior-tick edges, with direct snapshots to
-    # inspect failure latches and every reserved block of each authority.
+    # The same seven cores and prior-tick edges, with direct snapshots
+    # to
+    # inspect failure latches and every reserved block of each
+    # authority.
+    """Check scheduled multiple trains each line."""
     from common.harness.tests.test_harness_red_loop import RedLoop
     from ctc.schedule import parse_schedule
     from ctc.module_process import CtcOfficeProcess
@@ -317,6 +332,7 @@ def test_scheduled_multiple_trains_each_line(count):
 
 
 def test_review_cli_forwards_schedule_and_engineer_gains():
+    """Check review CLI forwards schedule and engineer gains."""
     from common.harness.app import _parse_args, _specs
 
     specs, _ = _specs(

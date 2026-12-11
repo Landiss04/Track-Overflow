@@ -1,4 +1,5 @@
-"""Damaged link lines are refused, and a lost reply is asked for again."""
+"""Damaged link lines are refused, and a lost reply is asked for again.
+"""
 
 from __future__ import annotations
 
@@ -16,14 +17,17 @@ from utils.harness_protocol import ProtocolError
 
 
 def wire(message):
+    """Encode a protocol message for the test link."""
     return p.frame(p.encode(message))
 
 
 def read(line):
+    """Read data from the test endpoint."""
     return p.decode(p.unframe(line.rstrip(b"\n")))
 
 
 def test_frame_round_trip():
+    """Check frame round trip."""
     message = request(3)
     assert read(wire(message)) == message
 
@@ -40,11 +44,13 @@ def test_frame_round_trip():
     ],
 )
 def test_damaged_line_is_refused(damage):
+    """Check damaged line is refused."""
     with pytest.raises(ProtocolError):
         p.unframe(damage(wire(request(3))).rstrip(b"\n"))
 
 
 def test_agent_answers_framed_and_skips_damaged_requests():
+    """Check agent answers framed and skips damaged requests."""
     logs = []
     server = PiLinkServer("train-controller-hw", log=logs.append)
     damaged = wire(request(1)).replace(b'"tick":1', b'"tick":9', 1)
@@ -54,21 +60,26 @@ def test_agent_answers_framed_and_skips_damaged_requests():
 
 
 class Recording(ByteTransport):
+    """Record calls made to the test transport."""
     def __init__(self):
         super().__init__()
         self.sent = []
 
     def start(self):
+        """Start the test transport."""
         pass
 
     def write(self, data):
+        """Handle bytes written to the test transport."""
         self.sent.append(read(data))
 
     def close(self):
+        """Close the test connection."""
         pass
 
 
 def running(transport):
+    """Start the fixture used by the link test."""
     relay = HardwareRelay("track-controller-hw", transport)
     relay._ever_ready = relay._online = relay._ready = True
     replies, events = [], []
@@ -78,6 +89,7 @@ def running(transport):
 
 
 def outputs(frame):
+    """Return the messages reporting controller outputs."""
     return wire(
         p.message(
             "OUTPUTS", frame["id"], frame["tick"], outputs={"pad": "x" * 200}
@@ -86,6 +98,7 @@ def outputs(frame):
 
 
 def test_damaged_reply_is_asked_for_again_and_delivered_once():
+    """Check damaged reply is asked for again and delivered once."""
     transport = Recording()
     relay, replies, events = running(transport)
     try:
@@ -102,6 +115,7 @@ def test_damaged_reply_is_asked_for_again_and_delivered_once():
 
 
 def test_cut_view_is_not_a_reason_to_resend():
+    """Check cut view is not a reason to resend."""
     transport = Recording()
     relay, replies, events = running(transport)
     try:
@@ -115,6 +129,7 @@ def test_cut_view_is_not_a_reason_to_resend():
 
 
 def test_unanswered_request_is_sent_again(monkeypatch):
+    """Check unanswered request is sent again."""
     monkeypatch.setattr(HardwareRelay, "REPLY_TIMEOUT_MS", 20)
     transport = Recording()
     relay, replies, events = running(transport)
@@ -134,10 +149,12 @@ def test_unanswered_request_is_sent_again(monkeypatch):
 
 
 def test_cut_reply_is_resent_from_the_pi_cache_and_runs_once(tmp_path):
+    """Check cut reply is resent from the Pi cache and runs once."""
     journal = tmp_path / "pi.jsonl"
 
     class Lossy(ByteTransport):
-        """The real agent behind a link that cuts its first STEP reply."""
+        """The real agent behind a link that cuts its first STEP reply.
+        """
 
         def __init__(self):
             super().__init__()
@@ -145,9 +162,11 @@ def test_cut_reply_is_resent_from_the_pi_cache_and_runs_once(tmp_path):
             self.cut = False
 
         def start(self):
+            """Start the test transport."""
             self.connected.emit()
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             for line in self.server.feed(data):
                 if not self.cut and b'"OUTPUTS"' in line:
                     self.cut = True
@@ -155,6 +174,7 @@ def test_cut_reply_is_resent_from_the_pi_cache_and_runs_once(tmp_path):
                 self.received.emit(line)
 
         def close(self):
+            """Close the test connection."""
             pass
 
     transport = Lossy()
@@ -166,6 +186,7 @@ def test_cut_reply_is_resent_from_the_pi_cache_and_runs_once(tmp_path):
         relay.submit_step(request(1))
         relay.submit_step(request(2))
         assert [reply["tick"] for reply in replies] == [1, 2]
+        transport.server.wait_durable()
         steps = [
             entry["request"]["tick"]
             for entry in map(json.loads, journal.read_text().splitlines()[1:])

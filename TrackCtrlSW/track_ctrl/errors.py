@@ -37,4 +37,6 @@ class InvalidProgramError(TrackControllerError, ValueError):
 
 
 class WireFormatError(TrackControllerError, ValueError):
-    """A message from another process was not exactly the expected shape."""
+    """A message from another process was not exactly the expected
+    shape.
+    """

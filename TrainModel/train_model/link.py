@@ -84,21 +84,35 @@ class LinkError(Exception):
     """The Train Model could not be reached or failed to answer."""
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Interface types on the wire
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def _beacon(data: Mapping[str, Any] | None) -> Beacon | None:
     return None if data is None else Beacon(**data)
 
 
 def inputs_to_wire(inputs: TrainModelInputs) -> dict[str, Any]:
-    """Encode inputs as plain JSON-ready data."""
+    """Encode inputs as plain JSON-ready data.
+
+    Args:
+        inputs: Inputs for one tick.
+
+    Returns:
+        A serializable mapping.
+    """
     return dataclasses.asdict(inputs)
 
 
 def inputs_from_wire(data: Mapping[str, Any]) -> TrainModelInputs:
-    """Rebuild inputs exactly as the producer built them."""
+    """Rebuild inputs exactly as the producer built them.
+
+    Args:
+        data: Decoded JSON input object.
+
+    Returns:
+        Typed train inputs.
+    """
     track = data["track"]
     return TrainModelInputs(
         controller=ControllerCommands(**data["controller"]),
@@ -112,12 +126,26 @@ def inputs_from_wire(data: Mapping[str, Any]) -> TrainModelInputs:
 
 
 def outputs_to_wire(outputs: TrainModelOutputs) -> dict[str, Any]:
-    """Encode outputs as plain JSON-ready data."""
+    """Encode outputs as plain JSON-ready data.
+
+    Args:
+        outputs: Outputs from one tick.
+
+    Returns:
+        A serializable mapping.
+    """
     return dataclasses.asdict(outputs)
 
 
 def outputs_from_wire(data: Mapping[str, Any]) -> TrainModelOutputs:
-    """Rebuild outputs exactly as the module produced them."""
+    """Rebuild outputs exactly as the module produced them.
+
+    Args:
+        data: Decoded JSON output object.
+
+    Returns:
+        Typed train outputs.
+    """
     controller = dict(data["controller"])
     controller["beacon"] = _beacon(controller["beacon"])
     return TrainModelOutputs(
@@ -163,18 +191,32 @@ def _lines(socket: QLocalSocket) -> list[bytes]:
     return lines
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The roster
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def next_train_id(ids: Collection[str]) -> str:
-    """The ID a new test train takes: one past the highest ``T-n``."""
+    """The ID a new test train takes: one past the highest ``T-n``.
+
+    Args:
+        ids: Existing IDs in the fleet.
+
+    Returns:
+        The next test train ID.
+    """
     numbers = [int(m.group(1)) for m in map(_TRAIN_ID.fullmatch, ids) if m]
     return f"T-{max(numbers, default=0) + 1}"
 
 
 def as_fleet(target: TrainModelFleet | TrainModelState) -> TrainModelFleet:
-    """The fleet to serve: ``target``, or a fleet of that one train."""
+    """The fleet to serve: ``target``, or a fleet of that one train.
+
+    Args:
+        target: An existing fleet or a single train state.
+
+    Returns:
+        The fleet containing the trains to serve.
+    """
     if isinstance(target, TrainModelFleet):
         return target
     fleet = TrainModelFleet()
@@ -223,15 +265,16 @@ class _FleetWatcher(QObject):
         self.changed.emit()
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Test UI side
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class LocalLink(QObject):
     """The link with the Train Model in the same process. For tests."""
 
-    outputsChanged = Signal()
-    connectedChanged = Signal()
+    # Match the Qt signals used by the socket link.
+    outputsChanged = Signal()  # noqa: N815
+    connectedChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -259,7 +302,16 @@ class LocalLink(QObject):
         self, dt: float, inputs: Mapping[str, TrainModelInputs], *,
         clear_passenger_brake: Collection[str] = (),
     ) -> dict[str, TrainModelOutputs]:
-        """Advance every train one tick."""
+        """Advance every train one tick.
+
+        Args:
+            dt: Step duration in seconds.
+            inputs: Inputs for each train, keyed by ID.
+            clear_passenger_brake: Train IDs to override for testing.
+
+        Returns:
+            The fleet outputs keyed by train ID.
+        """
         return self._fleet.step_all(
             dt, inputs, override_passenger_brake=clear_passenger_brake,
         )
@@ -269,7 +321,11 @@ class LocalLink(QObject):
         return _add_train(self._fleet)
 
     def remove_train(self, train_id: str) -> None:
-        """Test only: take a train out of service; never the last."""
+        """Test only: take a train out of service; never the last.
+
+        Args:
+            train_id: ID of the test train to remove.
+        """
         _remove_train(self._fleet, train_id)
 
     def reset(self) -> None:
@@ -286,8 +342,9 @@ class SocketLink(QObject):
     raises :class:`LinkError` and the link keeps trying to connect.
     """
 
-    outputsChanged = Signal()
-    connectedChanged = Signal()
+    # Keep the Qt signal names used by the test harness.
+    outputsChanged = Signal()  # noqa: N815
+    connectedChanged = Signal()  # noqa: N815
 
     def __init__(
         self, name: str = SERVER_NAME, parent: QObject | None = None
@@ -335,16 +392,27 @@ class SocketLink(QObject):
         self, dt: float, inputs: Mapping[str, TrainModelInputs], *,
         clear_passenger_brake: Collection[str] = (),
     ) -> dict[str, TrainModelOutputs]:
-        """Advance every train one tick and return their outputs."""
-        self._call({
-            "op": "step",
-            "dt": dt,
-            "inputs": {
-                train_id: inputs_to_wire(train_inputs)
-                for train_id, train_inputs in inputs.items()
-            },
-            "clear_passenger_brake": sorted(clear_passenger_brake),
-        })
+        """Advance every train one tick and return their outputs.
+
+        Args:
+            dt: Step duration in seconds.
+            inputs: Inputs for each train, keyed by ID.
+            clear_passenger_brake: Train IDs to override for testing.
+
+        Returns:
+            The fleet outputs keyed by train ID.
+        """
+        self._call(
+            {
+                "op": "step",
+                "dt": dt,
+                "inputs": {
+                    train_id: inputs_to_wire(train_inputs)
+                    for train_id, train_inputs in inputs.items()
+                },
+                "clear_passenger_brake": sorted(clear_passenger_brake),
+            }
+        )
         assert self._trains is not None
         return self._trains
 
@@ -353,7 +421,11 @@ class SocketLink(QObject):
         return str(self._call({"op": "add"})["train"])
 
     def remove_train(self, train_id: str) -> None:
-        """Test only: take a train out of service; never the last."""
+        """Test only: take a train out of service; never the last.
+
+        Args:
+            train_id: ID of the test train to remove.
+        """
         self._call({"op": "remove", "train": train_id})
 
     def reset(self) -> None:
@@ -425,12 +497,12 @@ def _error_from_wire(reply: Mapping[str, Any]) -> Exception:
     return LinkError(message)
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Train Model side
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class TestLinkServer(QObject):
-    """Serves the Train Model's trains to test UIs over a local socket."""
+    """Serve the Train Model fleet to test UIs over a local socket."""
 
     __test__ = False  # not a pytest test class
 
@@ -453,7 +525,7 @@ class TestLinkServer(QObject):
         _FleetWatcher(self._fleet, self).changed.connect(self._push)
 
     def listen(self) -> bool:
-        """Listen, unless another Train Model already serves the name."""
+        """Listen unless another Train Model serves this name."""
         probe = QLocalSocket()
         probe.connectToServer(self._name)
         if probe.waitForConnected(200):
@@ -525,14 +597,22 @@ class TestLinkServer(QObject):
         for line in _lines(socket):
             request, reason = _parse_line(line)
             if request is None:
-                _write(socket, {"op": "error", "kind": "request",
-                                "message": reason})
+                _write(
+                    socket, {
+                        "op": "error", "kind": "request",
+                        "message": reason
+                    }
+                )
                 continue
             request_id = _usable_id(request)
             if request_id is None:
                 # No reply could be matched to it, so do not act on it.
-                _write(socket, {"op": "error", "kind": "request",
-                                "message": "no integer id"})
+                _write(
+                    socket, {
+                        "op": "error", "kind": "request",
+                        "message": "no integer id"
+                    }
+                )
                 continue
             self._requester = socket
             try:
@@ -551,14 +631,19 @@ class TestLinkServer(QObject):
                     raise LinkError("inputs must map train IDs to inputs")
                 # A truthy string must not clear a passenger latch.
                 clear = request["clear_passenger_brake"]
-                if not (isinstance(clear, list)
-                        and all(isinstance(i, str) for i in clear)):
+                if not (
+                    isinstance(clear, list)
+                    and all(isinstance(i, str) for i in clear)
+                ):
                     raise LinkError(
-                        "clear_passenger_brake must list train IDs")
+                        "clear_passenger_brake must list train IDs"
+                    )
                 self._fleet.step_all(
                     request["dt"],
-                    {train_id: inputs_from_wire(train_inputs)
-                     for train_id, train_inputs in inputs.items()},
+                    {
+                        train_id: inputs_from_wire(train_inputs)
+                        for train_id, train_inputs in inputs.items()
+                    },
                     override_passenger_brake=set(clear),
                 )
                 self._driven |= set(inputs)

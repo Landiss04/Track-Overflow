@@ -22,6 +22,7 @@ class ScheduleError(CtcError):
 
 @dataclass(frozen=True, slots=True)
 class ScheduledStop:
+    """One timed stop of a run in the schedule file."""
     block_id: str
     station: str | None
     arrival_s: int
@@ -43,6 +44,7 @@ class ScheduledTrain:
 
 @dataclass(frozen=True, slots=True)
 class Schedule:
+    """A loaded schedule: its source and every run."""
     source: str
     trains: tuple[ScheduledTrain, ...]
 

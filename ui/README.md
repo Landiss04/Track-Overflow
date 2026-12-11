@@ -64,21 +64,20 @@ Never resize the window from QML or Python after the fact (for example from
 
 ## Window icon
 
-Every module window shows the Track Overflow logo
-(`utils/Track_Overlow_Logo.png`). Right after creating the
-`QGuiApplication` and setting its name, call:
+Module artwork in `ui/icons/` comes from
+[Paperbird’s option A mockup](../documents/icon-mockups/icons-A-five-symbols-badge.png).
+Set the app name and icon before loading the QML:
 
 ```python
 from ui.app_icon import install_app_icon
 
-app.setApplicationName("My Module")
-install_app_icon(app)
+app.setApplicationName("Track Controller SW")
+install_app_icon(app, "track-controller-sw")
 ```
 
-This sets the icon for every window and dialog the app opens. On Windows it
-also gives the module its own taskbar entry, so the logo shows there instead
-of Python's. The packaged binary must bundle the logo at the same relative
-path (PyInstaller `--add-data "utils/Track_Overlow_Logo.png:utils"`).
+The icon is the default for the app's windows and dialogs. Windows uses
+the app name for its taskbar identity. Bundle the `ui` folder and the
+fallback logo at `utils/Track_Overlow_Logo.png`. The harness uses that logo.
 
 ## Component catalog
 

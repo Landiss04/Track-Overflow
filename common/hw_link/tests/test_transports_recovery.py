@@ -18,6 +18,7 @@ APP = QCoreApplication.instance() or QCoreApplication([])
 
 
 def until(predicate, timeout=7000):
+    """Wait until the predicate succeeds."""
     if predicate():
         return
     loop = QEventLoop()
@@ -36,6 +37,7 @@ def until(predicate, timeout=7000):
 
 
 def request(tick):
+    """Construct a request for the fixture."""
     return step_message(
         tick + 10,
         tick,
@@ -62,6 +64,7 @@ def request(tick):
 
 
 def make_relay(tmp_path, *, pty=False, faults=None):
+    """Create the test relay with the supplied transport."""
     transport = ProcessTransport(
         "train-controller-hw",
         tmp_path / "pi.jsonl",
@@ -93,6 +96,7 @@ def make_relay(tmp_path, *, pty=False, faults=None):
     ],
 )
 def test_real_process_stream_and_actions(tmp_path, pty):
+    """Check real process stream and actions."""
     relay, replies, events, views, errors = make_relay(tmp_path, pty=pty)
     try:
         relay.submit_step(request(1))
@@ -112,6 +116,8 @@ def test_real_process_stream_and_actions(tmp_path, pty):
 def test_reboot_repeats_pending_from_durable_cache_and_gain_policy(
     tmp_path, running
 ):
+    """Check reboot repeats pending from durable cache and gain policy.
+    """
     relay, replies, events, views, errors = make_relay(
         tmp_path, faults=["--reboot-at-tick", "2"]
     )
@@ -134,7 +140,8 @@ def test_reboot_repeats_pending_from_durable_cache_and_gain_policy(
             ("GAINS_RESENT" if running else "GAINS_WAIT_ENGINEER") in event
             for event in events
         )
-        # Read the durable transaction log: tick 2 was committed exactly once.
+        # Read the durable transaction log: tick 2 was committed exactly
+        # once.
         import json
 
         entries = [
@@ -159,20 +166,33 @@ def test_reboot_repeats_pending_from_durable_cache_and_gain_policy(
 
 
 def test_serial_identity_never_uses_com_number():
+    """Check serial identity never uses com number."""
     class Info:
-        def hasVendorIdentifier(self):
+        """Provide the serial-port information needed by the test."""
+
+        # pylint: disable-next=invalid-name
+        def hasVendorIdentifier(self):  # noqa: N802
+            """Return whether the test port reports a vendor ID."""
             return True
 
-        def hasProductIdentifier(self):
+        # pylint: disable-next=invalid-name
+        def hasProductIdentifier(self):  # noqa: N802
+            """Return whether the test port reports a product ID."""
             return True
 
-        def vendorIdentifier(self):
+        # pylint: disable-next=invalid-name
+        def vendorIdentifier(self):  # noqa: N802
+            """Return the vendor ID reported by the test port."""
             return 0x1D6B
 
-        def productIdentifier(self):
+        # pylint: disable-next=invalid-name
+        def productIdentifier(self):  # noqa: N802
+            """Return the product ID reported by the test port."""
             return 0x0104
 
-        def serialNumber(self):
+        # pylint: disable-next=invalid-name
+        def serialNumber(self):  # noqa: N802
+            """Return the serial number reported by the test port."""
             return "TO-TRACK-CTRL-HW-01"
 
     assert matches_identity(Info(), "track-controller-hw")
@@ -180,14 +200,24 @@ def test_serial_identity_never_uses_com_number():
 
 
 def test_serial_ready_read_returns_before_receivers_run():
-    # Windows QSerialPort delivers nothing more while its readyRead slot is
-    # on the stack, so a receiver that waits for a reply there never gets it.
+    # Windows QSerialPort delivers nothing more while its readyRead slot
+    # is
+    # on the stack, so a receiver that waits for a reply there never
+    # gets it.
+    """Check serial ready read returns before receivers run."""
     class Bytes:
+        """Provide a Qt-compatible byte buffer for the test."""
         def data(self):
+            """Return the contents of the simulated receive buffer."""
             return b"HELLO\n"
 
     class Port:
-        def readAll(self):
+        """Supply port information or behavior for the serial fixture.
+        """
+
+        # pylint: disable-next=invalid-name
+        def readAll(self):  # noqa: N802
+            """Read the data available from the simulated Qt port."""
             return Bytes()
 
     transport = SerialTransport("track-controller-hw")
@@ -200,22 +230,27 @@ def test_serial_ready_read_returns_before_receivers_run():
 
 
 def test_same_boot_unplug_resends_running_gains_only(tmp_path):
+    """Check same boot unplug resends running gains only."""
     from common.hw_link.agent import PiLinkServer
     from common.hw_link.transport import ByteTransport
 
     class InMemory(ByteTransport):
+        """Simulate a serial connection using memory."""
         def __init__(self):
             super().__init__()
             self.server = PiLinkServer("train-controller-hw")
 
         def start(self):
+            """Start the test transport."""
             self.connected.emit()
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             for reply in self.server.feed(data):
                 self.received.emit(reply)
 
         def close(self):
+            """Close the test connection."""
             pass
 
     for running in (False, True):
@@ -244,21 +279,27 @@ def test_same_boot_unplug_resends_running_gains_only(tmp_path):
 def test_second_loss_preserves_pending_and_original_classification(
     tmp_path,
 ):
+    """Check second loss preserves pending and original classification.
+    """
     from common.hw_link import protocol as p
     from common.hw_link.transport import ByteTransport
 
     class Recording(ByteTransport):
+        """Record calls made to the test transport."""
         def __init__(self):
             super().__init__()
             self.written = []
 
         def start(self):
+            """Start the test transport."""
             pass
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             self.written.append(p.decode(p.unframe(data.rstrip(b"\n"))))
 
         def close(self):
+            """Close the test connection."""
             pass
 
     transport = Recording()
@@ -301,6 +342,7 @@ def test_second_loss_preserves_pending_and_original_classification(
 
 
 def test_rejected_action_not_replayed_as_accepted_history(tmp_path):
+    """Check rejected action not replayed as accepted history."""
     relay, replies, events, views, errors = make_relay(tmp_path)
     try:
         with pytest.raises(ValueError):
@@ -321,6 +363,7 @@ def test_rejected_action_not_replayed_as_accepted_history(tmp_path):
     ],
 )
 def test_host_rejects_implicit_or_invalid_simulation(args):
+    """Check host rejects implicit or invalid simulation."""
     import subprocess
 
     result = subprocess.run(
@@ -340,6 +383,7 @@ def test_host_rejects_implicit_or_invalid_simulation(args):
 
 
 def test_missing_production_pi_holds_readiness_without_fallback(monkeypatch):
+    """Check missing production Pi holds readiness without fallback."""
     from common.hw_link.transport import QSerialPortInfo, SerialTransport
 
     monkeypatch.setattr(QSerialPortInfo, "availablePorts", lambda: [])
@@ -358,16 +402,21 @@ def test_missing_production_pi_holds_readiness_without_fallback(monkeypatch):
 
 
 def test_retired_or_unarmed_display_clears_saved_engineer_gains():
+    """Check retired or unarmed display clears saved engineer gains."""
     from common.hw_link.transport import ByteTransport
 
     class Idle(ByteTransport):
+        """Provide a transport with no incoming data."""
         def start(self):
+            """Start the test transport."""
             pass
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             pass
 
         def close(self):
+            """Close the test connection."""
             pass
 
     relay = HardwareRelay("train-controller-hw", Idle())
@@ -383,21 +432,27 @@ def test_retired_or_unarmed_display_clears_saved_engineer_gains():
 
 
 def test_retire_and_reuse_before_next_view_cannot_recover_old_gains():
+    """Check retire and reuse before next view cannot recover old gains.
+    """
     from common.hw_link import protocol as p
     from common.hw_link.transport import ByteTransport
 
     class Recording(ByteTransport):
+        """Record calls made to the test transport."""
         def __init__(self):
             super().__init__()
             self.frames = []
 
         def start(self):
+            """Start the test transport."""
             pass
 
         def write(self, data):
+            """Handle bytes written to the test transport."""
             self.frames.append(p.decode(p.unframe(data.rstrip(b"\n"))))
 
         def close(self):
+            """Close the test connection."""
             pass
 
     transport = Recording()
@@ -442,13 +497,18 @@ def test_retire_and_reuse_before_next_view_cannot_recover_old_gains():
 def test_missing_or_ambiguous_pi_names_identity_and_repeats(
     monkeypatch, count
 ):
+    """Check missing or ambiguous Pi names identity and repeats."""
     from common.hw_link import transport as module
 
     class Port:
+        """Supply port information or behavior for the serial fixture.
+        """
         def __init__(self, name):
             self.name = name
 
-        def systemLocation(self):
+        # pylint: disable-next=invalid-name
+        def systemLocation(self):  # noqa: N802
+            """Return the device path reported by the test port."""
             return self.name
 
     ports = [Port(f"/dev/ttyACM{index}") for index in range(count)]
@@ -481,6 +541,7 @@ def test_missing_or_ambiguous_pi_names_identity_and_repeats(
 
 
 def test_history_keeps_only_configuration(tmp_path):
+    """Check history keeps only configuration."""
     from common.hw_link.relay import REPLAYED_ACTIONS
 
     relay, replies, events, views, errors = make_relay(tmp_path)

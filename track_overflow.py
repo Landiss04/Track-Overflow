@@ -60,7 +60,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     from utils.process_speed import keep_full_speed
 
-    # The harness, every module and a frozen build's Pi agents start here.
+    # The harness, every module and a frozen build's Pi agents start
+    # here.
     keep_full_speed()
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--module")
@@ -69,13 +70,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if known.pi_agent:
         from common.hw_link import agent
 
-        # The agent owns --module too; preserve it after internal routing.
+        # The agent owns --module too; preserve it after internal
+        # routing.
         return agent.main(["--module", known.module, *rest])
     # Every window draws without waiting for the display's refresh. With
     # vsync, resizing a window blocks its thread, which also answers the
     # harness, for each frame, and a long resize slips the clock.
     os.environ.setdefault("QSG_NO_VSYNC", "1")
     if known.module is None:
+        from utils.process_cores import pin_system
+
+        # Children inherit this, and the Pi links then take the rest.
+        pin_system()
         # Imported here, so a module process loads only its own code.
         from common.harness import app
 
@@ -144,12 +150,18 @@ def _run_train_controller_sw(args: list[str]) -> int:
 
 def _run_track_controller_hw(args: list[str]) -> int:
     from common.hw_link import host
+    from utils.process_cores import pin_links
+
+    pin_links()
 
     return host.main(["--as", "track-controller-hw", *args])
 
 
 def _run_train_controller_hw(args: list[str]) -> int:
     from common.hw_link import host
+    from utils.process_cores import pin_links
+
+    pin_links()
 
     return host.main(["--as", "train-controller-hw", *args])
 

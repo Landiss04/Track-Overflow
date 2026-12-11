@@ -271,10 +271,10 @@ class SocketLink(QObject):
     ``snapshotChanged``. The link reconnects by itself.
     """
 
-    connectedChanged = Signal()
+    connectedChanged = Signal()  # noqa: N815
     #: A connection attempt failed: no CTC Office is serving yet.
-    connectionFailed = Signal()
-    snapshotChanged = Signal()
+    connectionFailed = Signal()  # noqa: N815
+    snapshotChanged = Signal()  # noqa: N815
 
     #: The CTC UI is attached and owns its controls (maintenance).
     ctc_ui_attached = True
@@ -302,22 +302,27 @@ class SocketLink(QObject):
 
     @property
     def connected(self) -> bool:
+        """Return whether the CTC link is connected."""
         return (self._socket.state()
                 == QLocalSocket.LocalSocketState.ConnectedState)
 
     def step(self, dt: float, inputs: CtcInputs) -> CtcOutputs:
+        """Advance the CTC by one step and return its output."""
         return self._call("step", dt=dt, inputs=to_wire(inputs)).outputs
 
     def snapshot(self) -> CtcSnapshot:
+        """Return the latest CTC snapshot."""
         if self._snapshot is None:
             return self._call("snapshot")
         return self._snapshot
 
     def set_inputs(self, inputs: CtcInputs) -> None:
+        """Store the inputs for the next CTC step."""
         self._call("set_inputs", inputs=to_wire(inputs))
 
     def apply_batch(self, inputs: CtcInputs | None,
                     actions: Sequence[Action]) -> None:
+        """Apply a batch of CTC input changes."""
         self._call("batch",
                    inputs=None if inputs is None else to_wire(inputs),
                    actions=[[op, dict(args)] for op, args in actions])
@@ -325,30 +330,37 @@ class SocketLink(QObject):
     def dispatch(self, train_id: str, line: str,
                  destination_block_id: str,
                  arrival_s: float | None = None) -> None:
+        """Submit a train dispatch request."""
         self._call("dispatch", train_id=train_id, line=line,
                    destination_block_id=destination_block_id,
                    arrival_s=arrival_s)
 
     def set_block_closed(self, line: str, block_id: str,
                          closed: bool) -> None:
+        """Change whether dispatch can use a track block."""
         self._call("set_block_closed", line=line, block_id=block_id,
                    closed=closed)
 
     def set_switch(self, line: str, switch_id: str,
                    position: SwitchPosition) -> None:
+        """Command a switch to the requested position."""
         self._call("set_switch", line=line, switch_id=switch_id,
                    position=position)
 
     def release_switch(self, line: str, switch_id: str) -> None:
+        """Release the dispatcher override for a switch."""
         self._call("release_switch", line=line, switch_id=switch_id)
 
     def set_maintenance_mode(self, active: bool) -> None:
+        """Enable or disable maintenance mode."""
         self._call("set_maintenance_mode", active=active)
 
     def set_clock_speedup(self, active: bool) -> None:
+        """Set the CTC simulation clock speed."""
         self._call("set_clock_speedup", active=active)
 
     def set_clock_paused(self, paused: bool) -> None:
+        """Pause or resume the CTC simulation clock."""
         self._call("set_clock_paused", paused=paused)
 
     def reset(self) -> None:

@@ -11,7 +11,8 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 from .constants import (ASPECTS, ASPECT_TEXT,
-                        CABIN_MAX_F, CABIN_MIN_F, CLOCK_START_S, FAILURES,
+                        CABIN_MAX_F, CABIN_MIN_F, CLOCK_START_S,
+                        DEFAULT_KI, DEFAULT_KP, FAILURES,
                         FAILURE_TEXT, GAINS_HANDOVER_MS, LINES, MAX_POWER_W,
                         MAX_SPEED_MPS,
                         SIM_RATES, TICK_S, UI_HZ)
@@ -56,15 +57,6 @@ def normalize_block_letter(text: str) -> str:
     return letters[0].upper() if letters else "A"
 
 
-def same_line(a: str, b: str) -> bool:
-    """Whether two names are the same line.
-
-    The bench names a line "GREEN LINE", the harness "Green", so only
-    the first word is compared, in any case.
-    """
-    return a.upper().split()[:1] == b.upper().split()[:1]
-
-
 class ConsoleBackend(QObject):
     """What QML sees: one snapshot out, one slot per operator action.
 
@@ -89,14 +81,17 @@ class ConsoleBackend(QObject):
 
     def __init__(self, parent: QObject | None = None, *,
                  fleet: TrainControllerFleet | None = None,
-                 variant: str = "HW", line: str = "",
-                 bench_driven: bool = False) -> None:
+                 variant: str = "HW",
+                 bench_driven: bool = False,
+                 auto_gain: bool = False) -> None:
         super().__init__(parent)
-        # Which Train Controller this window is, and, under a harness,
-        # the one line whose trains it lists and lets the operator
-        # pick (REQUIREMENTS.md M13). Standalone, every line.
+        # main.py --auto-gain: every train this console spawns starts
+        # in Automatic with the default gains set.
+        self.auto_gain = auto_gain
+        # Which Train Controller this window is (REQUIREMENTS.md M13).
+        # It lists every train in its fleet, on either line: which
+        # trains are HW is the harness's or the bench's to decide.
         self.variant = variant
-        self.line = line
         # Standalone, the console owns its fleet and steps every train
         # with the toy plant. Given the central harness's fleet, the
         # harness adds, removes and steps the trains; the console only
@@ -104,8 +99,7 @@ class ConsoleBackend(QObject):
         self._owns_fleet = fleet is None
         self.fleet = fleet if fleet is not None else TrainControllerFleet()
         self._roster: tuple[str, ...] = tuple(self.fleet.ids())
-        shown = [i for i in self._roster if self._on_line(i)]
-        self.selected = shown[0] if shown else ""
+        self.selected = self._roster[0] if self._roster else ""
         self.notes: dict[str, str] = {}
         self.sim_rate = 1
         self.paused = False
@@ -163,6 +157,9 @@ class ConsoleBackend(QObject):
 
         core = self.fleet.add(train_id, line)
         core.state.authority_target = normalize_block_letter(target)
+        if self.auto_gain:
+            core.state.manual = False
+            self._arm(core, DEFAULT_KP, DEFAULT_KI)
         if self._owns_fleet:
             self.sims[train_id] = SimTrain()
         self.notes[train_id] = ""
@@ -206,8 +203,7 @@ class ConsoleBackend(QObject):
             return
         self._roster = ids
         if self.selected not in self.fleet:
-            shown = [i for i in ids if self._on_line(i)]
-            self.selected = shown[0] if shown else ""
+            self.selected = ids[0] if ids else ""
         self.roster_changed.emit()
 
     def _step_all(self) -> None:
@@ -272,6 +268,7 @@ class ConsoleBackend(QObject):
 
     @brake_note.setter
     def brake_note(self, text: str) -> None:
+        """Set the emergency-brake message for the selected train."""
         self.notes[self.selected] = text
 
     # ------------------------------------------------------- read side
@@ -309,13 +306,7 @@ class ConsoleBackend(QObject):
         return [{"id": core.state.train_id,
                  "line": core.state.line,
                  "label": f"{core.state.train_id} · {core.state.line}"}
-                for core in self.fleet
-                if self._on_line(core.state.train_id)]
-
-    def _on_line(self, train_id: str) -> bool:
-        # Whether this window may show the train: any, standalone.
-        return not self.line or same_line(
-            self.fleet.get(train_id).state.line, self.line)
+                for core in self.fleet]
 
     @Property("QVariantMap", notify=snapshot_changed)
     def snapshot(self) -> dict[str, Any]:
@@ -323,13 +314,13 @@ class ConsoleBackend(QObject):
         s = self.core.state
         sim = self.sim
         module_name = f"{self.variant} Train Controller"
-        line_name = self.line.title()
         return {
-            # The variant and its line, named together (M13).
+            # The variant (M13); its trains may be on either line.
             "module_name": module_name,
-            "line_name": line_name,
-            "window_title": (f"{module_name} — {line_name}" if line_name
-                             else module_name),
+            "window_title": module_name,
+            # Under a harness the CTC Office dispatches the trains;
+            # standalone the test bench spawns them.
+            "under_harness": not self._owns_fleet,
             "train_id": s.train_id,
             "has_train": self.has_train,
             "train_index": (
@@ -348,7 +339,13 @@ class ConsoleBackend(QObject):
             ),
             "signed_in": self.signed_in,
             "manual": s.manual,
-            "mode_label": "Manual" if s.manual else "Automatic",
+            # No mode until one is picked: picking it commissions the
+            # train (Automatic) or opens the gains pop-up (Manual).
+            "mode_index": (int(s.manual) if self._mode_chosen else -1),
+            "mode_label": (("Manual" if s.manual else "Automatic")
+                           if self._mode_chosen else ""),
+            "mode_live": self.signed_in or (
+                self.has_train and not self.core.armed),
             "can_drive": self.can_drive,
             "can_ebrake": self.can_ebrake,
             "armed": self.core.armed,
@@ -380,24 +377,15 @@ class ConsoleBackend(QObject):
             "track_commanded_mph": (
                 sim.commanded_mps if sim else s.commanded_mps) * MPS_TO_MPH,
             "target_mph": s.target_mps * MPS_TO_MPH,
-            # Shown in SI by the team's choice for this module, a
-            # deliberate departure from units.md's ft/s^2. Not a signal
-            # the controller receives: the bench simulation's, and 0
-            # under a harness (debug drawer, REQUIREMENTS.md M12).
-            # Numbers drawer only: goes when the drawer is removed in
-            # the final iteration.
-            "accel_mps2": sim.accel_mps2 if sim else 0.0,
             "dial_hint": self._dial_hint(),
             # Automatic is the console locked: the CTC owns the
             # speed and the dial does nothing.
             "speed_source": "Driver" if s.manual else "Locked",
 
             "power_kw": s.power_w * W_TO_KW,
-            # Numbers drawer only, these three: they go when the
-            # drawer is removed in the final iteration.
+            # Numbers drawer only: goes when the drawer is removed in
+            # the final iteration.
             "max_power_kw": MAX_POWER_W * W_TO_KW,
-            "power_channels": self._power_channels(),
-            "power_vote": self._power_vote(),
             "service_brake": s.service_brake,
             "service_request": s.service_request,
             # Stopped and held there: a target of 0 at a stand.
@@ -440,9 +428,6 @@ class ConsoleBackend(QObject):
             "authority_blocks": self.core.authority_blocks,
             "track_authority_blocks": (
                 sim.authority_blocks if sim else s.authority_blocks),
-            # Numbers drawer only: goes when the drawer is removed in
-            # the final iteration.
-            "authority_target": s.authority_target,
 
             "cabin_temp_f": c_to_f(s.cabin_temp_c),
             "target_temp_f": c_to_f(s.target_temp_c),
@@ -463,6 +448,12 @@ class ConsoleBackend(QObject):
             "ki": s.ki,
         }
 
+    @property
+    def _mode_chosen(self) -> bool:
+        # An armed train always has its mode; an unarmed one has one
+        # only while the engineer is setting its gains, which is Manual.
+        return self.core.armed or self.operator == "engineer"
+
     def _failure_note(self) -> str:
         failed = self.core.failed
         if not failed:
@@ -479,24 +470,6 @@ class ConsoleBackend(QObject):
         is_open = s.fb_doors_left if side == "left" else s.fb_doors_right
         return self.can_drive and (
             self.core.may_close if is_open else self.core.may_open(side))
-
-    def _power_channels(self) -> str:
-        # The three power calculations, for the numbers drawer only.
-        vote = self.core.last_vote
-        if vote is None:
-            return "--"
-        return " / ".join(f"{result.power_w * W_TO_KW:.1f}"
-                          for result in vote.results) + " kW"
-
-    def _power_vote(self) -> str:
-        # What the vote made of them, for the numbers drawer only. A
-        # train not yet commissioned commands 0 W without calculating.
-        vote = self.core.last_vote
-        if vote is None:
-            return "Not calculated yet"
-        if vote.agreed is None:
-            return "Breach: 0 W sent"
-        return f"{vote.agreeing} of 3 agree"
 
     def _dial_hint(self) -> str:
         # While a failure is up, the hint says why the train is
@@ -541,6 +514,10 @@ class ConsoleBackend(QObject):
         in_range = 0 <= index < len(self.ROLES)
         self.operator = self.ROLES[index] if in_range else ""
         if self.operator == "engineer":
+            # The engineer's gains are the Manual path; Automatic
+            # takes the defaults without one (REQUIREMENTS.md M9).
+            if self.has_train:
+                self.core.state.manual = True
             self.gains_note = ""
         self._publish()
 
@@ -552,8 +529,24 @@ class ConsoleBackend(QObject):
         try the train, the service brake say, and see whether a failure
         has been resolved. The failure still holds the target at 0 and
         the emergency brake on in whichever mode the train is.
+
+        On a train not yet commissioned, signed in or not, picking the
+        mode is what commissions it (REQUIREMENTS.md M9): Automatic
+        sets the default gains and hands the console to the driver;
+        Manual signs the engineer in to set them.
         """
-        if not self.has_train or not self.signed_in:
+        if not self.has_train:
+            return
+        if not self.core.armed:
+            if manual:
+                self.select_operator(self.ENGINEER_INDEX)
+                return
+            self.core.state.manual = False
+            self._arm(self.core, DEFAULT_KP, DEFAULT_KI)
+            self.operator = "driver"
+            self._publish()
+            return
+        if not self.signed_in:
             return
         self.core.state.manual = manual
         self._publish()
@@ -565,7 +558,7 @@ class ConsoleBackend(QObject):
         A train whose gains are not set yet signs the driver out: its
         console stays hidden until the engineer commissions it.
         """
-        if train_id in self.fleet and self._on_line(train_id):
+        if train_id in self.fleet:
             self.selected = train_id
             if self.operator == "driver" and not self.core.armed:
                 self.operator = ""
@@ -862,12 +855,8 @@ class ConsoleBackend(QObject):
         # otherwise write the gains again.
         self.gains_pending = True
         self._publish()
-        s = self.core.state
         try:
-            s.kp = kp
-            s.ki = ki
-            self.core.integral = 0.0
-            self.core.armed = True
+            self._arm(self.core, kp, ki)
         except (ConnectionError, ValueError):
             # The Pi did not acknowledge, or refused. Arming is the
             # last write, so the gains are set only if it landed.
@@ -883,6 +872,13 @@ class ConsoleBackend(QObject):
         QTimer.singleShot(GAINS_HANDOVER_MS,
                           lambda: self._retire_engineer(train_id))
         self._publish()
+
+    def _arm(self, core: ControllerCore, kp: float, ki: float) -> None:
+        # Commission one train: the gains are fixed from here on.
+        core.state.kp = kp
+        core.state.ki = ki
+        core.integral = 0.0
+        core.armed = True
 
     def _retire_engineer(self, train_id: str) -> None:
         # Close the gains dialog and hand the console to the driver,

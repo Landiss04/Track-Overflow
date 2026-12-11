@@ -24,6 +24,7 @@ for _path in (str(REPO_ROOT), str(MODULE_ROOT)):
         sys.path.insert(0, _path)
 
 from track_ctrl_hw.harness import TestHarness  # noqa: E402
+from ui.app_icon import install_app_icon  # noqa: E402
 from ui.aspect_lock import install_window_scaling  # noqa: E402
 from ui.theme import build_theme  # noqa: E402
 
@@ -35,7 +36,8 @@ class TestWindow:
 
     def __init__(self, argv: list[str]) -> None:
         self.app = QGuiApplication(argv)
-        self.app.setApplicationName("Track Controller Test UI")
+        self.app.setApplicationName("Track Controller HW Test UI")
+        install_app_icon(self.app, "track-controller-hw")
         self.app.setOrganizationName("ECE1140 Team 3")
         # The Basic style is the only one that honours custom control
         # templates; the native Windows style ignores them.

@@ -1,5 +1,7 @@
 # How to produce `results.md` for a Pi board
 
+> Shorter step-by-step guides for installing and testing each board: `guide-track-controller-pi.md` and `guide-train-controller-pi.md`. `bench\pi_test_menu.cmd` runs the standard tests from a numbered menu. What this branch changed: `what-was-changed.md`.
+
 A step-by-step runbook for building, installing and measuring one hardware Pi
 (Train Controller HW or Track Controller HW) from a Windows host, then compiling
 the measurements into `pi-results/results.md`.
@@ -33,7 +35,7 @@ already runs with). Work from a committed revision: the results record it, and
 the host and both bundles must come from the same source files.
 
 **Pi:** Raspberry Pi 5 with Raspberry Pi OS, reachable over SSH (for example
-`ssh paperbird@<tailscale-ip>`), connected to the laptop's USB-C port with a
+`ssh <user>@<pi-address>`), connected to the laptop's USB-C port with a
 **data** cable. The laptop port powers the board.
 
 **Two rules that prevent most problems:**
@@ -228,6 +230,56 @@ recompiling.
 - **Recorded Red workload / Full system:** results, or "Not run yet".
 - **Notes and open issues:** anything found during the run.
 
+## 9. Before a measured run
+
+- **Exactly one agent on the Pi.** `pgrep -af "common.hw_link.agent"` must list one agent: the service (journal under
+  `/var/lib/track-overflow`, no `--echo-test`) for a replay, or the foreground echo agent for a link test. Two agents on
+  `/dev/ttyGS0` split the bytes between them and every result is invalid. `sudo systemctl stop track-overflow-agent.service`
+  before starting an echo agent.
+- **Restart the Track agent before a run you will compare.** Each new session in one agent process runs the Track core slower than the
+  last (core step mean 4.7, 5.2, 5.6 ms in three 180 s replays; not seen on the Train core). A restart resets it:
+  `sudo systemctl restart track-overflow-agent.service`. Cause not found; see `10x-log.md`.
+- **Link tests use `--strict`, replays do not.** By default `bringup` acts as the host relay does: a damaged VIEW is skipped and counted
+  (`views_lost`), any other damaged line or a missing reply is sent again (`resends`). `--strict` stops at the first damaged line, which a
+  link test needs. Report `lines_lost` and `resends` next to every round-trip number.
+- **After moving a Pi between modules**, move `/var/lib/track-overflow/session.json` and `agent.log` aside first (for example to
+  `session.train.json`): the agent refuses a journal from another module and the service restarts in a loop.
+- **Read `get_throttled` after the run** (`vcgencmd get_throttled`). The high bits are sticky since boot, so 0x0 covers the whole run.
+
+## 10. The 10x system run with one physical Pi
+
+One board, so one hardware Pi is real and the other runs as a local process simulator on the host (an explicit test mode, never an automatic
+fallback). The hardware Pis only run Red, so the default single Green train leaves them idle. Use the stress schedule (`--schedule utils\schedule_stress.json`:
+14 Green trains 45 s apart and 4 Red trains 90 s apart, each Red run ending at block 60 and then returning to the yard, D020), or a single Red train with
+`--dispatch R1:Red:60`. `measure` gives the engineer's gains to both Train Controllers, as the launcher does, so a Red train does not wait for them (D024).
+Run from `Track-Overflow`:
+
+```powershell
+# Run A: the Track Pi is real, the Train Controller is simulated
+python bench\per_module.py --system --track-controller-pi physical --train-controller-pi process --schedule utils\schedule_stress.json --seconds 60 --per-tick-csv ..\trains_pi\tick-track-physical-60.csv
+# Run B: the Train Pi is real, the Track Controller is simulated
+python bench\per_module.py --system --track-controller-pi process --train-controller-pi physical --schedule utils\schedule_stress.json --seconds 60 --per-tick-csv ..\trains_pi\tick-train-physical-60.csv
+```
+
+Each prints the usual report (round trip, slipped ticks, late replies) and then each module's reply time and how often it was last to reply.
+Run a 60 s check first, then `--seconds 600`. **Before each run** restart the agent and check there is exactly one (`pgrep -af "common.hw_link.agent"`),
+since a Track core runs slower in each later session of one process. **After each run**, on the Pi: `sudo grep -c "SLOW_STEP\|SKIPPED_LINE" /var/lib/track-overflow/agent.log`
+and `vcgencmd get_throttled`.
+
+For a result with both Pis real, combine the two 600 s CSVs (an estimate, not a measurement of both together; it prints two variants):
+
+```powershell
+python bench\estimate_both.py --train-physical ..\trains_pi\tick-train-physical-600.csv --track-physical ..\trains_pi\tick-track-physical-600.csv
+```
+
+**Switching the board between modules needs a reboot.** The gadget script refuses to change a bound USB identity ("Existing gadget; reboot before identity change").
+On the Pi: stop the agent, move the other module's journal and log aside, install the other bundle (steps 1 and 2), `sync`, reboot.
+
+```sh
+sudo systemctl stop track-overflow-agent.service
+sudo mkdir -p /var/lib/track-overflow/old && sudo sh -c 'mv /var/lib/track-overflow/session.json* /var/lib/track-overflow/agent.log /var/lib/track-overflow/old/'
+```
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -240,6 +292,12 @@ recompiling.
 | Files in the install folder are 0 bytes | The archive or extraction was cut off by an unplug or a partial upload | Check `sha256sum`, upload again, re-extract |
 | Windows says "USB device not recognized" | Usually the gadget never started (see `masked` above) | Check `systemctl status track-overflow-gadget.service` on the Pi |
 | `install.sh` prints nothing | `install.sh` is empty | Re-extract from a verified archive |
+| Replay stops with `line checksum does not match` | A damaged line on the link (seen on VIEWs, about 41 KB) | Current `bringup` skips a damaged VIEW and resends anything else; use `--strict` only for link tests |
+| Echo test fails at a random sample, or HELLO answers and the next line gets no reply | Two agents are reading `/dev/ttyGS0` | `pgrep -af "common.hw_link.agent"`; stop the service before starting an echo agent |
+| Agent unit fails, journal says `journal module mismatch` | The Pi last ran the other module and its journal is still there | Move `/var/lib/track-overflow/session.json` and `agent.log` aside, then `systemctl reset-failed` and start the agent |
+| Gadget works but the board is not found after a reboot | `config.txt` overlay line misspelled (`dr_mode=peripheralZ` was found once) | The line under `[all]` must read exactly `dtoverlay=dwc2,dr_mode=peripheral` |
+| The second and later replays are slower than the first | Track core slows with each new session in one process (cause unknown) | Restart the agent before a run you will compare |
+| Board shows the old module after installing the other bundle | The USB gadget is created at boot and not changed while it exists | Reboot after `install.sh` (and after moving the old journal aside) |
 | `bringup --list` shows `missing` | Charge-only cable, or the gadget is not running | Use a data cable; check the gadget service and `ls /sys/class/udc` on the Pi |
 
 To stop a running probe, close the terminal or use the `Stop-Process` command

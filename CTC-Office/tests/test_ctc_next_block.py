@@ -45,21 +45,33 @@ def _limit_mps(line: str, block_id: str) -> int:
 
 def _expected_speed(line: str, block_id: str,
                     ahead: tuple[str, ...]) -> int:
-    """The suggested speed for a block: a little under its limit, and
-    no faster than a train can stop from over the blocks ``ahead``,
-    running on ``STOP_REACTION_S`` before it brakes."""
-    distance = sum(_BLOCKS[(line, b)].length_m for b in ahead)
-    if not distance:
+    """The suggested speed for a block: a little under its limit, no
+    faster than a train can stop from over the blocks ``ahead``, and no
+    faster than it can be down to each block's limit by that block,
+    running on ``STOP_REACTION_S`` before it brakes (SCRUM-141)."""
+    if not ahead:
         return 0
-    braking = sum(
-        _BLOCKS[(line, b)].length_m
-        * (SERVICE_BRAKE_FORCE_N / FULL_TRAIN_MASS_KG + GRAVITY_MPS2
-           * math.sin(math.atan(_BLOCKS[(line, b)].grade_percent / 100)))
-        for b in ahead) / distance
-    lag = braking * STOP_REACTION_S
-    can_stop = int(-lag + math.sqrt(lag * lag + 2 * braking * distance))
+
+    def braking(block: str) -> float:
+        return (SERVICE_BRAKE_FORCE_N / FULL_TRAIN_MASS_KG + GRAVITY_MPS2
+                * math.sin(math.atan(_BLOCKS[(line, block)].grade_percent
+                                     / 100)))
+
+    def slowed(blocks: tuple[str, ...], target: float) -> float:
+        distance = sum(_BLOCKS[(line, b)].length_m for b in blocks)
+        rate = (sum(_BLOCKS[(line, b)].length_m * braking(b)
+                    for b in blocks) / distance
+                if distance else braking(block_id))
+        lag = rate * STOP_REACTION_S
+        return -lag + math.sqrt(lag * lag + target * target
+                                + 2 * rate * distance)
+
+    speed = slowed(ahead, 0.0)
+    for i, block in enumerate(ahead):
+        target = _BLOCKS[(line, block)].speed_limit_kmh / 3.6
+        speed = min(speed, max(target, slowed(ahead[:i], target)))
     return min(max(0, _limit_mps(line, block_id)
-                   - SUGGESTED_SPEED_MARGIN_MPS), can_stop)
+                   - SUGGESTED_SPEED_MARGIN_MPS), max(0, int(speed)))
 
 
 def _for(suggestions: tuple[TrainSuggestion, ...],
@@ -74,6 +86,7 @@ class NextBlockTest(unittest.TestCase):
 
     def test_two_suggestions_while_authority_is_at_least_one(self) -> None:
         # T1 in Green 63, sent to 66: three blocks ahead (64, 65, 66).
+        """Check two suggestions while authority is at least one."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "66")
         out = step_at(ctc, at("T1", "63"))
@@ -93,6 +106,7 @@ class NextBlockTest(unittest.TestCase):
     def test_next_block_speed_is_its_own_not_a_copy(self) -> None:
         # Green 69 (40 km/h) toward 70 and 71: 69's speed is held to
         # what stops in 100 m + 100 m, 70's to what stops in 100 m.
+        """Check next block speed is its own not a copy."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "71")
         out = step_at(ctc, at("T1", "69"))
@@ -117,6 +131,7 @@ class NextBlockTest(unittest.TestCase):
         # One block to go: the next block is the destination, where it
         # must stop, so its authority is 0 and its speed what stops in
         # no distance at all.
+        """Check authority one gives the next block zero."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65")
         out = step_at(ctc, at("T1", "64"))
@@ -126,6 +141,7 @@ class NextBlockTest(unittest.TestCase):
 
     def test_none_for_the_next_block_at_authority_zero(self) -> None:
         # At its destination, and held short of an occupied block.
+        """Check none for the next block at authority zero."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65")
         out = step_at(ctc, at("T1", "65"))
@@ -143,6 +159,7 @@ class NextBlockTest(unittest.TestCase):
         # is at or under its block's limit, every next block is the
         # first block of the train's authority, and no block is named
         # by two trains.
+        """Check never above the block limit and within authority."""
         cases = [("Green", "63", d) for d in ("64", "65", "70", "77",
                                               "100")]
         cases += [("Green", "13", d) for d in ("20", "28", "57")]
@@ -174,6 +191,7 @@ class NextBlockTest(unittest.TestCase):
                     self.assertEqual(len(found), 1)
 
     def test_two_trains_never_name_one_block(self) -> None:
+        """Check two trains never name one block."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "73")
         ctc.dispatch("T2", "Green", "77")
@@ -201,6 +219,7 @@ class BlockChangeLoopTest(unittest.TestCase):
     def test_authority_never_falls_from_two_blocks_to_none(self) -> None:
         # Green 63 to 76, the last block before the switch at 76-77,
         # which no wayside reports here: 13 blocks, no switch to set.
+        """Check authority never falls from two blocks to none."""
         line, destination = "Green", "76"
         ctc = ready_office()
         ctc.dispatch("T1", line, destination)

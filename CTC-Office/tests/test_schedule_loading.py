@@ -24,7 +24,9 @@ SCHEDULE = Path(__file__).resolve().parents[2] / "utils" / "schedule_v4.json"
 
 class ScheduleLoadingTest(unittest.TestCase):
 
+    """Exercise schedule loading."""
     def test_real_schedule_queues_every_run_in_time_order(self) -> None:
+        """Check real schedule queues every run in time order."""
         ctc = StubCtcOffice()
         ctc.load_schedule(load_schedule(SCHEDULE))
         runs = ctc.snapshot().scheduled_runs
@@ -37,12 +39,14 @@ class ScheduleLoadingTest(unittest.TestCase):
         self.assertEqual(times[0], 5 * 3600)
 
     def test_queued_trains_cross_the_wire(self) -> None:
+        """Check queued trains cross the wire."""
         ctc = StubCtcOffice()
         ctc.load_schedule(load_schedule(SCHEDULE))
         snap = ctc.snapshot()
         self.assertEqual(snapshot_from_wire(to_wire(snap)), snap)
 
     def test_malformed_schedules_rejected(self) -> None:
+        """Check malformed schedules rejected."""
         bad = {
             "not a schedule": {"lines": []},
             "no trains": {"time_unit": "s", "lines": []},
@@ -60,11 +64,13 @@ class ScheduleLoadingTest(unittest.TestCase):
 
 class HostDeparturesTest(unittest.TestCase):
 
+    """Exercise host departures."""
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QCoreApplication.instance() or QCoreApplication([])
 
     def test_rows_and_bad_file_keeps_schedule(self) -> None:
+        """Check rows and bad file keeps schedule."""
         host = CtcHost()
         host.loadSchedule(QUrl.fromLocalFile(str(SCHEDULE)))
         self.assertEqual(host.scheduleFile, "schedule_v4.json")

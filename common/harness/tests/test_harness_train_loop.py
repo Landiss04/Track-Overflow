@@ -60,7 +60,7 @@ from common.harness.modules import (  # noqa: E402
     CTC_OFFICE,
     TRACK_CONTROLLER_SW,
     TRACK_MODEL,
-    TRAIN_CONTROLLER_SW,
+    TRAIN_CONTROLLER_HW,
     TRAIN_MODEL,
 )
 from common.harness.roster import Event  # noqa: E402
@@ -156,9 +156,12 @@ class _Loop:
         self.model = TrainModelProcess(
             self.model_fleet, "unused", parent=self.model_fleet
         )
+        # G1, the only train, is released first, so it is the one HW
+        # train (roster). The HW variant's Pi steps this same fleet;
+        # here it runs in process.
         self.controller_fleet = TrainControllerFleet(echo_ticks=ECHO_TICKS)
         self.controller = TrainControllerProcess(
-            self.controller_fleet, TRAIN_CONTROLLER_SW, "unused",
+            self.controller_fleet, TRAIN_CONTROLLER_HW, "unused",
             engineer_gains=(KP, KI),
         )
         self.outputs: dict[str, Any] = {}
@@ -177,7 +180,7 @@ class _Loop:
             (TRACK_CONTROLLER_SW, self.wayside),
             (TRACK_MODEL, self.track_model),
             (TRAIN_MODEL, self.model),
-            (TRAIN_CONTROLLER_SW, self.controller),
+            (TRAIN_CONTROLLER_HW, self.controller),
         ):
             inputs = self.edges.inputs_for(
                 name, self.tick, sim_time_s, self.outputs
@@ -233,7 +236,7 @@ class _Loop:
     @property
     def commands(self) -> dict[str, Any]:
         """G1's Train Controller commands, as last sent."""
-        return self.outputs[TRAIN_CONTROLLER_SW]["trains"]["G1"]
+        return self.outputs[TRAIN_CONTROLLER_HW]["trains"]["G1"]
 
     @property
     def speed_mps(self) -> float:
@@ -251,7 +254,8 @@ class _Loop:
 
     @property
     def followed(self) -> tuple[str, ...]:
-        """The blocks the CTC Office follows G1 in; none if it does not."""
+        """The blocks the CTC Office follows G1 in; none if it does not.
+        """
         for train in self.ctc.snapshot().trains:
             if train.train_id == "G1":
                 return train.blocks
@@ -297,7 +301,7 @@ class StationStopTest(unittest.TestCase):
 
         def watch() -> None:
             for module in (CTC_OFFICE, TRACK_MODEL, TRAIN_MODEL,
-                           TRAIN_CONTROLLER_SW):
+                           TRAIN_CONTROLLER_HW):
                 if module == CTC_OFFICE:
                     named = bool(loop.ctc.snapshot().orders)
                 else:
@@ -346,6 +350,7 @@ class StationStopTest(unittest.TestCase):
         ]
 
     def test_the_waysides_are_ready_before_the_release(self) -> None:
+        """Check the waysides are ready before the release."""
         events = [(source, name) for source, name, _ in self.loop.events]
         ready = events.index((TRACK_CONTROLLER_SW, "WAYSIDES_READY"))
         added = events.index(("harness", "TRAIN_ADDED"))
@@ -357,17 +362,19 @@ class StationStopTest(unittest.TestCase):
         # its next step, then placed by the Track Model, fed to the
         # Train Model and reported to the Train Controller, a tick
         # apart each.
+        """Check each module takes the train in turn."""
         ordered = self.joined[CTC_OFFICE]
         self.assertEqual(self.joined, {
             CTC_OFFICE: ordered,
             TRACK_MODEL: ordered + 2,
             TRAIN_MODEL: ordered + 3,
-            TRAIN_CONTROLLER_SW: ordered + 4,
+            TRAIN_CONTROLLER_HW: ordered + 4,
         })
 
     def test_the_ctc_office_follows_the_train_block_by_block(self) -> None:
         # Found leaving the yard at the exit block where the harness
         # placed it, then never taken for a failure, so never lost.
+        """Check the CTC office follows the train block by block."""
         self.assertEqual(self.followed[0], ("63",))
         heads: list[str] = []
         for blocks in self.followed:
@@ -377,6 +384,7 @@ class StationStopTest(unittest.TestCase):
         self.assertEqual(self.loop.ctc.snapshot().lost_trains, ())
 
     def test_the_train_runs_block_by_block(self) -> None:
+        """Check the train runs block by block."""
         blocks: list[str] = []
         for _, here, *_ in self.trace:
             if not blocks or blocks[-1] != here:
@@ -387,6 +395,7 @@ class StationStopTest(unittest.TestCase):
         # The preloaded next block carries the train's values as it
         # enters; without it the train would read a stop at every
         # block (R49).
+        """Check authority never falls from two blocks to none."""
         authority = [report["authority_blocks"]
                      for _, _, report, _, _ in self.trace]
         for before, after in zip(authority, authority[1:]):
@@ -398,6 +407,7 @@ class StationStopTest(unittest.TestCase):
     def test_the_commanded_speed_keeps_under_each_block_limit(
         self,
     ) -> None:
+        """Check the commanded speed keeps under each block limit."""
         green = _LAYOUT["Green"]
         for _, here, report, _, _ in self.trace:
             limit_mps = green.block(here).speed_limit_kmh / KMH_PER_MPS
@@ -407,6 +417,7 @@ class StationStopTest(unittest.TestCase):
         self.assertGreater(top, 10.0)
 
     def test_doors_open_only_at_a_stand_on_the_platform_side(self) -> None:
+        """Check doors open only at a stand on the platform side."""
         opened = [
             (here, report) for _, here, report, _, _ in self.trace
             if report["door_left_open"] or report["door_right_open"]
@@ -417,6 +428,7 @@ class StationStopTest(unittest.TestCase):
             self.assertLess(abs(report["actual_speed_mps"]), STANDSTILL_MPS)
 
     def test_no_power_while_a_door_is_open(self) -> None:
+        """Check no power while a door is open."""
         for _, _, report, commands, _ in self.trace:
             if report["door_left_open"] or report["door_right_open"]:
                 self.assertEqual(commands["power_w"], 0.0)
@@ -424,6 +436,7 @@ class StationStopTest(unittest.TestCase):
     def test_the_doors_stay_open_for_the_dwell(self) -> None:
         # Sent on as soon as it stood there: the Train Controller still
         # holds the doors open for the dwell (D007).
+        """Check the doors stay open for the dwell."""
         open_ticks = [
             tick for tick, report, _ in self.at(GLENBURY)
             if report["door_right_open"]
@@ -433,6 +446,7 @@ class StationStopTest(unittest.TestCase):
         self.assertEqual(open_ticks[-1] - open_ticks[0] + 1, len(open_ticks))
 
     def test_doors_close_before_the_train_leaves_glenbury(self) -> None:
+        """Check doors close before the train leaves glenbury."""
         departing = [
             report for tick, report, _ in self.at(GLENBURY)
             if tick > self.at_glenbury and report["actual_speed_mps"] > 0.0
@@ -441,6 +455,7 @@ class StationStopTest(unittest.TestCase):
         self.assertFalse(departing[0]["door_right_open"])
 
     def test_passengers_board_at_glenbury(self) -> None:
+        """Check passengers board at glenbury."""
         boarded = sum(
             feed["passengers_boarded"]
             for _, here, _, _, feed in self.trace if here == GLENBURY
@@ -448,20 +463,24 @@ class StationStopTest(unittest.TestCase):
         self.assertGreater(boarded, 0)
 
     def test_the_driver_sees_the_light_the_wayside_set(self) -> None:
-        # Out of the yard, G1 runs 63 -> 64 past switch 62's point, whose
+        # Out of the yard, G1 runs 63 -> 64 past switch 62's point,
+        # whose
         # light faces the other way (TM-2): the light ahead of it is the
         # next it comes onto from the fixed side, switch 85's at 85. The
         # starter program shows that GREEN, with no train near it.
+        """Check the driver sees the light the wayside set."""
         self.assertEqual(self.core.state.next_signal, "GREEN")
 
     def test_every_ticket_sold_reaches_the_ctc_office_once(self) -> None:
         # The last tick's sales are still on their way.
+        """Check every ticket sold reaches the CTC office once."""
         sold = sum(self.loop.ctc.snapshot().tickets_sold.values())
         pending = sum(self.loop.edges._sales.pending.values())
         self.assertGreater(sold, 0)
         self.assertEqual(sold + pending, self.loop.tickets_sold)
 
     def test_the_route_ends_at_a_stand_with_no_authority(self) -> None:
+        """Check the route ends at a stand with no authority."""
         _, here, report, _, _ = self.trace[-1]
         self.assertEqual(here, DORMONT)
         self.assertEqual(report["authority_blocks"], 0)
@@ -470,6 +489,7 @@ class StationStopTest(unittest.TestCase):
         self.assertEqual((limit.blocks, limit.reason), (0, "destination"))
 
     def test_the_track_model_followed_the_train(self) -> None:
+        """Check the track model followed the train."""
         trains = self.loop.track.snapshot().trains
         self.assertEqual([train.train_id for train in trains], ["G1"])
         self.assertEqual(trains[0].block_id, "GREEN L-73")
@@ -478,6 +498,7 @@ class StationStopTest(unittest.TestCase):
         )
 
     def test_the_ctc_office_reads_the_train_where_it_is(self) -> None:
+        """Check the CTC office reads the train where it is."""
         occupied = [
             each["block_id"] for each in self.loop.ctc_view["occupancy"]
             if each["occupied"]
@@ -581,7 +602,7 @@ class ReturnToYardTest(unittest.TestCase):
             ]
             if removed():
                 return True
-            if not (loop.has(TRAIN_MODEL) and loop.has(TRAIN_CONTROLLER_SW)):
+            if not (loop.has(TRAIN_MODEL) and loop.has(TRAIN_CONTROLLER_HW)):
                 return False
             here = loop.block
             cls.last_report = loop.report
@@ -615,9 +636,11 @@ class ReturnToYardTest(unittest.TestCase):
         loop.run_until(lambda: bool(watch()) and False, limit_s=5.0)
 
     def test_it_stops_at_its_scheduled_station(self) -> None:
+        """Check it stops at its scheduled station."""
         self.assertGreater(self.at_dormont, 0)
 
     def test_it_runs_the_whole_line_round_to_the_yard_entry(self) -> None:
+        """Check it runs the whole line round to the yard entry."""
         self.assertEqual(self.blocks, GREEN_ROUND)
 
     def test_each_switch_is_set_for_it_and_held_on_the_points(
@@ -626,6 +649,7 @@ class ReturnToYardTest(unittest.TestCase):
         # G1 is on each switch's points twice, once each way; the switch
         # stands for its way through, and does not move while it is on
         # them.
+        """Check each switch is set for it and held on the points."""
         self.assertEqual(self.on_points, {
             # 76 -> 77 -> 78, then 78 -> 77 -> 101.
             "76": [{"normal"}, {"reverse"}],
@@ -640,6 +664,7 @@ class ReturnToYardTest(unittest.TestCase):
         self.assertEqual(self.yard_switches, {"normal"})
 
     def test_it_is_retired_once_stopped_at_57(self) -> None:
+        """Check it is retired once stopped at 57."""
         self.assertEqual(self.blocks[-1], YARD_ENTRY)
         self.assertLess(abs(self.last_report["actual_speed_mps"]),
                         STANDSTILL_MPS)
@@ -656,6 +681,7 @@ class ReturnToYardTest(unittest.TestCase):
         self.assertEqual(run.status, "done")
 
     def test_no_emergency_brake_and_no_pickup_failure(self) -> None:
+        """Check no emergency brake and no pickup failure."""
         self.assertFalse(self.emergency)
         self.assertFalse(self.pickup_failure)
         self.assertNotIn("PROTOCOL_ERROR",
@@ -668,6 +694,7 @@ class ReadinessTest(unittest.TestCase):
     def test_the_clock_runs_and_nothing_is_released_until_ready(
         self,
     ) -> None:
+        """Check the clock runs and nothing is released until ready."""
         loop = _Loop(starters=False)
         for _ in range(50):
             loop.step()
@@ -687,13 +714,13 @@ class ReadinessTest(unittest.TestCase):
         self.assertTrue(detail.endswith("no PLC program"))
         # Every wayside reports, and none is ready.
         waysides = loop.ctc_view["waysides"]
-        self.assertEqual(len(waysides), 6)
+        self.assertEqual(len(waysides), 3)
         self.assertFalse(any(each["ready"] for each in waysides))
 
         # A person loads the programs; the run starts.
         loop.wayside_state.loadStarterPrograms()
         self.assertTrue(loop.run_until(
-            lambda: loop.has(TRAIN_CONTROLLER_SW), limit_s=2.0
+            lambda: loop.has(TRAIN_CONTROLLER_HW), limit_s=2.0
         ))
         self.assertEqual(
             loop.first("WAYSIDES_READY"), (TRACK_CONTROLLER_SW, "Green")
@@ -731,6 +758,7 @@ class SwitchAndLightTest(unittest.TestCase):
     def test_a_commanded_switch_moves_and_reads_back(self) -> None:
         # Green 12 (12-13; 1-13) is the Track Model's switch D-13. The
         # dispatcher sets it in maintenance mode.
+        """Check a commanded switch moves and reads back."""
         self.assertEqual(self.track_model()["switch_states"]["GREEN D-13"],
                          "NORMAL")
         self.loop.ctc.set_maintenance_mode(True)
@@ -757,6 +785,7 @@ class SwitchAndLightTest(unittest.TestCase):
     def test_each_light_shows_what_its_wayside_commands(self) -> None:
         # The Track Controller names a light by its switch's block, the
         # Track Model by the switch's point, where it stands (TM-2).
+        """Check each light shows what its wayside commands."""
         lights = {"12": "GREEN D-13", "28": "GREEN F-28",
                   "58": "GREEN I-57", "62": "GREEN K-63",
                   "76": "GREEN N-77", "85": "GREEN N-85"}
@@ -788,6 +817,7 @@ class SwitchAndLightTest(unittest.TestCase):
     def test_crossings_follow_their_wayside(self) -> None:
         # Not ready, every wayside holds its crossings down: fail-safe.
         # The Red Line's have no Track Controller yet, and stay up.
+        """Check crossings follow their wayside."""
         loop = _Loop(dispatches=(), starters=False)
         for _ in range(3):
             loop.step()
@@ -817,9 +847,11 @@ class SwitchAndLightTest(unittest.TestCase):
 
 
 class FailureTest(unittest.TestCase):
-    """A failed block reads occupied, and the train stops short of it."""
+    """A failed block reads occupied, and the train stops short of it.
+    """
 
     def test_a_broken_rail_ahead_stops_the_train_before_it(self) -> None:
+        """Check a broken rail ahead stops the train before it."""
         loop = _Loop(dispatches=(Dispatch("G1", "Green", DORMONT),))
         self.assertTrue(loop.run_until(
             lambda: loop.has(TRAIN_MODEL) and loop.block == "64"
@@ -866,6 +898,7 @@ class SignalPickupTest(unittest.TestCase):
     2026-10-28)."""
 
     def test_null_track_signal_stops_the_train(self) -> None:
+        """Check null track signal stops the train."""
         loop = _Loop(dispatches=(Dispatch("G1", "Green", DORMONT),))
         self.assertTrue(loop.run_until(
             lambda: loop.has(TRAIN_MODEL) and loop.speed_mps > 5
@@ -901,6 +934,7 @@ class EmergencyBrakeTest(unittest.TestCase):
         ))
 
     def test_driver_release_is_not_undone(self) -> None:
+        """Check driver release is not undone."""
         self.core.engage_emergency()
         self.stop_and_release()
         for _ in range(4 * ECHO_TICKS):
@@ -911,6 +945,7 @@ class EmergencyBrakeTest(unittest.TestCase):
     # A pull stays latched until the Train Controller sends emergency
     # brake false (Kevin Schillinger 2026-10-28).
     def test_passenger_pull_and_release(self) -> None:
+        """Check passenger pull and release."""
         self.loop.model_fleet.get("G1").applyEmergencyBrake()
         self.assertTrue(self.loop.run_until(
             lambda: self.core.state.emergency_brake, limit_s=3 * DT_S

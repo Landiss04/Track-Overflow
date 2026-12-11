@@ -1,6 +1,6 @@
 """Observable state for the Train Model module.
 
-Wraps one ``TrainModel`` and republishes its state as a flat snapshot the
+Wrap one ``TrainModel`` and publish its state as a flat snapshot the
 views bind to. Whoever drives the module (the test UI over its link
 today, the central harness once integrated) calls :meth:`step`; this
 class steps the model and refreshes the snapshot after each tick.
@@ -62,9 +62,10 @@ _IDLE_MS = 500
 class TrainModelState(QObject):
     """Holds everything the Train Model views display."""
 
-    snapshotChanged = Signal()
-    failuresChanged = Signal()
-    runningChanged = Signal()
+    # Keep the Qt signal, property, and slot names used by the views.
+    snapshotChanged = Signal()  # noqa: N815
+    failuresChanged = Signal()  # noqa: N815
+    runningChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -124,15 +125,25 @@ class TrainModelState(QObject):
             "power_command": 0.0,
         }
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Driven from outside the module
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def step(
         self, dt: float, inputs: TrainModelInputs, *,
         override_passenger_brake: bool = False,
     ) -> TrainModelOutputs:
-        """Validate before a test override; publish only the accepted step."""
+        """Validate before test overrides and publish accepted steps.
+
+        Args:
+            dt: Step duration in seconds.
+            inputs: Controller commands and track inputs for the tick.
+            override_passenger_brake: Whether to release the brake
+                for a test.
+
+        Returns:
+            The outputs for the accepted tick.
+        """
         if override_passenger_brake:
             self._model.validate_inputs(dt, inputs)
             self._model.clear_passenger_brake_for_test()
@@ -142,7 +153,12 @@ class TrainModelState(QObject):
         return outputs
 
     def validate_inputs(self, dt: float, inputs: TrainModelInputs) -> None:
-        """Raise as :meth:`step` would, without changing the train."""
+        """Raise as :meth:`step` would, without changing the train.
+
+        Args:
+            dt: Step duration in seconds.
+            inputs: Proposed tick inputs.
+        """
         self._model.validate_inputs(dt, inputs)
 
     @property
@@ -151,18 +167,32 @@ class TrainModelState(QObject):
         return self._model.snapshot().elapsed_s
 
     def set_harness_time(self, sim_time_s: float) -> None:
-        """Publish global time on the owning Qt thread, even on rejection."""
+        """Publish global time on the owning Qt thread.
+
+        Args:
+            sim_time_s: Shared simulation time in seconds.
+        """
         self._harness_time_s = sim_time_s
         self._refresh(from_tick=True)
 
     def set_clock_drift(self, drift_s: float, tick: int) -> bool:
-        """Publish the check and return whether it detected a discrepancy."""
+        """Publish the drift check and report any discrepancy.
+
+        Args:
+            drift_s: The measured difference in seconds.
+            tick: Checked tick.
+
+        Returns:
+            Whether the measured difference exceeds the drift tolerance.
+        """
         detected = abs(drift_s) > 1e-6
-        self._snapshot.update({
-            "clock_drift_s": drift_s,
-            "clock_drift_detected": detected,
-            "clock_drift_checked_tick": tick,
-        })
+        self._snapshot.update(
+            {
+                "clock_drift_s": drift_s,
+                "clock_drift_detected": detected,
+                "clock_drift_checked_tick": tick,
+            }
+        )
         self._notify()
         return detected
 
@@ -203,7 +233,7 @@ class TrainModelState(QObject):
             self.runningChanged.emit()
 
     def command_values(self) -> dict[str, Any]:
-        """Current producer inputs; consumed boarding is not replayed."""
+        """Return live inputs with consumed boarding cleared."""
         inputs = self._model.snapshot().inputs
         if inputs is None:
             return {
@@ -246,7 +276,7 @@ class TrainModelState(QObject):
         }
 
     def reset(self) -> None:
-        """Replace the model with a fresh one and clear every failure."""
+        """Replace the model and clear all failures."""
         self._model = TrainModel(self._config)
         self._failures = dict.fromkeys(FAILURE_MODES, False)
         self._next_station = None
@@ -254,13 +284,13 @@ class TrainModelState(QObject):
         self._refresh()
         self.failuresChanged.emit()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Read by the views
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property("QVariantMap", notify=snapshotChanged)  # type: ignore[arg-type]
     def snapshot(self) -> dict[str, Any]:
-        """Every scalar the views read, refreshed on model state changes."""
+        """Return the values shown in the views."""
         return dict(self._snapshot)
 
     @Property("QVariantList", notify=snapshotChanged)  # type: ignore[arg-type]
@@ -284,17 +314,24 @@ class TrainModelState(QObject):
         ]
 
     @Property(int, notify=failuresChanged)
-    def activeFailureCount(self) -> int:
+    # pylint: disable-next=invalid-name
+    def activeFailureCount(self) -> int:  # noqa: N802
         """How many failure modes are currently set."""
         return sum(1 for active in self._failures.values() if active)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Train Model UI actions
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Slot(str, bool)
-    def setFailure(self, name: str, active: bool) -> None:
-        """Report faults immediately; their force acts on the next tick."""
+    # pylint: disable-next=invalid-name
+    def setFailure(self, name: str, active: bool) -> None:  # noqa: N802
+        """Report faults now and apply their forces on the next tick.
+
+        Args:
+            name: Name of the fault mode.
+            active: Whether to apply the fault.
+        """
         if name not in self._failures:
             raise KeyError(f"unknown failure mode: {name}")
         if self._failures[name] == active:
@@ -311,28 +348,38 @@ class TrainModelState(QObject):
         self.failuresChanged.emit()
 
     @Slot(str, result=bool)
-    def isFailed(self, name: str) -> bool:
-        """Return whether one failure mode is set."""
+    # pylint: disable-next=invalid-name
+    def isFailed(self, name: str) -> bool:  # noqa: N802
+        """Return whether one failure mode is set.
+
+        Args:
+            name: Name of the fault mode.
+
+        Returns:
+            Whether the fault is active.
+        """
         return self._failures.get(name, False)
 
     @Slot()
-    def applyEmergencyBrake(self) -> None:
+    # pylint: disable-next=invalid-name
+    def applyEmergencyBrake(self) -> None:  # noqa: N802
         """Report the passenger pull now; apply its force next tick."""
         self._model.pull_passenger_emergency_brake()
         self._refresh()
 
     @Slot()
-    def releaseEmergencyBrake(self) -> None:
-        """No window release action; controller releases the passenger latch."""
+    # pylint: disable-next=invalid-name
+    def releaseEmergencyBrake(self) -> None:  # noqa: N802
+        """Leave passenger brake release to the controller."""
 
     def clear_passenger_brake_for_test(self) -> None:
-        """Clear the passenger latch for an explicit harness override."""
+        """Clear the passenger latch for a harness override."""
         self._model.clear_passenger_brake_for_test()
         self._refresh()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Snapshot
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _refresh(self, *, from_tick: bool = False) -> None:
         # Republish the model's state. Before the first tick there are
@@ -345,9 +392,11 @@ class TrainModelState(QObject):
 
         block = trk.block_id or _NONE_SHOWN
         # Standalone, the clock starts where the shared one does (D017).
-        clock_s = (DEFAULT_START_TIME_S + snap.elapsed_s
-                   if self._harness_time_s is None
-                   else self._harness_time_s)
+        clock_s = (
+            DEFAULT_START_TIME_S + snap.elapsed_s
+            if self._harness_time_s is None
+            else self._harness_time_s
+        )
         # Integrated time is unwrapped for checks; only display wraps.
         total_s = int(clock_s + 1e-9)
         hours = total_s // 3600 % 24
@@ -359,8 +408,10 @@ class TrainModelState(QObject):
             "actual_speed": ctl.actual_speed_mps,
             "commanded_speed": ctl.commanded_speed_mps,
             # Track Info, shown here; not sent to the Train Controller.
-            "speed_limit": (inputs.track.track_info.speed_limit_mps
-                            if inputs is not None else 0.0),
+            "speed_limit": (
+                inputs.track.track_info.speed_limit_mps
+                if inputs is not None else 0.0
+            ),
             "authority": ctl.authority_blocks,
             "acceleration": snap.acceleration_mps2,
             "passengers": snap.n_passengers,
@@ -400,8 +451,10 @@ class TrainModelState(QObject):
         heard = inputs.track.beacon if inputs is not None else None
         if heard is not None:
             self._next_station = (heard.station_name, heard.platform_side)
-        if (self._next_station is not None
-                and station == self._next_station[0]):
+        if (
+                self._next_station is not None
+                and station == self._next_station[0]
+        ):
             # Arrived: the station is now the current one.
             self._next_station = None
         updates["station"] = station or _NONE_SHOWN
@@ -414,14 +467,18 @@ class TrainModelState(QObject):
             updates["elevation"] = inputs.track.track_info.elevation_m
             # The model does not report power; show the command, capped
             # at P_max, and nothing while the engine has failed.
-            power_w = min(max(inputs.controller.power_cmd_w, 0.0),
-                          self._config.p_max_w)
+            power_w = min(
+                max(inputs.controller.power_cmd_w, 0.0),
+                self._config.p_max_w
+            )
             if self._failures["engine_failure"]:
                 power_w = 0.0
             updates["power_command"] = power_w
 
-        if any(self._snapshot.get(key) != value
-               for key, value in updates.items()):
+        if any(
+            self._snapshot.get(key) != value
+            for key, value in updates.items()
+        ):
             self._snapshot.update(updates)
             if from_tick:
                 self._notify()

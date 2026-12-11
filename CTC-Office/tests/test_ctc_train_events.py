@@ -61,6 +61,7 @@ class ReleaseTest(unittest.TestCase):
     once, only when R46's conditions hold."""
 
     def test_released_once_then_found_at_the_exit_block(self) -> None:
+        """Check released once then found at the exit block."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         self.assertEqual(_released(_step(ctc)), [("T1", "Green")])
@@ -76,6 +77,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().outputs.new_trains, ())
 
     def test_snapshot_repeats_the_last_steps_events(self) -> None:
+        """Check snapshot repeats the last steps events."""
         ctc = ready_office()
         ctc.dispatch("T1", "Red", "7")
         out = _step(ctc, line="Red")
@@ -83,6 +85,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(ctc.snapshot().outputs, out)
 
     def test_not_while_the_line_is_not_ready(self) -> None:
+        """Check not while the line is not ready."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         for _ in range(3):
@@ -90,6 +93,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(_released(_step(ctc)), [("T1", "Green")])
 
     def test_not_while_the_exit_block_is_occupied(self) -> None:
+        """Check not while the exit block is occupied."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         # 63 is occupied with no train released: a failure. T1 waits.
@@ -101,6 +105,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_not_while_a_train_is_authorized_into_it(self) -> None:
         # T2 in Green 62 is sent through 63: its authority holds 63.
+        """Check not while a train is authorized into it."""
         ctc = ready_office()
         ctc.place_train("T2", "Green", "62")
         ctc.dispatch("T2", "Green", "70")
@@ -120,6 +125,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_not_next_to_a_train(self) -> None:
         # Out on 63 next to T2 in 64, the wayside would hold them both.
+        """Check not next to a train."""
         ctc = ready_office()
         ctc.place_train("T2", "Green", "64")
         ctc.dispatch("T2", "Green", "70")
@@ -127,6 +133,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(_released(_step(ctc, "64")), [])
 
     def test_not_next_to_a_block_a_train_is_authorized_into(self) -> None:
+        """Check not next to a block a train is authorized into."""
         ctc = ready_office()
         ctc.place_train("T2", "Green", "61")
         ctc.dispatch("T2", "Green", "62")
@@ -135,11 +142,13 @@ class ReleaseTest(unittest.TestCase):
 
     def test_not_next_to_a_failed_block(self) -> None:
         # A failed block reads occupied, so the wayside holds beside it.
+        """Check not next to a failed block."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         self.assertEqual(_released(_step(ctc, "62")), [])
 
     def test_not_while_the_scheduler_holds_the_run(self) -> None:
+        """Check not while the scheduler holds the run."""
         runs = tuple(t for t in SCHEDULE.trains
                      if t.line == "Green" and t.train_id == "1")
         ctc = ready_office()
@@ -165,6 +174,7 @@ class ReleaseTest(unittest.TestCase):
         # G1 and G2 are due 180 s apart. Both are kept in the yard past
         # their times (63 reads occupied); once it clears they still
         # leave 180 s apart, not one straight after the other.
+        """Check runs held past their time leave a headway apart."""
         runs = tuple(t for t in SCHEDULE.trains
                      if t.line == "Green" and t.train_id in ("1", "2"))
         ctc = ready_office()
@@ -182,7 +192,43 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(_released(_step(ctc, dt=70.0)), [])
         self.assertEqual(_released(_step(ctc, dt=10.0)), [("G2", "Green")])
 
+    def test_four_runs_held_past_their_time_stay_a_headway_apart(
+            self) -> None:
+        # SCRUM-144 (Run B): G4 to G7 left 23 to 34 s apart after a
+        # hold, against a 180 s headway. Here G1 to G4 are all kept in
+        # the yard past their times; once it clears, each leaves the
+        # schedule's headway after the one before, never sooner.
+        """Check four runs held past their time stay a headway apart."""
+        runs = tuple(t for t in SCHEDULE.trains
+                     if t.line == "Green" and t.train_id in ("1", "2", "3",
+                                                             "4"))
+        headways = {f"G{t.train_id}": t.departure_s for t in runs}
+        ctc = ready_office()
+        ctc.load_schedule(Schedule("G1 to G4", runs))
+        ctc.set_automatic_mode(True)
+        ctc.stage_inputs(reports(occupied=[("Green", "63")]))
+        self.assertEqual(_released(_step(ctc, "63")), [])
+        self.assertEqual(_released(_step(ctc, "63", dt=700.0)), [])
+        now, released_at, out_on_63 = 701.0, {}, False
+        while len(released_at) < 4 and now < 2000.0:
+            # A released train shows on 63 for a step, then is gone.
+            out = _step(ctc, *(("63",) if out_on_63 else ()))
+            now += 1.0
+            out_on_63 = False
+            for train_id, _ in _released(out):
+                released_at[train_id] = now
+                out_on_63 = True
+        self.assertEqual(sorted(released_at), ["G1", "G2", "G3", "G4"])
+        order = sorted(released_at, key=released_at.get)
+        self.assertEqual(order, ["G1", "G2", "G3", "G4"])
+        for before, after in zip(order, order[1:]):
+            with self.subTest(before=before, after=after):
+                self.assertGreaterEqual(
+                    released_at[after] - released_at[before],
+                    headways[after] - headways[before])
+
     def test_manual_trains_keep_no_headway(self) -> None:
+        """Check manual trains keep no headway."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         ctc.dispatch("T2", "Green", "70")
@@ -192,6 +238,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_one_per_line_at_a_time_most_behind_schedule_first(
             self) -> None:
+        """Check one per line at a time most behind schedule first."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         ctc.dispatch("T2", "Green", "70", arrival_s=8 * 3600)
@@ -210,11 +257,13 @@ class ReleaseTest(unittest.TestCase):
         # 63 clear, but T2 in 64 is next to it.
         self.assertEqual(_released(_step(ctc, "64")), [])
         self.assertEqual(_released(_step(ctc, "64", "65")), [])
-        # One block clear behind T2, and its authority runs on from there.
+        # One block clear behind T2, and its authority runs on from
+        # there.
         self.assertEqual(_released(_step(ctc, "65")), [("T1", "Green")])
 
     def test_a_released_train_holds_its_exit_block(self) -> None:
         # Released, not yet seen: no other train is given 63.
+        """Check a released train holds its exit block."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         _step(ctc)
@@ -229,12 +278,14 @@ class ReleaseTest(unittest.TestCase):
     def test_only_a_released_train_is_found_leaving_the_yard(self) -> None:
         # 63 becomes occupied on the step T1 is ordered, before the
         # CTC has released it: that is not T1.
+        """Check only a released train is found leaving the yard."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "70")
         out = _step(ctc, "63")
         self.assertEqual((_released(out), ctc.snapshot().trains), ([], ()))
 
     def test_ids_are_the_ctcs(self) -> None:
+        """Check IDs are the ctcs."""
         ctc = ready_office()
         ctc.dispatch("  Train 7 ", "Green", "70")
         self.assertEqual(_released(_step(ctc)), [("Train 7", "Green")])
@@ -264,6 +315,7 @@ class RetireTest(unittest.TestCase):
         return ctc
 
     def test_retired_once_when_stopped_at_the_yard_entry(self) -> None:
+        """Check retired once when stopped at the yard entry."""
         ctc = self._to_yard()
         for _ in range(10):
             out = _step(ctc, "56")
@@ -298,6 +350,7 @@ class RetireTest(unittest.TestCase):
             self.assertEqual((_retired(out), _released(out)), ([], []))
 
     def test_not_retired_short_of_the_yard_entry(self) -> None:
+        """Check not retired short of the yard entry."""
         ctc = self._to_yard()
         for _ in range(30):
             self.assertEqual(_retired(_step(ctc, "56")), [])
@@ -305,6 +358,7 @@ class RetireTest(unittest.TestCase):
     def test_a_manual_train_at_57_is_not_retired(self) -> None:
         # Not sent back to the yard (no return-to-yard action): a train
         # whose destination is Overbrook stops there and stays.
+        """Check a manual train at 57 is not retired."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "57")
         ctc.place_train("T1", "Green", "57")
@@ -333,11 +387,15 @@ class ReturnToYardTest(unittest.TestCase):
                 for o in ctc.snapshot().orders}
 
     def test_part_of_the_module_contract(self) -> None:
+        """Check part of the module contract."""
         self.assertTrue(callable(getattr(CtcOffice, "return_to_yard")))
 
     def test_ordered_to_the_yard_entry_and_retired_once(self) -> None:
+        """Check ordered to the yard entry and retired once."""
         ctc = self._manual()
         ctc.return_to_yard("T1")
+        # The yard is queued after 65; once 65 goes, it is next.
+        ctc.remove_stop("T1", 0)
         (order,) = ctc.snapshot().orders
         self.assertEqual((order.line, order.destination_block_id,
                           order.arrival_s), ("Green", "57", None))
@@ -360,8 +418,10 @@ class ReturnToYardTest(unittest.TestCase):
         self.assertEqual((snap.trains, snap.lost_trains), ((), ()))
 
     def test_red_goes_back_to_block_9(self) -> None:
+        """Check red goes back to block 9."""
         ctc = self._manual("7", "Red", "R7")
         ctc.return_to_yard(" R7 ")
+        ctc.remove_stop("R7", 0)
         self.assertEqual(self._orders(ctc), {"R7": "9"})
         ctc.place_train("R7", "Red", "9")
         events: list[str] = []
@@ -370,6 +430,7 @@ class ReturnToYardTest(unittest.TestCase):
         self.assertEqual(events, ["R7"])
 
     def test_a_train_not_on_the_track_is_refused(self) -> None:
+        """Check a train not on the track is refused."""
         ctc = ready_office()
         # Waiting in the yard with an order, or never seen at all.
         ctc.dispatch("T2", "Green", "70")
@@ -381,6 +442,7 @@ class ReturnToYardTest(unittest.TestCase):
 
     def test_safety_refusals_change_nothing(self) -> None:
         # The yard entry block closed, with or without a train in it.
+        """Check safety refusals change nothing."""
         ctc = self._manual()
         ctc.set_maintenance_mode(True)
         ctc.set_block_closed("Green", "57", True)
@@ -397,6 +459,7 @@ class ReturnToYardTest(unittest.TestCase):
         self.assertEqual(self._orders(ctc), {"T1": "65"})
 
     def test_refused_while_the_line_is_not_ready(self) -> None:
+        """Check refused while the line is not ready."""
         ctc = self._manual()
         ctc.stage_inputs(reports(occupied=[("Green", "56")], ready=False))
         with self.assertRaisesRegex(UnsafeActionError, "not ready"):
@@ -405,6 +468,7 @@ class ReturnToYardTest(unittest.TestCase):
 
     def test_a_run_of_the_schedule_is_refused(self) -> None:
         # The schedule sends its own runs back to the yard.
+        """Check a run of the schedule is refused."""
         runs = tuple(t for t in SCHEDULE.trains
                      if t.line == "Green" and t.train_id == "1")
         ctc = ready_office()
@@ -415,10 +479,13 @@ class ReturnToYardTest(unittest.TestCase):
         self.assertEqual(self._orders(ctc), {})
 
     def test_a_new_order_withdraws_the_return(self) -> None:
-        # Sent back, then given an order of its own (here, to 57 too):
-        # it stops there like any manual train, and is not retired.
+        # On its way back, then given an order of its own (here, to 57
+        # too): it stops there like any manual train, and is not
+        # retired.
+        """Check a new order withdraws the return."""
         ctc = self._manual()
         ctc.return_to_yard("T1")
+        ctc.remove_stop("T1", 0)
         ctc.dispatch("T1", "Green", "57")
         ctc.place_train("T1", "Green", "57")
         for _ in range(30):
@@ -430,6 +497,7 @@ class WireTest(unittest.TestCase):
     """The events in JSON, as the harness's roster reads them."""
 
     def test_round_trip_and_shape(self) -> None:
+        """Check round trip and shape."""
         out = CtcOutputs(
             track_controller=TrackControllerOutputs(suggestions=(
                 TrainSuggestion("G1", "Green", "63", 18, 2),
@@ -444,10 +512,12 @@ class WireTest(unittest.TestCase):
         self.assertEqual(outputs_from_wire(data), out)
 
     def test_left_out_is_no_events(self) -> None:
+        """Check left out is no events."""
         out = outputs_from_wire({"clock_paused": False})
         self.assertEqual((out.new_trains, out.retired_trains), ((), ()))
 
     def test_the_roster_applies_them(self) -> None:
+        """Check the roster applies them."""
         from common.harness.roster import Roster
         roster = Roster("ctc-office")
         ctc = ready_office()

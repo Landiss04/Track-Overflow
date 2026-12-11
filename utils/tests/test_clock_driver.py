@@ -321,7 +321,8 @@ class ClockDriverAccuracyTest(unittest.TestCase):
         self.assertGreater(stalled_ticks, MAX_CATCH_UP_TICKS)
         self.assertLessEqual(max(bursts), MAX_CATCH_UP_TICKS)
         # Script timers may wake late. Check the measured active wall
-        # time at 10x, with the freeze dropped, using the same tolerance.
+        # time at 10x, with the freeze dropped, using the same
+        # tolerance.
         self.assertAlmostEqual(
             self.clock.elapsed_s, active_s * self.clock.speed, delta=0.5
         )

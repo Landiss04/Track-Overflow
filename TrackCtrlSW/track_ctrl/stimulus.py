@@ -8,16 +8,19 @@ any transport so it can be tested without a socket or a window.
 Messages are single JSON objects, one per line. A client sends::
 
     {"id": 7, "type": "step", "dt": 0.1, "inputs": {...}}
-    {"id": 8, "type": "user", "op": "select_controller", "name": "GTC-03"}
+    {"id": 8, "type": "user", "op": "select_controller", "name":
+    "GTC-03"}
     {"id": 9, "type": "clock", "paused": false, "speed": 10}
 
-and the wayside answers each with ``outputs`` (to a ``step``), ``ack`` or
+and the wayside answers each with ``outputs`` (to a ``step``), ``ack``
+or
 ``error``, and pushes a full ``snapshot`` whenever anything the UI shows
 changes.
 
 ``step``  one tick of the module boundary: exactly what the central
           harness will do. The inputs and outputs are the boundary
-          types in :mod:`track_ctrl.interface`, in :mod:`track_ctrl.wire`.
+          types in :mod:`track_ctrl.interface`, in
+          :mod:`track_ctrl.wire`.
           The world the controller reacts to is the sender's, not this
           module's.
 ``user``  the programmer's hands. They do exactly what clicking the same
@@ -39,7 +42,8 @@ from typing import Any, Mapping
 from track_ctrl.controller import TrackController
 from track_ctrl.display import format_mph
 
-#: Name of the local (named-pipe) server the Track Controller listens on.
+#: Name of the local (named-pipe) server the Track Controller listens
+#: on.
 SERVER_NAME = "ece1140-track-controller-stimulus"
 
 #: Longest text a user-input stimulus may append to the editor buffer.
@@ -91,7 +95,8 @@ def _number(message: Mapping[str, Any], key: str) -> float:
 # --- user inputs ------------------------------------------------------
 
 def apply_user(state: Any, message: Mapping[str, Any]) -> str:
-    """Apply one user-input message by calling the same slots the UI does.
+    """Apply one user-input message by calling the same slots the UI
+    does.
 
     ``state`` is the Track Controller UI's ``TrackControllerState``. A
     user input never reaches into the controller directly: if clicking
@@ -168,7 +173,7 @@ def _apply_user_op(
     return f"user loaded {path}"
 
 
-# --- what the controller shows ------------------------------------------
+# --- what the controller shows ----------------------------------------
 
 def _circuit_text(speed_mps: int, authority_blocks: int) -> str:
     return f"{format_mph(speed_mps)} · {authority_blocks} BLK"
@@ -247,7 +252,6 @@ def _describe(
 ) -> dict[str, Any]:
     """Everything the test UI shows about one controller."""
     labels = {block.block_id: block.label for block in controller.blocks}
-    first, last = controller.blocks[0], controller.blocks[-1]
 
     blocks = []
     for block in controller.blocks:
@@ -298,7 +302,7 @@ def _describe(
         "id": controller.config.controller_id,
         "line": controller.config.line_name,
         "line_key": line_key,
-        "span": f"{first.label} – {last.label}",
+        "span": controller.span,
         "iteration": controller.iteration,
         "file": controller.file_name,
         "blocks": blocks,

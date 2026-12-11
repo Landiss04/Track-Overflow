@@ -26,6 +26,7 @@ print("ready", flush=True)
 
 def push_maintenance() -> None:
     # Stands in for the CTC UI changing the module between requests.
+    """Send a maintenance-mode update through the test link."""
     module.set_maintenance_mode(True)
     server.push()
 

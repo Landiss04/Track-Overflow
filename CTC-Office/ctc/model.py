@@ -3,16 +3,15 @@
 The stub turns dispatcher actions straight into outputs so data can be
 seen crossing the boundary. The Track Controller reports only block
 occupancy, so the stub follows its own trains from it and infers which
-occupied blocks are failures (``ctc.tracking``). Each dispatched train it
-is following gets a suggested speed a little under its current block's
-speed limit, and an authority counted in blocks toward its destination
-that stops short of any closed block and of
-any switch not reported set for its route, and never ends next to
-another train's block or authority, so one empty block stays between
-trains (``ctc.routing``), recomputed
-every step. While that authority is at least 1 the train gets a second
-suggestion, for the next block on its route, with one block less
-authority and a speed worked out for that block (R49).
+occupied blocks are failures (``ctc.tracking``). Each dispatched train
+it is following gets a suggested speed a little under its current
+block's speed limit, and an authority counted in blocks toward its
+destination that stops short of any closed block and of any switch not
+reported set for its route, and never ends next to another train's block
+or authority, so one empty block stays between trains (``ctc.routing``),
+recomputed every step. While that authority is at least 1 the train gets
+a second suggestion, for the next block on its route, with one block
+less authority and a speed worked out for that block (R49).
 
 The stub releases ordered trains from the yard and retires them there
 (D022, R46), and reports each in a one-time event in its outputs:
@@ -31,6 +30,18 @@ The stub releases ordered trains from the yard and retires them there
   train holds that block alone and the fastest it could still be going,
   braking at ``SERVICE_DECEL_MPS2`` since it was told 0 there, is 0.
   Its order is dropped with it.
+
+In Manual mode the dispatcher can queue stops after a train's order
+(``queue_stop``): its itinerary is the stop it is heading for (its
+order) and the queued stops after it, each a block of its line, a
+station or not, with an optional arrival time. Once the train has
+stopped at its stop (``_at_a_stand``) and ``DWELL_S`` (D007) has passed,
+the first queued stop becomes its order. With none queued it stays at
+its last stop, as a single order does. The dispatcher can remove a stop
+(``remove_stop``) or move one (``move_stop``); a new first stop becomes
+the order at once, through the same checks as a dispatch, and the
+authority is recomputed from it like any order's. A train's last stop
+cannot be removed: the dispatcher cannot withdraw an order.
 
 Under the central harness each step brings the simulation time
 (D017), and the stub's time is that time: a tick it refused or never
@@ -51,7 +62,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Collection, Mapping, get_args
+from typing import (TYPE_CHECKING, Any, Collection, Mapping, Sequence,
+                    get_args)
 
 from ctc.interface import (
     BlockOccupancy,
@@ -66,6 +78,8 @@ from ctc.interface import (
     NewTrain,
     RetiredTrain,
     ScheduledRun,
+    SignalAspect,
+    SignalReport,
     SwitchCommand,
     SwitchPosition,
     SwitchReport,
@@ -86,6 +100,7 @@ from ctc.routing import (
 )
 from ctc.track_layout import Line, load_layout, station_lines
 from ctc.scheduler import (
+    DWELL_S,
     HELD,
     IN_YARD,
     SIMULATION_START_S,
@@ -120,8 +135,8 @@ SERVICE_DECEL_MPS2 = 1.2
 #: deceleration (``truth/modules/train-model.md``).
 SERVICE_BRAKE_FORCE_N = (40_900 + 2 / 3 * (56_700 - 40_900)) * 1.2
 
-#: A train with every seat and standing place taken, and its crew, in kg:
-#: the slowest it can stop (``truth/modules/train-model.md``).
+#: A train with every seat and standing place taken, and its crew, in
+#: kg: the slowest it can stop (``truth/modules/train-model.md``).
 FULL_TRAIN_MASS_KG = 40_900 + (222 + 5) * 77.1107
 
 GRAVITY_MPS2 = 9.81
@@ -150,6 +165,10 @@ _KMH_PER_MPS = 3.6
 
 #: Longest train ID accepted, in characters.
 MAX_TRAIN_ID_LENGTH = 32
+
+#: Most stops one train's itinerary holds: the stop it is heading for
+#: and the ones queued after it (Manual mode).
+MAX_STOPS = 20
 
 #: Most tickets one report may carry: QML integers are 32-bit.
 MAX_TICKETS = 2**31 - 1
@@ -227,6 +246,7 @@ _INPUT_LISTS = (
     ("track_controller", "occupancy", BlockOccupancy),
     ("track_controller", "switches", SwitchReport),
     ("track_controller", "crossings", CrossingReport),
+    ("track_controller", "signals", SignalReport),
     ("track_controller", "waysides", WaysideStatus),
 )
 
@@ -262,7 +282,8 @@ def _require_shape(inputs: object) -> None:
 
 
 class _Layout:
-    """Checks block, switch and crossing references against the track."""
+    """Checks block, switch and crossing references against the
+    track."""
 
     def __init__(self, lines: Mapping[str, Line]) -> None:
         self._lines = lines
@@ -293,6 +314,7 @@ class _Layout:
                 f"{what}: unknown line {line!r} (known: {known})")
 
     def block(self, line: str, block_id: str, what: str) -> None:
+        """Raise unless ``block_id`` is a block of ``line``."""
         self._line(line, what)
         _require_id(block_id, f"block of {what}")
         if block_id not in self._blocks[line]:
@@ -300,13 +322,24 @@ class _Layout:
                 f"{what}: {line} has no block {block_id!r}")
 
     def switch(self, line: str, switch_id: str, what: str) -> None:
+        """Raise unless ``switch_id`` is a switch on ``line``."""
         self._line(line, what)
         _require_id(switch_id, f"switch of {what}")
         if switch_id not in self._switches[line]:
             raise InvalidInputError(
                 f"{what}: {line} has no switch at block {switch_id!r}")
 
+    def signal(self, line: str, signal_id: str, what: str) -> None:
+        """A signal light stands at a switch and is named by its ID."""
+        self._line(line, what)
+        _require_id(signal_id, f"signal of {what}")
+        if signal_id not in self._switches[line]:
+            raise InvalidInputError(
+                f"{what}: {line} has no signal {signal_id!r}: a signal "
+                "is named by its switch, and no switch is listed there")
+
     def crossing(self, line: str, crossing_id: str, what: str) -> None:
+        """Raise unless ``crossing_id`` is a crossing."""
         self._line(line, what)
         _require_id(crossing_id, f"crossing of {what}")
         if crossing_id not in self._crossings[line]:
@@ -366,6 +399,15 @@ class _Layout:
             _no_conflict(states, (crossing.line, crossing.crossing_id),
                          crossing.state,
                          f"{crossing.line} crossing {crossing.crossing_id}")
+        aspects: dict[tuple[str, str], str] = {}
+        for signal in track_controller.signals:
+            self.signal(signal.line, signal.signal_id, "signal aspect")
+            _require_choice(signal.aspect, SignalAspect,
+                            f"aspect of {signal.line} signal "
+                            f"{signal.signal_id}")
+            _no_conflict(aspects, (signal.line, signal.signal_id),
+                         signal.aspect,
+                         f"{signal.line} signal {signal.signal_id}")
         for station, tickets in inputs.track_model.ticket_sales.items():
             if (not isinstance(station, str)
                     or station not in self.station_lines):
@@ -396,7 +438,8 @@ def _no_conflict(seen: dict[Any, Any], key: Any, value: Any,
 def _normalize(inputs: CtcInputs) -> CtcInputs:
     """Check the inputs' shape and make every list a tuple."""
     _require_shape(inputs)
-    # A copy, so a later change to the caller's dict changes nothing here.
+    # A copy, so a later change to the caller's dict changes nothing
+    # here.
     inputs = replace(inputs, track_model=replace(
         inputs.track_model,
         ticket_sales=dict(inputs.track_model.ticket_sales)))
@@ -427,6 +470,29 @@ def _not_ready(inputs: CtcInputs, line: str) -> str:
                      for s in waiting)
 
 
+def _require_arrival(arrival_s: float | None) -> None:
+    """Raise unless ``arrival_s`` is None or a time within one day."""
+    if arrival_s is None:
+        return
+    if isinstance(arrival_s, bool):
+        raise InvalidInputError("arrival_s must be a number")
+    _require_finite(arrival_s, "arrival_s")
+    if not 0 <= arrival_s < _DAY_S:
+        raise InvalidInputError(
+            f"arrival_s must be within one day, got {arrival_s}")
+
+
+def _require_index(index: object, count: int, train_id: str) -> int:
+    """``index`` as one of a train's ``count`` stops, or raise."""
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise InvalidInputError(
+            f"stop index must be a whole number, got {_short(index)}")
+    if not 0 <= index < count:
+        raise InvalidInputError(
+            f"{train_id} has no stop {index + 1}; it has {count}.")
+    return index
+
+
 def _trim(train_id: str) -> str:
     _require_train_id(train_id)
     return train_id.strip()
@@ -439,17 +505,16 @@ _CANCELLED_KEPT = 20
 class StubCtcOffice:
     """A ``CtcOffice`` with dispatcher pass-through and no scheduling.
 
-    It does enforce the safety rules: no authority into a closed
-    or failed block or onto another line than the train's;
-    authority stops short of every such block and of switches not set
-    for the route, and never ends next to another train's block or
-    authority (one empty block between trains); no switch thrown under
-    a train.
-    Block closures and switch commands are set and removed in
-    maintenance mode only, and both outlast it
-    (``maintenance-closure-lock``). Failed blocks are inferred from occupancy
-    (``ctc.tracking``) and shown to the UIs only as occupied. Nothing is
-    sent to a line's Track Controller until it reports the line ready,
+    It does enforce the safety rules: no authority into a closed or
+    failed block or onto another line than the train's; authority stops
+    short of every such block and of switches not set for the route, and
+    never ends next to another train's block or authority (one empty
+    block between trains); no switch thrown under a train. Block
+    closures and switch commands are set and removed in maintenance mode
+    only, and both outlast it (``maintenance-closure-lock``). Failed
+    blocks are inferred from occupancy (``ctc.tracking``) and shown to
+    the UIs only as occupied. Nothing is sent to a line's Track
+    Controller until it reports the line ready,
     and no train is dispatched on it: closures and switch commands are
     kept and go out once it is.
     """
@@ -512,6 +577,17 @@ class StubCtcOffice:
         # Manual trains the dispatcher sent back to the yard ("return to
         # yard", R66) whose order to the yard entry block still stands.
         self._returning: set[str] = set()
+        # Stops queued after each train's order, in the order it is to
+        # make them (``queue_stop``); a train with none has no entry.
+        self._queues: dict[str, list[DispatchOrder]] = {}
+        # Manual trains whose last queued stop is the yard
+        # (``return_to_yard``): that stop, the last in its queue. Once
+        # it is the train's order the train is in ``_returning``.
+        self._yard_queued: dict[str, DispatchOrder] = {}
+        # When each train with stops queued was first seen stopped at
+        # its order's destination: its dwell there (D007) runs from
+        # then.
+        self._dwell_since: dict[str, float] = {}
         # This step's one-time events (D022); empty after a step with
         # none.
         self._new_trains: tuple[NewTrain, ...] = ()
@@ -540,8 +616,8 @@ class StubCtcOffice:
             elapsed_s = self._elapsed_at(sim_time_s)
         inputs = _normalize(inputs)
         self._layout.validate_inputs(inputs)
-        # Time passing means the clock runs: a loaded schedule starts now
-        # if it has not yet (it starts at Run, set_clock_paused).
+        # Time passing means the clock runs: a loaded schedule starts
+        # now if it has not yet (it starts at Run, set_clock_paused).
         self._start_schedule()
 
         self._elapsed_s = elapsed_s
@@ -561,6 +637,8 @@ class StubCtcOffice:
             self._tickets[station] += tickets
         # In automatic mode, the schedule's runs move on.
         self._run_schedule()
+        # Trains that have dwelt at a stop with more queued move on.
+        self._advance_queues()
         # Trains sent back to the yard that have stopped at its entry
         # block are retired, and their orders dropped.
         self._retire()
@@ -607,6 +685,12 @@ class StubCtcOffice:
             tickets_sold=dict(self._tickets),
             scheduled_runs=self._scheduled_runs(),
             orders=tuple(self._orders[t] for t in sorted(self._orders)),
+            queued_stops=tuple(stop for t in sorted(self._queues)
+                               for stop in self._queues[t]),
+            returning_trains=tuple(sorted(self._returning)),
+            yard_queued=tuple(sorted(
+                t for t in self._yard_queued
+                if self._queued_yard(t) is not None)),
             schedule_start_s=self._schedule_start_s,
             closed_blocks=self._closed_blocks(),
             switch_commands=self._switch_commands(),
@@ -637,25 +721,296 @@ class StubCtcOffice:
                  arrival_s: float | None = None) -> None:
         """Send a train toward a block; replaces any earlier order.
 
-        Refused (safety) into a closed block, onto a line
-        other than the one the train is on, and on a line whose Track
-        Controller is not ready (no PLC program loaded). A block inferred
+        Refused (safety) into a closed block, onto a line other than the
+        one the train is on, and on a line whose Track Controller is not
+        ready (no PLC program loaded). A block inferred
         to have failed is not refused: the UIs never show a failure, and
         the train waits short of it until it clears.
         """
         train_id = _trim(train_id)
-        if arrival_s is not None:
-            if isinstance(arrival_s, bool):
-                raise InvalidInputError("arrival_s must be a number")
-            _require_finite(arrival_s, "arrival_s")
-            if not 0 <= arrival_s < _DAY_S:
-                raise InvalidInputError(
-                    f"arrival_s must be within one day, got {arrival_s}")
+        _require_arrival(arrival_s)
         self._check_dispatch(train_id, line, destination_block_id)
-        self._orders[train_id] = DispatchOrder(
-            train_id, line, destination_block_id, arrival_s)
+        queued = self._queues.get(train_id, [])
+        if queued and queued[0].line != line:
+            raise UnsafeActionError(
+                f"{train_id}'s queued stops are on the {queued[0].line} "
+                f"line; it cannot be sent to a {line} block.")
+        self._set_order(DispatchOrder(
+            train_id, line, destination_block_id, arrival_s))
         # A new order withdraws a "return to yard".
         self._returning.discard(train_id)
+
+    def queue_stop(self, train_id: str, line: str,
+                   destination_block_id: str,
+                   arrival_s: float | None = None) -> None:
+        """Add a stop at the end of a train's itinerary (Manual mode).
+
+        A train with no order is dispatched to the stop instead
+        (``dispatch``): it becomes its first stop. Any other train makes
+        the stop after the ones before it, once it has dwelt at each
+        (module docstring). The yard stays a train's last stop
+        (``return_to_yard``): a stop queued after it goes just before
+        it, and one queued while the train heads for the yard becomes
+        its next stop, the yard after it.
+
+        Refused as ``dispatch`` refuses, and also onto another line than
+        the train's order, for a run of the loaded schedule (the
+        schedule gives its stops), for the block that is already its
+        last stop, and past ``MAX_STOPS`` stops.
+        """
+        train_id = _trim(train_id)
+        order = self._orders.get(train_id)
+        if order is None:
+            self.dispatch(train_id, line, destination_block_id, arrival_s)
+            return
+        _require_arrival(arrival_s)
+        self._check_dispatch(train_id, line, destination_block_id)
+        if self._is_run(train_id):
+            raise InvalidInputError(
+                f"{train_id} is a run of the loaded schedule; the "
+                "schedule gives its stops.")
+        if line != order.line:
+            raise UnsafeActionError(
+                f"{train_id} is ordered on the {order.line} line; it "
+                f"cannot stop at a {line} block.")
+        stops = self._itinerary(train_id)
+        yard = self._yard_stop(train_id)
+        before = stops[:-1] if yard is not None else stops
+        if before and before[-1].destination_block_id == destination_block_id:
+            raise InvalidInputError(
+                f"{line} block {destination_block_id} is already "
+                f"{train_id}'s last stop.")
+        if len(stops) >= MAX_STOPS:
+            raise InvalidInputError(
+                f"{train_id} already has {MAX_STOPS} stops, the most "
+                "one train can have.")
+        stop = DispatchOrder(train_id, line, destination_block_id, arrival_s)
+        if yard is None:
+            self._queues.setdefault(train_id, []).append(stop)
+            return
+        # The yard stays last: the stop goes just before it.
+        if yard is order:
+            # Heading for the yard now: the stop is next, then the yard.
+            self._yard_queued[train_id] = yard
+            try:
+                self._replace_itinerary(train_id, [stop, yard])
+            except CtcError:
+                self._yard_queued.pop(train_id, None)
+                raise
+            return
+        self._replace_itinerary(train_id, [*before, stop, yard])
+
+    def remove_stop(self, train_id: str, index: int,
+                    expected: Sequence[str] | None = None) -> None:
+        """Remove stop ``index`` of a train's itinerary: 0 is the stop
+        it is heading for, 1 the first queued after it.
+
+        Removing stop 0 sends the train on to the next stop at once,
+        with the checks a dispatch has (refused, and nothing changes, if
+        it would be). Removing a queued yard stop withdraws the return
+        to the yard. Refused for a train's only stop: the dispatcher
+        cannot withdraw an order, only send the train elsewhere or back
+        to the yard.
+
+        ``expected``, if given, is the itinerary's blocks as the
+        dispatcher saw them: refused, and nothing changes, if they are
+        not the train's stops now (it moved on meanwhile, say), so an
+        index never names another stop than the one picked.
+        """
+        train_id = _trim(train_id)
+        stops = self._itinerary(train_id, expected)
+        index = _require_index(index, len(stops), train_id)
+        if len(stops) == 1:
+            raise InvalidInputError(
+                f"That is {train_id}'s only stop; give it another stop "
+                "first, or send it back to the yard.")
+        del stops[index]
+        self._replace_itinerary(train_id, stops)
+
+    def move_stop(self, train_id: str, from_index: int,
+                  to_index: int,
+                  expected: Sequence[str] | None = None) -> None:
+        """Move stop ``from_index`` of a train's itinerary to
+        ``to_index`` (0 is the stop it is heading for), the others
+        keeping their order. A new stop 0 becomes the train's order at
+        once, with the checks a dispatch has (refused, and nothing
+        changes, if it would be); each stop keeps its arrival time. The
+        yard stays last: moving it, or a stop after it, is refused.
+        ``expected`` as for ``remove_stop``.
+        """
+        train_id = _trim(train_id)
+        stops = self._itinerary(train_id, expected)
+        from_index = _require_index(from_index, len(stops), train_id)
+        to_index = _require_index(to_index, len(stops), train_id)
+        if from_index == to_index:
+            return
+        stops.insert(to_index, stops.pop(from_index))
+        self._replace_itinerary(train_id, stops)
+
+    def _itinerary(self, train_id: str,
+                   expected: Sequence[str] | None = None
+                   ) -> list[DispatchOrder]:
+        """A train's order and its queued stops, in order; refused for
+        a train with no order, and for one whose stops' blocks are not
+        ``expected`` (when given)."""
+        order = self._orders.get(train_id)
+        if order is None:
+            raise InvalidInputError(f"{train_id} has no stops.")
+        stops = [order, *self._queues.get(train_id, ())]
+        if expected is not None:
+            if isinstance(expected, str) or not all(
+                    isinstance(block, str) for block in expected):
+                raise InvalidInputError(
+                    "expected must be a list of block IDs")
+            if [s.destination_block_id for s in stops] != list(expected):
+                raise InvalidInputError(
+                    f"{train_id}'s stops have changed since they were "
+                    "shown; nothing was changed. Try again.")
+        return stops
+
+    def _replace_itinerary(self, train_id: str,
+                           stops: list[DispatchOrder]) -> None:
+        """Make ``stops`` the train's itinerary. A first stop that is
+        not its order now is checked as a dispatch is, before anything
+        changes, and becomes its order."""
+        yard = self._yard_stop(train_id)
+        if (yard is not None and any(stop is yard for stop in stops)
+                and stops[-1] is not yard):
+            raise InvalidInputError(
+                f"The yard is {train_id}'s last stop: once there it is "
+                "retired. Its other stops go before it.")
+        first = stops[0]
+        if first is not self._orders[train_id]:
+            self._check_dispatch(train_id, first.line,
+                                 first.destination_block_id)
+            self._check_can_stop(train_id, first)
+            self._set_order(first)
+            self._returning.discard(train_id)
+        self._set_queue(train_id, stops[1:])
+        if yard is not None and first is yard:
+            # The yard is next: it is going back.
+            self._yard_queued.pop(train_id, None)
+            self._returning.add(train_id)
+
+    def _check_can_stop(self, train_id: str,
+                        order: DispatchOrder) -> None:
+        """Raise unless a train, sent toward ``order`` instead, could
+        stop within what its authority would keep.
+
+        Blocks granted to a moving train stay its own until it has
+        passed them (exclusive-authority), and its speed is suggested so
+        it can stop within them. A new destination short of them, or a
+        route leaving them, gives up the rest at once: a train already
+        going too fast to stop within what is left would run on past its
+        authority, into blocks then free for other trains. Counted as
+        ``_can_stop_by`` counts, at the fastest the CTC takes it could
+        be going. A train with no authority, or not on the track, can
+        always be sent elsewhere."""
+        limit = {a.train_id: a for a in self._authorities()}.get(train_id)
+        train = self._tracker.trains.get(train_id)
+        if (limit is None or train is None or limit.blocks == 0
+                or limit.line != order.line):
+            return
+        granted = limit.route[1:limit.blocks + 1]
+        route, _ = self._choose_route(
+            train.line, train.head, order.destination_block_id,
+            self._unusable(train.line),
+            self._stuck_blocks()[train.line] - set(train.blocks),
+            train.came_from)
+        ahead = route[1:] if route else ()
+        kept = 0
+        while (kept < len(granted) and kept < len(ahead)
+               and ahead[kept] == granted[kept]):
+            kept += 1
+        if kept == len(granted):
+            return
+        given = max(train.speed_mps, self._suggested_speed_mps(
+            limit.line, limit.route[0], granted))
+        stopping = self._suggested_speed_mps(
+            limit.line, limit.route[0], granted[:kept])
+        if given > stopping:
+            raise UnsafeActionError(
+                f"{train_id} is going too fast to stop short of "
+                f"{order.line} block {order.destination_block_id}, or to "
+                "turn off its way, now: it would run past its authority. "
+                "Try again once it has slowed or gone on.")
+
+    def _set_order(self, order: DispatchOrder) -> None:
+        """Make ``order`` its train's order; a dwell toward its last
+        destination no longer counts."""
+        self._orders[order.train_id] = order
+        self._dwell_since.pop(order.train_id, None)
+
+    def _set_queue(self, train_id: str,
+                   stops: list[DispatchOrder]) -> None:
+        if stops:
+            self._queues[train_id] = list(stops)
+        else:
+            self._queues.pop(train_id, None)
+            self._dwell_since.pop(train_id, None)
+
+    def _queued_yard(self, train_id: str) -> DispatchOrder | None:
+        """The yard stop queued last for a train (``return_to_yard``),
+        or None: none, or it is no longer its last queued stop."""
+        yard = self._yard_queued.get(train_id)
+        queued = self._queues.get(train_id)
+        return yard if queued and queued[-1] is yard else None
+
+    def _yard_stop(self, train_id: str) -> DispatchOrder | None:
+        """A train's yard stop, the last of its itinerary: its order
+        while it is on its way back, else the one queued last; None if
+        it is not to go back."""
+        if train_id in self._returning:
+            return self._orders.get(train_id)
+        return self._queued_yard(train_id)
+
+    def _is_run(self, train_id: str) -> bool:
+        """Whether a train is a run of the loaded schedule."""
+        return self._auto is not None and train_id in self._auto.progress
+
+    def _drop_order(self, train_id: str) -> None:
+        """Drop a train's order and everything queued after it."""
+        self._orders.pop(train_id, None)
+        self._queues.pop(train_id, None)
+        self._yard_queued.pop(train_id, None)
+        self._dwell_since.pop(train_id, None)
+        self._returning.discard(train_id)
+
+    def _advance_queues(self) -> None:
+        """Send each train that has dwelt at its stop on to its next
+        queued stop. A train dwells ``DWELL_S`` (D007) from when it is
+        first seen stopped at its order's destination
+        (``_at_a_stand``). A train not on the track (in the yard, or
+        lost) does not move on. A next stop a dispatch would refuse now
+        (its line not ready) waits until it would not be."""
+        now_s = self._now_s()
+        for train_id in sorted(self._queues):
+            order = self._orders.get(train_id)
+            train = self._tracker.trains.get(train_id)
+            if order is None or self._is_run(train_id):
+                # A run of the loaded schedule makes the schedule's
+                # stops, never queued ones.
+                self._set_queue(train_id, [])
+                continue
+            if train is None or not self._at_a_stand(train, order):
+                self._dwell_since.pop(train_id, None)
+                continue
+            since = self._dwell_since.setdefault(train_id, now_s)
+            if now_s - since < DWELL_S:
+                continue
+            queued = self._queues[train_id]
+            try:
+                self._check_dispatch(train_id, queued[0].line,
+                                     queued[0].destination_block_id)
+            except CtcError:
+                continue
+            yard = self._queued_yard(train_id)
+            self._set_order(queued[0])
+            self._set_queue(train_id, queued[1:])
+            if yard is not None and queued[0] is yard:
+                # On to the yard, its last stop: it is going back.
+                self._yard_queued.pop(train_id, None)
+                self._returning.add(train_id)
 
     def preview_dispatch(self, train_id: str, line: str,
                          destination_block_id: str) -> TrainSuggestion:
@@ -701,7 +1056,8 @@ class StubCtcOffice:
 
     def _check_dispatch(self, train_id: str, line: str,
                         destination_block_id: str) -> None:
-        """Raise if a dispatch of ``train_id`` to the block is refused."""
+        """Raise if a dispatch of ``train_id`` to the block is
+        refused."""
         self._layout.block(line, destination_block_id,
                            f"destination of {train_id}")
         target = BlockRef(line, destination_block_id)
@@ -723,11 +1079,17 @@ class StubCtcOffice:
     def return_to_yard(self, train_id: str) -> None:
         """Send a manual train back to the yard (R66, D022).
 
-        The train is ordered to its line's yard entry block (Green 57,
-        Red 9), with no arrival time, in place of any order it had. Once
-        it has stopped there with authority 0 it is retired as a run of
-        the schedule is (``retired_trains``). A later order withdraws
-        it.
+        The yard, its line's yard entry block (Green 57, Red 9) with no
+        arrival time, becomes the train's last stop: queued after the
+        stop it is heading for and any queued after that, which it
+        still makes (Landis 2026-11-16). A train with no order goes
+        there at once. Once it has stopped there with authority 0 it is
+        retired as a run of the schedule is (``retired_trains``). The
+        yard stays its last stop (``queue_stop``, ``move_stop``);
+        removing it withdraws the return, as does a new order while the
+        train heads for the yard.
+
+        Refused (``InvalidInputError``) for a train already going back.
 
         Refused (``InvalidInputError``) for a train the CTC is not
         following on the track (one waiting in the yard has nothing to
@@ -750,12 +1112,27 @@ class StubCtcOffice:
         if not entries:
             raise InvalidInputError(
                 f"The {train.line} line has no yard entry block.")
-        self.dispatch(train_id, train.line, entries[0])
-        self._returning.add(train_id)
+        if self._yard_stop(train_id) is not None:
+            raise InvalidInputError(
+                f"{train_id} is already going back to the yard.")
+        order = self._orders.get(train_id)
+        if order is None:
+            self.dispatch(train_id, train.line, entries[0])
+            self._returning.add(train_id)
+            return
+        self._check_dispatch(train_id, train.line, entries[0])
+        if len(self._itinerary(train_id)) >= MAX_STOPS:
+            raise InvalidInputError(
+                f"{train_id} already has {MAX_STOPS} stops, the most "
+                "one train can have.")
+        yard = DispatchOrder(train_id, train.line, entries[0])
+        self._queues.setdefault(train_id, []).append(yard)
+        self._yard_queued[train_id] = yard
 
     def set_block_closed(self, line: str, block_id: str,
                          closed: bool) -> None:
-        """Close or reopen a block; see ``CtcOffice.set_block_closed``."""
+        """Close or reopen a block; see
+        ``CtcOffice.set_block_closed``."""
         self._layout.block(line, block_id, "block closure")
         if not isinstance(closed, bool):
             raise InvalidInputError(
@@ -810,6 +1187,7 @@ class StubCtcOffice:
         self._maintenance = active
 
     def set_clock_speedup(self, active: bool) -> None:
+        """Ask the harness for 10x (True) or 1x."""
         if not isinstance(active, bool):
             raise InvalidInputError(
                 f"clock speedup must be true or false, got {active!r}")
@@ -826,13 +1204,13 @@ class StubCtcOffice:
             self._start_schedule()
 
     def load_schedule(self, schedule: Schedule) -> None:
-        """Replace the schedule. Every stop must be a block of the
-        track layout. Each run is planned at once (``ctc.scheduler``):
-        its scheduled stations, and no others, in track order from the
-        yard, each with the time it is due there. The schedule's time
-        zero is now if the clock is running, else the moment it next runs
-        (Run), when the runs are timed again from then. In automatic mode
-        the runs then dispatch themselves. Orders already given stay."""
+        """Replace the schedule. Every stop must be a block of the track
+        layout. Each run is planned at once (``ctc.scheduler``): its
+        scheduled stations, and no others, in track order from the yard,
+        each with the time it is due there. The schedule's time zero is
+        now if the clock is running, else the moment it next runs (Run),
+        when the runs are timed again from then. In automatic mode the
+        runs then dispatch themselves. Orders already given stay."""
         runs = set()
         for train in schedule.trains:
             what = f"schedule {train.line} train {train.train_id}"
@@ -855,6 +1233,10 @@ class StubCtcOffice:
         self._schedule = schedule
         self._schedule_start_s = None
         self._plan_schedule(self._now_s())
+        # A train the schedule now runs makes its stops, not queued
+        # ones (``_advance_queues``).
+        for train_id in [t for t in self._queues if self._is_run(t)]:
+            self._set_queue(train_id, [])
         if not self._clock_paused:
             self._start_schedule()
 
@@ -959,9 +1341,12 @@ class StubCtcOffice:
             allowed = limit is not None and limit.blocks >= 1
             if allowed or (onward is None and len(route) > 1):
                 onward = route[1]
+            choices: tuple[str, ...] = ()
             if onward is None:
                 onward = self._straight_on(train)
-            if limit is None and onward is None:
+                if onward is None:
+                    choices = tuple(self._ahead_of(train))
+            if limit is None and onward is None and not choices:
                 continue
             plans[train_id] = Plan(
                 route[1] if allowed else None,
@@ -969,20 +1354,28 @@ class StubCtcOffice:
                 (self._suggested_speed_mps(
                     train.line, train.head, route[1:limit.blocks + 1])
                  if limit is not None else 0.0),
-                onward)
+                onward, choices)
         return plans
+
+    def _ahead_of(self, train: Tracked) -> list[str]:
+        """The blocks next to a train's head block that the track can
+        lead it into: not the block it came from, nor one that joins at
+        the same end (a switch's other connection)."""
+        graph = self._graphs[train.line]
+        return [n for n in graph.neighbors(train.head)
+                if n != train.came_from
+                and not graph.turns_back(train.came_from, train.head, n)]
 
     def _straight_on(self, train: Tracked) -> str | None:
         """The block a train runs into past the end of its route: the
-        one next to its head block that the track leads it into. Not
-        the block it came from, nor one that joins at the same end (a
-        switch's other connection). Where that still leaves a choice,
-        the train faces a switch's points, and the switch's reported
-        position decides. None when nothing settles it."""
+        one next to its head block that the track leads it into
+        (``_ahead_of``). Where that still leaves a choice, the train
+        faces a switch's points, and the switch's reported position
+        decides. None when nothing settles it; the tracker then follows
+        the train into whichever of ``_ahead_of`` alone comes up
+        occupied (SCRUM-139)."""
         graph = self._graphs[train.line]
-        beyond = [n for n in graph.neighbors(train.head)
-                  if n != train.came_from
-                  and not graph.turns_back(train.came_from, train.head, n)]
+        beyond = self._ahead_of(train)
         if len(beyond) > 1:
             applied = (self._inputs if self._inputs is not None
                        else CtcInputs())
@@ -1036,7 +1429,8 @@ class StubCtcOffice:
     def _sent_to_yard(self, train_id: str) -> bool:
         """Whether a train has been sent back to the yard: a run of the
         loaded schedule on its way back after its last stop, or a manual
-        train the dispatcher returned to the yard (``return_to_yard``)."""
+        train the dispatcher returned to the yard
+        (``return_to_yard``)."""
         if train_id in self._returning:
             return True
         return (self._auto is not None
@@ -1114,20 +1508,40 @@ class StubCtcOffice:
                     or not self._at_a_stand(train, order)
                     or not self._sent_to_yard(limit.train_id)):
                 continue
-            del self._orders[limit.train_id]
+            self._drop_order(limit.train_id)
             self._in_service.discard(limit.train_id)
-            self._returning.discard(limit.train_id)
             retired.append(RetiredTrain(limit.train_id))
         self._retired_trains = tuple(retired)
 
     def _cancel_orders_into(self, block: BlockRef, reason: str) -> None:
+        """Cancel every order and queued stop into ``block``, and tell
+        the dispatcher. A train whose order goes moves on to its next
+        queued stop that a dispatch would not refuse, if it has one."""
+        def into(stop: DispatchOrder) -> bool:
+            return (stop.line, stop.destination_block_id) == (
+                block.line, block.block_id)
+
         for train_id, order in sorted(self._orders.items()):
-            if (order.line, order.destination_block_id) == (
-                    block.line, block.block_id):
-                del self._orders[train_id]
-                self._returning.discard(train_id)
-                self._cancelled.append(CancelledOrder(
-                    train_id, block.line, block.block_id, reason))
+            stops = [order, *self._queues.get(train_id, ())]
+            for stop in stops:
+                if into(stop):
+                    self._cancelled.append(CancelledOrder(
+                        train_id, block.line, block.block_id, reason))
+            kept = [stop for stop in stops if not into(stop)]
+            if not into(order):
+                self._set_queue(train_id, kept[1:])
+                continue
+            self._drop_order(train_id)
+            while kept:
+                first = kept.pop(0)
+                try:
+                    self._check_dispatch(train_id, first.line,
+                                         first.destination_block_id)
+                except CtcError:
+                    continue
+                self._set_order(first)
+                self._set_queue(train_id, kept)
+                break
         del self._cancelled[:-_CANCELLED_KEPT]
 
     def _now_s(self) -> float:
@@ -1158,8 +1572,7 @@ class StubCtcOffice:
             action = pending.pop(0)
             if isinstance(action, Cancel):
                 # The run is back in the yard: its order is done.
-                self._orders.pop(action.train_id, None)
-                self._returning.discard(action.train_id)
+                self._drop_order(action.train_id)
                 self._tracker.lost.discard(action.train_id)
                 continue
             try:
@@ -1215,34 +1628,64 @@ class StubCtcOffice:
         """The speed suggested for a train in ``block_id``, with the
         blocks ``ahead`` of it within its authority.
 
-        The lower of: a little under the block's speed limit (the
-        limit in whole m/s, rounded down, less
-        ``SUGGESTED_SPEED_MARGIN_MPS``), and the speed a full train can
-        stop from within the blocks ``ahead``, on their grades, under
-        the service brake, after running on ``STOP_REACTION_S`` at
-        that speed before braking (0 with none). The distance left in
-        the block
-        itself is not counted: which way it heads through it is not
-        known. For the
-        next block on a train's route, ``ahead`` is one block shorter
-        than for the block it is in (``suggested-speed``)."""
+        The lowest of:
+
+        - a little under the block's speed limit (the limit in whole
+          m/s, rounded down, less ``SUGGESTED_SPEED_MARGIN_MPS``);
+        - the speed a full train can stop from within the blocks
+          ``ahead``, on their grades, under the service brake, after
+          running on ``STOP_REACTION_S`` at that speed before braking
+          (0 with none);
+        - for each block ahead, the speed from which a full train,
+          after the same ``STOP_REACTION_S``, is down to that block's
+          posted limit by the time it enters it: a train learns a
+          block's limit only on entering it (SCRUM-141, Landis
+          2026-12-10; it replaces leaving the slowing to the Train
+          Controller after entry).
+
+        The distance left in the block itself is not counted: which way
+        it heads through it is not known. For the next block on a
+        train's route, ``ahead`` is one block shorter than for the block
+        it is in (``suggested-speed``)."""
         limit_kmh = self._layout.speed_limits_kmh[(line, block_id)]
         under_limit = max(0, int(limit_kmh / _KMH_PER_MPS)
                           - SUGGESTED_SPEED_MARGIN_MPS)
-        # The speed v a full train stops from within the blocks ahead,
-        # less what it covers at v in STOP_REACTION_S before the brake
-        # takes hold: v*T + v^2/(2b) = D, with b the length-weighted
-        # braking over those blocks.
-        distance = sum(self._layout.lengths_m[(line, block)]
-                       for block in ahead)
-        if distance <= 0:
+        ahead = tuple(ahead)
+        if not ahead:
             return 0
-        braking = sum(self._full_train_braking_mps2(line, block)
-                      * self._layout.lengths_m[(line, block)]
-                      for block in ahead) / distance
+        lengths = [self._layout.lengths_m[(line, block)] for block in ahead]
+        brakes = [self._full_train_braking_mps2(line, block)
+                  for block in ahead]
+        # Stop by the end of the last block ahead.
+        speed = self._slowed_from(sum(lengths), sum(
+            b * d for b, d in zip(brakes, lengths)), 0.0,
+            self._full_train_braking_mps2(line, block_id))
+        # Down to each block's limit by the time it enters it.
+        distance = weighted = 0.0
+        for block, length, brake in zip(ahead, lengths, brakes):
+            target = (self._layout.speed_limits_kmh[(line, block)]
+                      / _KMH_PER_MPS)
+            # One already at or under the limit need not brake at all.
+            speed = min(speed, max(target, self._slowed_from(
+                distance, weighted, target,
+                self._full_train_braking_mps2(line, block_id))))
+            distance += length
+            weighted += brake * length
+        return min(under_limit, max(0, int(speed)))
+
+    @staticmethod
+    def _slowed_from(distance: float, weighted: float, target: float,
+                     own_braking: float) -> float:
+        """The speed v from which a full train is down to ``target``
+        within ``distance`` metres, after running on at v for
+        ``STOP_REACTION_S``: v*T + (v^2 - target^2)/(2b) = distance.
+        ``b`` is the braking over those metres weighted by length
+        (``weighted`` is its sum of braking x length), or the train's
+        own block's when there are none."""
+        braking = weighted / distance if distance > 0 else own_braking
         lag = braking * STOP_REACTION_S
-        can_stop = int(-lag + math.sqrt(lag * lag + 2 * braking * distance))
-        return min(under_limit, can_stop)
+        return -lag + math.sqrt(lag * lag + target * target
+                                + 2 * braking * distance)
 
     def _full_train_braking_mps2(self, line: str, block_id: str) -> float:
         """How fast the service brake slows a full train in a block:
@@ -1296,12 +1739,12 @@ class StubCtcOffice:
 
         The yard is a black box: a train gets authority once it is
         reported on the track. None while its line's Track Controller is
-        not ready (reason "not ready"). Recomputed from the applied reports
-        every time (``ctc.routing``), with no block in two trains' authorities
-        (exclusive-authority): first every train keeps what it was
-        granted at the last step and has not passed yet, then, most
-        urgent first, each extends toward its destination through blocks
-        no other train holds.
+        not ready (reason "not ready"). Recomputed from the applied
+        reports every time (``ctc.routing``), with no block in two
+        trains' authorities (exclusive-authority): first every train
+        keeps what it was granted at the last step and has not passed
+        yet, then, most urgent first, each extends toward its
+        destination through blocks no other train holds.
         """
         # Everything the result depends on; the inputs by identity.
         key = (self._inputs, tuple(sorted(self._orders.items())),
@@ -1346,7 +1789,8 @@ class StubCtcOffice:
         itself and only reversing would get it round, the block it would
         reverse in is returned too: the CTC never reverses a train.
 
-        ``came_from`` is the block the train entered its block from, when
+        ``came_from`` is the block the train entered its block from,
+        when
         the CTC has seen it move: every route carries on that way.
         """
         graph = self._graphs[line]
@@ -1404,11 +1848,12 @@ class StubCtcOffice:
                                    stuck[line],
                                    self._tracker.trains[train_id].came_from)
                 if line == order.line else (None, ""))
-            # A run keeps to its plan's way (over a passing siding) while
-            # nothing that would hold it up for good is on it. A train
-            # standing on it (at a stop) does not send it the wrong way
-            # round a stretch every run takes one way (``WRONG_WAY``):
-            # it would meet the trains coming the right way. It waits.
+            # A run keeps to its plan's way (over a passing siding)
+            # while nothing that would hold it up for good is on it. A
+            # train standing on it (at a stop) does not send it the
+            # wrong way round a stretch every run takes one way
+            # (``WRONG_WAY``): it would meet the trains coming the right
+            # way. It waits.
             planned = (self._auto.planned_route(train_id, block_id)
                        if self._auto is not None else None)
             if (planned is not None and route is not None

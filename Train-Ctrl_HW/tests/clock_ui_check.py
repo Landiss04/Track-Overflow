@@ -23,12 +23,14 @@ from ui.theme import build_theme  # noqa: E402
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def main():
+    """Check the clock controls in the test UI."""
     app = QGuiApplication([])
     state = TrainModelState()
     link = LocalLink(state)
@@ -80,7 +82,7 @@ def main():
     assert named("speedToggle").property("currentIndex") == 0
 
     # Output rows are created once; ticks update their values in place.
-    harness.setInput("power_command", 100000)
+    harness.set_input("power_command", 100000)
     assert harness.sendInputs()
     rows = {x.objectName(): x for x in items()
             if x.objectName().startswith("output-")}

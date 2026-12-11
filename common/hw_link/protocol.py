@@ -23,8 +23,9 @@ def matches_hello(
 ) -> bool:
     """Match a decoded HELLO to the host's expected peer and session.
 
-    Framing and field types are checked by decode. Boot/recovery policy belongs
-    to the caller; a bringup probe does not require a boot identifier.
+    Framing and field types are checked by decode. Boot/recovery policy
+    belongs to the caller; a bringup probe does not require a boot
+    identifier.
     """
     return (
         reply.get("op") == HELLO
@@ -44,7 +45,8 @@ def validate(message: Mapping[str, Any]) -> None:
         return
     if op not in (HELLO, ACTION, ACK, VIEW):
         raise hp.ProtocolError(f"unknown Pi op {op!r}")
-    # Reuse the shared strict integer checks, without extending its op set.
+    # Reuse the shared strict integer checks, without extending its op
+    # set.
     hp.validate(dict(message, op=hp.QUIT))
     fields = {
         HELLO: ("module", "session", "agent_version", "agent_hash"),
@@ -75,7 +77,9 @@ def encode(message: Mapping[str, Any]) -> bytes:
 
 
 def decode(line: bytes) -> dict[str, Any]:
-    """Decode strictly while keeping Pi-only ops out of the harness codec."""
+    """Decode strictly while keeping Pi-only ops out of the harness
+    codec.
+    """
     # The shared parser catches overflow, NaN, invalid surrogates and
     # non-objects; Pi validation then checks IDs and the op's fields.
     raw = hp._parse(line)
@@ -91,7 +95,8 @@ def frame(line: bytes) -> bytes:
 
 
 def unframe(line: bytes) -> bytes:
-    """Return a link line's JSON, refusing it unless its CRC-32 matches."""
+    """Return a link line's JSON, refusing it unless its CRC-32 matches.
+    """
     body = line[9:]
     try:
         expected = int(line[:8], 16) if line[8:9] == b" " else None

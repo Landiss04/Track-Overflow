@@ -30,12 +30,20 @@ def run_window(
 ) -> int:
     """Create the app, load one QML window, and run the event loop.
 
-    ``build_context`` runs once the application exists and returns the
-    objects to expose to QML as context properties.
+``build_context`` runs once the application exists and returns the
+objects to expose to QML as context properties.
+
+    Args:
+        name: Name to display for the Qt application.
+        qml_file: Name of the QML entry file in the UI directory.
+        build_context: Factory for the objects exposed to QML.
+
+    Returns:
+        The Qt exit code, or 1 if window setup fails.
     """
     app = QGuiApplication(sys.argv)
     app.setApplicationName(name)
-    install_app_icon(app)
+    install_app_icon(app, "train-model")
 
     theme = build_theme()
     font = QFont()

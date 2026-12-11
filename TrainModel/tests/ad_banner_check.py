@@ -17,7 +17,9 @@ from train_model.harness import TestHarnessState  # noqa: E402
 from train_model.link import LocalLink  # noqa: E402
 from ui.theme import build_theme  # noqa: E402
 
+
 def wait_for(predicate, timeout_ms):
+    """Wait for the requested test condition."""
     waited = 0
     while not predicate() and waited < timeout_ms:
         QTest.qWait(10)
@@ -26,7 +28,9 @@ def wait_for(predicate, timeout_ms):
 
 
 def main():
-    app = QGuiApplication([])
+    # Keep the Qt application alive while its windows are open.
+    """Check how the test UI displays the advertisement banner."""
+    _ = QGuiApplication([])
     fleet = TrainModelFleet()
     state = fleet.add("T-1", "Blue")
     harness = TestHarnessState(LocalLink(state))

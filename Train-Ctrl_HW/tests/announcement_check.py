@@ -1,4 +1,5 @@
-"""The Train Model window's announcement popup and red active failures."""
+"""The Train Model window's announcement popup and red active failures.
+"""
 
 from pathlib import Path
 import sys
@@ -19,12 +20,14 @@ from ui.theme import build_theme  # noqa: E402
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def main():
+    """Check the display of announcements in the test UI."""
     app = QGuiApplication([])
     fleet = TrainModelFleet()
     state = fleet.add("T-1", "Blue")
@@ -41,7 +44,7 @@ def main():
     assert not popup.property("visible")
 
     def announce(text):
-        harness.setInput("announcement", text)
+        harness.set_input("announcement", text)
         assert harness.sendInputs(), harness.inputError
         QTest.qWait(50)
 
@@ -83,7 +86,8 @@ def main():
     assert shown_size() < short_size
     announce("Next stop: Station B")
 
-    # It closes itself after 30 s; shortened here to keep the check fast.
+    # It closes itself after 30 s; shortened here to keep the check
+    # fast.
     assert popup.property("timeout") == 30000
     popup.setProperty("timeout", 200)
     announce("Doors closing")

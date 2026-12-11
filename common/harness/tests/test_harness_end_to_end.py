@@ -175,11 +175,13 @@ class NormalRunTest(unittest.TestCase):
         return socket
 
     def test_ticks_run_in_order_without_gaps(self) -> None:
+        """Check ticks run in order without gaps."""
         ticks = sorted(self.trial.outputs)
         self.assertEqual(ticks, list(range(1, len(ticks) + 1)))
         self.assertGreaterEqual(ticks[-1], self.LAST_TICK)
 
     def test_every_module_answers_every_tick(self) -> None:
+        """Check every module answers every tick."""
         for tick, outputs in self.trial.outputs.items():
             for name in MODULE_NAMES:
                 rejected = name == TRAIN_MODEL and tick == 6
@@ -189,6 +191,7 @@ class NormalRunTest(unittest.TestCase):
                     )
 
     def test_each_step_carries_dt_and_unwrapped_time(self) -> None:
+        """Check each step carries dt and unwrapped time."""
         for tick, outputs in self.trial.outputs.items():
             for name, values in outputs.items():
                 if values["tick"] != tick:
@@ -200,6 +203,7 @@ class NormalRunTest(unittest.TestCase):
                     )
 
     def test_inputs_are_the_outputs_of_the_tick_before(self) -> None:
+        """Check inputs are the outputs of the tick before."""
         for tick, outputs in self.trial.outputs.items():
             for name in MODULE_NAMES:
                 values = outputs[name]
@@ -217,6 +221,7 @@ class NormalRunTest(unittest.TestCase):
                     self.assertEqual(values["inputs_ticks"], expected)
 
     def test_clock_waits_until_every_module_is_ready(self) -> None:
+        """Check clock waits until every module is ready."""
         events = [(source, event) for _, source, event, _ in self.trial.events]
         all_ready = events.index(("harness", "ALL_READY"))
         resumed = events.index(("harness", "CLOCK_RESUMED"))
@@ -231,6 +236,7 @@ class NormalRunTest(unittest.TestCase):
         self.assertTrue(all(each[0] == 0 for each in before))
 
     def test_ctc_office_speedup_sets_10x(self) -> None:
+        """Check CTC office speedup sets 10x."""
         self.assertEqual(
             self.trial.find("SPEED_CHANGED"),
             [(3, "harness", "SPEED_CHANGED", "10x")],
@@ -238,6 +244,7 @@ class NormalRunTest(unittest.TestCase):
         self.assertEqual(self.trial.harness.clock.speed, 10)
 
     def test_ctc_office_pause_and_resume(self) -> None:
+        """Check CTC office pause and resume."""
         self.assertEqual(
             self.trial.find("CLOCK_PAUSED"),
             [(10, "harness", "CLOCK_PAUSED", f"paused by {CTC_OFFICE}")],
@@ -248,6 +255,7 @@ class NormalRunTest(unittest.TestCase):
         self.assertGreaterEqual(held_s, 0.25)
 
     def test_rejected_tick_keeps_the_outputs_before(self) -> None:
+        """Check rejected tick keeps the outputs before."""
         self.assertEqual(
             self.trial.find("TICK_REJECTED"),
             [
@@ -264,6 +272,7 @@ class NormalRunTest(unittest.TestCase):
         self.assertEqual(self.trial.outputs[7][TRAIN_MODEL]["steps"], 6)
 
     def test_duplicate_reply_is_used_once(self) -> None:
+        """Check duplicate reply is used once."""
         unexpected = self.trial.find("UNEXPECTED_REPLY")
         self.assertEqual([each[1] for each in unexpected], [TRACK_MODEL])
         self.assertIn("of tick 5", unexpected[0][3])
@@ -271,6 +280,7 @@ class NormalRunTest(unittest.TestCase):
             self.assertEqual(outputs[TRACK_MODEL]["steps"], tick)
 
     def test_strangers_are_refused(self) -> None:
+        """Check strangers are refused."""
         details = sorted(each[3] for each in self.trial.find("PROTOCOL_ERROR"))
         self.assertEqual(
             details,
@@ -285,6 +295,7 @@ class NormalRunTest(unittest.TestCase):
             )
 
     def test_shutdown_ends_every_module_cleanly(self) -> None:
+        """Check shutdown ends every module cleanly."""
         self.assertEqual(self.trial.exit_codes, dict.fromkeys(MODULE_NAMES, 0))
         exited = self.trial.find("MODULE_EXITED")
         self.assertEqual(
@@ -294,6 +305,7 @@ class NormalRunTest(unittest.TestCase):
         self.assertEqual(self.trial.events[-1][2], "HARNESS_STOPPED")
 
     def test_event_log_holds_every_event(self) -> None:
+        """Check event log holds every event."""
         with self.trial.log_path.open(newline="", encoding="utf-8") as file:
             rows = list(csv.DictReader(file))
         self.assertEqual(
@@ -325,6 +337,7 @@ class LateReplyTest(unittest.TestCase):
         cls.trial.stop()
 
     def test_late_module_is_named(self) -> None:
+        """Check late module is named."""
         self.assertEqual(self.trial.late, [[TRACK_CONTROLLER_HW]])
         self.assertEqual(
             self.trial.find("REPLY_LATE"),
@@ -339,6 +352,7 @@ class LateReplyTest(unittest.TestCase):
         )
 
     def test_clock_pauses_then_resumes_when_the_reply_comes(self) -> None:
+        """Check clock pauses then resumes when the reply comes."""
         events = [(tick, event) for tick, _, event, _ in self.trial.events]
         paused = events.index((4, "CLOCK_PAUSED"))
         received = events.index((4, "LATE_REPLY_RECEIVED"))
@@ -350,6 +364,7 @@ class LateReplyTest(unittest.TestCase):
         )
 
     def test_nothing_is_lost(self) -> None:
+        """Check nothing is lost."""
         for tick in range(1, 9):
             for name in MODULE_NAMES:
                 with self.subTest(tick=tick, module=name):
@@ -380,6 +395,7 @@ class CrashTest(unittest.TestCase):
         cls.trial.stop()
 
     def test_crash_is_logged_and_holds_the_clock(self) -> None:
+        """Check crash is logged and holds the clock."""
         self.assertEqual(self.trial.down, [TRAIN_CONTROLLER_SW])
         exits = [
             each[1:] for each in self.trial.find("MODULE_EXITED")
@@ -395,6 +411,7 @@ class CrashTest(unittest.TestCase):
         self.assertEqual(self.tick_after_crash, 4)
 
     def test_tick_in_flight_finishes_without_the_module(self) -> None:
+        """Check tick in flight finishes without the module."""
         outputs = self.trial.outputs[4]
         for name in MODULE_NAMES:
             with self.subTest(module=name):
@@ -402,6 +419,7 @@ class CrashTest(unittest.TestCase):
                 self.assertEqual(outputs[name]["tick"], expected)
 
     def test_other_modules_end_cleanly(self) -> None:
+        """Check other modules end cleanly."""
         expected = dict.fromkeys(MODULE_NAMES, 0)
         expected[TRAIN_CONTROLLER_SW] = 3
         self.assertEqual(self.trial.exit_codes, expected)
@@ -426,6 +444,7 @@ class StopDuringStartupTest(unittest.TestCase):
         cls.stop_s = time.perf_counter() - started_s
 
     def test_every_module_quits_without_being_killed(self) -> None:
+        """Check every module quits without being killed."""
         codes = dict(self.trial.exit_codes)
         # Connected, it is told to quit (0); not yet connected, it
         # finds no harness (2). Either way it ends by itself.
@@ -435,6 +454,7 @@ class StopDuringStartupTest(unittest.TestCase):
         self.assertLess(self.stop_s, 3.0)
 
     def test_clock_never_ran(self) -> None:
+        """Check clock never ran."""
         self.assertEqual(self.trial.outputs, {})
         self.assertEqual(self.trial.find("CLOCK_RESUMED"), [])
 

@@ -5,7 +5,8 @@ controller's local stimulus link and plays the CTC, the Track Model and
 the programmer, so the controller's own UI can be watched reacting.
 
 It shares nothing with the controller process except the wire protocol
-in ``track_ctrl.stimulus`` and the design tokens in ``track_ctrl.theme``.
+in ``track_ctrl.stimulus`` and the design tokens in
+``track_ctrl.theme``.
 """
 
 from __future__ import annotations

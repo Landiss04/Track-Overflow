@@ -62,6 +62,26 @@ class HarnessStartError(RuntimeError):
     """The harness could not open its local server."""
 
 
+class _Server(QLocalServer):
+    """A local server that makes its clients' sockets in Python.
+
+    The stock server makes each ``QLocalSocket`` in C++, and
+    ``nextPendingConnection`` can return a Python wrapper PySide already
+    counts as deleted. The module then connects but is never served.
+    """
+
+    clientConnected = Signal(QLocalSocket)  # noqa: N815
+
+    # pylint: disable-next=invalid-name
+    def incomingConnection(self, descriptor: int) -> None:  # noqa: N802
+        """Hand on one client; called by Qt."""
+        socket = QLocalSocket(self)
+        if socket.setSocketDescriptor(descriptor):
+            self.clientConnected.emit(socket)
+        else:
+            socket.deleteLater()
+
+
 class _Connection(QObject):
     """The harness's end of one module's socket.
 
@@ -70,8 +90,8 @@ class _Connection(QObject):
     after it are still read.
     """
 
-    messageReceived = Signal(object, object)
-    protocolError = Signal(object, str)
+    messageReceived = Signal(object, object)  # noqa: N815
+    protocolError = Signal(object, str)  # noqa: N815
     disconnected = Signal(object)
 
     def __init__(self, socket: QLocalSocket, parent: QObject) -> None:
@@ -131,25 +151,25 @@ class ModuleSupervisor(QObject):
     """Run one process per module and route their messages."""
 
     #: A module process started: its name and process ID.
-    moduleStarted = Signal(str, int)
+    moduleStarted = Signal(str, int)  # noqa: N815
     #: A module said ``READY``.
-    moduleReady = Signal(str)
+    moduleReady = Signal(str)  # noqa: N815
     #: Every module has said ``READY``.
-    allReady = Signal()
+    allReady = Signal()  # noqa: N815
     #: A ready module sent a message: its name and the message.
-    messageReceived = Signal(str, object)
+    messageReceived = Signal(str, object)  # noqa: N815
     #: A validated HW diagnostic, including while its Pi is not ready.
-    diagnosticReceived = Signal(str, str, str)
+    diagnosticReceived = Signal(str, str, str)  # noqa: N815
     #: Something broke the protocol: who, and what.
-    protocolError = Signal(str, str)
+    protocolError = Signal(str, str)  # noqa: N815
     #: A ready module's connection closed.
-    moduleDisconnected = Signal(str)
+    moduleDisconnected = Signal(str)  # noqa: N815
     #: A module process ended, or never started: its name, and how.
-    moduleExited = Signal(str, str)
+    moduleExited = Signal(str, str)  # noqa: N815
     #: A module did not quit in time and was killed.
-    moduleKilled = Signal(str)
+    moduleKilled = Signal(str)  # noqa: N815
     #: Modules still not ready when the startup timeout ran out.
-    startupTimedOut = Signal(object)
+    startupTimedOut = Signal(object)  # noqa: N815
 
     def __init__(
         self,
@@ -177,12 +197,12 @@ class ModuleSupervisor(QObject):
         self._server_name = (
             f"track-overflow-{os.getpid()}-{uuid.uuid4().hex[:12]}"
         )
-        self._server = QLocalServer(self)
+        self._server = _Server(self)
         # Only this user's processes may connect.
         self._server.setSocketOptions(
             QLocalServer.SocketOption.UserAccessOption
         )
-        self._server.newConnection.connect(self._on_new_connection)
+        self._server.clientConnected.connect(self._on_new_connection)
         self._processes: dict[str, QProcess] = {}
         # Exit code of each ended module; None if it crashed, was
         # killed or never started.
@@ -340,19 +360,17 @@ class ModuleSupervisor(QObject):
                 name, f"failed to start: {process.errorString()}"
             )
 
-    def _on_new_connection(self) -> None:
+    def _on_new_connection(self, socket: QLocalSocket) -> None:
         # A connection is anonymous until its READY names it.
-        while self._server.hasPendingConnections():
-            socket = self._server.nextPendingConnection()
-            connection = _Connection(socket, self)
-            if self._stopping:
-                connection.close()
-                connection.deleteLater()
-                continue
-            connection.messageReceived.connect(self._on_message)
-            connection.protocolError.connect(self._on_connection_error)
-            connection.disconnected.connect(self._on_disconnected)
-            self._unidentified.append(connection)
+        connection = _Connection(socket, self)
+        if self._stopping:
+            connection.close()
+            connection.deleteLater()
+            return
+        connection.messageReceived.connect(self._on_message)
+        connection.protocolError.connect(self._on_connection_error)
+        connection.disconnected.connect(self._on_disconnected)
+        self._unidentified.append(connection)
 
     def _on_message(
         self, connection: _Connection, message: Mapping[str, Any]
@@ -379,7 +397,8 @@ class ModuleSupervisor(QObject):
     def _diagnostic(
         self, connection: _Connection, state: Mapping[str, Any]
     ) -> None:
-        # This identifies diagnostic provenance only. READY remains mandatory
+        # This identifies diagnostic provenance only. READY remains
+        # mandatory
         # before sending STEP, accepting outputs or starting the clock.
         name = state.get("module")
         event = state.get("pi_event")

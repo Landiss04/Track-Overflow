@@ -26,16 +26,19 @@ from ui.theme import build_theme  # noqa: E402
 
 
 def walk(item):
+    """Yield the object and its descendants."""
     yield item
     for child in item.childItems():
         yield from walk(child)
 
 
 def reply(message):
+    """Read the reply produced by the fixture."""
     print(json.dumps(message), flush=True)
 
 
 def main():
+    """Drive the test UI through the scripted scenario."""
     app = QGuiApplication([])
     link = SocketLink()
     harness = TestHarnessState(link)

@@ -1,13 +1,4 @@
-"""Give every module window the Track Overflow logo as its icon.
-
-Shared by every module, so all windows carry the same icon. Call
-:func:`install_app_icon` once, right after creating the
-``QGuiApplication`` and setting its name, before any window is shown.
-
-The logo is ``utils/Track_Overlow_Logo.png`` at the repository root.
-The packaged binary must bundle it at the same relative path, for
-example with PyInstaller's ``--add-data`` option:
-``"utils/Track_Overlow_Logo.png:utils"``.
+"""Install Paperbird's module artwork or the shared Track Overflow logo.
 """
 
 from __future__ import annotations
@@ -18,28 +9,25 @@ from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication, QIcon
 
-LOGO_PATH = (
-    Path(__file__).resolve().parents[1] / "utils" / "Track_Overlow_Logo.png"
-)
-
-# Prefix of the Windows taskbar identity. The application name is
-# appended so each module groups as its own taskbar button.
+ICON_DIR = Path(__file__).resolve().parent / "icons"
+LOGO_PATH = ICON_DIR.parent.parent / "utils" / "Track_Overlow_Logo.png"
 _APP_ID_PREFIX = "TrackOverflow"
 
 
-def install_app_icon(app: QGuiApplication) -> bool:
-    """Set the logo as the icon of every window ``app`` opens.
-
-    Applies to the main window and to every dialog and secondary window
-    the application creates. On Windows it also gives the process its
-    own taskbar identity; without one, Windows groups the window under
-    ``python.exe`` and shows Python's icon in the taskbar. Returns
-    ``False`` if the logo file is missing, leaving the default icon.
+def module_icon(module: str | None = None) -> QIcon:
+    """Load a module's icon, with the Track Overflow logo as a fallback.
     """
-    if not LOGO_PATH.is_file():
-        print(f"App icon not found: {LOGO_PATH}", file=sys.stderr)
-        return False
+    if module is not None:
+        path = ICON_DIR / f"{module}.png"
+        if path.is_file():
+            icon = QIcon(str(path))
+            if not icon.isNull():
+                return icon
+    return QIcon(str(LOGO_PATH)) if LOGO_PATH.is_file() else QIcon()
 
+
+def install_app_icon(app: QGuiApplication, module: str | None = None) -> bool:
+    """Set the default window icon and the Windows taskbar identity."""
     if sys.platform == "win32":
         name = "".join(app.applicationName().split()) or "App"
         shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
@@ -47,5 +35,9 @@ def install_app_icon(app: QGuiApplication) -> bool:
             f"{_APP_ID_PREFIX}.{name}"
         )
 
-    app.setWindowIcon(QIcon(str(LOGO_PATH)))
+    icon = module_icon(module)
+    if icon.isNull():
+        print(f"App icon not found: {LOGO_PATH}", file=sys.stderr)
+        return False
+    app.setWindowIcon(icon)
     return True

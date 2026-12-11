@@ -76,7 +76,8 @@ class HarnessClockBridge(QObject):
         host.setClockSpeedup(False)
 
     def controls(self) -> dict[str, bool]:
-        """The CTC Office's two clock outputs, as the harness reads them."""
+        """The CTC Office's two clock outputs, as the harness reads
+        them."""
         return {"clock_paused": self._paused, "clock_speedup": self._speedup}
 
     def show_time(self, sim_time_s: float) -> None:
@@ -115,6 +116,7 @@ class HarnessClockBridge(QObject):
         self._set_paused(False)
 
     @Slot(int)
+    # pylint: disable-next=invalid-name
     def setSpeed(self, speed: int) -> None:  # noqa: N802
         """Ask for 10x, or 1x; any other speed is ignored."""
         if speed not in (NORMAL_SPEED, SPEEDUP_FACTOR):

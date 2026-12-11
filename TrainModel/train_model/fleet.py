@@ -40,8 +40,9 @@ class UnknownTrainError(TrainModelFleetError, KeyError):
 class TrainModelFleet(QObject):
     """Holds one :class:`TrainModelState` per running train."""
 
-    rosterChanged = Signal()
-    currentChanged = Signal()
+    # Keep the Qt signal, property, and slot names used by the views.
+    rosterChanged = Signal()  # noqa: N815
+    currentChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -60,9 +61,9 @@ class TrainModelFleet(QObject):
         # train to bind to. It is never stepped.
         self._idle = TrainModelState(parent=self)
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Driven by whoever owns dispatch
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def add(
         self,
@@ -74,10 +75,19 @@ class TrainModelFleet(QObject):
     ) -> TrainModelState:
         """Put a new train in service and return its Train Model.
 
-        Without ``config`` the seed is derived from the train ID, so
-        each train draws its own disembark counts and a run repeats.
-        ``state`` puts an existing Train Model in service instead of a
-        new one; ``line`` and ``config`` are then not used.
+Without ``config`` the seed is derived from the train ID, so
+each train draws its own disembark counts and a run repeats.
+``state`` puts an existing Train Model in service instead of a
+new one; ``line`` and ``config`` are then not used.
+
+        Args:
+            train_id: Unique ID for the train being added.
+            line: Line on which the train operates.
+            config: Optional configuration for a new train.
+            state: Existing train state to register, if supplied.
+
+        Returns:
+            The registered train state.
         """
         if train_id in self._trains:
             raise DuplicateTrainError(f"train {train_id!r} already exists")
@@ -98,7 +108,11 @@ class TrainModelFleet(QObject):
         return state
 
     def remove(self, train_id: str) -> None:
-        """Take a train out of service and drop its Train Model."""
+        """Take a train out of service and drop its Train Model.
+
+        Args:
+            train_id: ID of the train to remove.
+        """
         state = self.get(train_id)
         ids = list(self._trains)
         index = ids.index(train_id)
@@ -113,7 +127,14 @@ class TrainModelFleet(QObject):
         state.deleteLater()
 
     def get(self, train_id: str) -> TrainModelState:
-        """Return one train's Train Model."""
+        """Return one train's Train Model.
+
+        Args:
+            train_id: ID of the train to look up.
+
+        Returns:
+            The train state for the requested ID.
+        """
         try:
             return self._trains[train_id]
         except KeyError:
@@ -124,7 +145,11 @@ class TrainModelFleet(QObject):
         return list(self._trains)
 
     def set_harness_time(self, sim_time_s: float) -> None:
-        """Reconcile window time for every train and the empty-fleet view."""
+        """Sync the clocks for each train and the empty fleet view.
+
+        Args:
+            sim_time_s: Shared simulation time in seconds.
+        """
         self._harness_time_s = sim_time_s
         self._idle.set_harness_time(sim_time_s)
         for state in self._trains.values():
@@ -145,11 +170,19 @@ class TrainModelFleet(QObject):
     ) -> dict[str, TrainModelOutputs]:
         """Step every train one tick, or none of them.
 
-        Every train's inputs are validated before any train steps, so
-        input one train would reject leaves the whole fleet unchanged.
-        ``inputs_by_id`` must hold exactly one entry per train. Test
-        only: the trains named in ``override_passenger_brake`` have
-        their passenger brake latch cleared by the step.
+Every train's inputs are validated before any train steps, so
+input one train would reject leaves the whole fleet unchanged.
+``inputs_by_id`` must hold exactly one entry per train. Test
+only: the trains named in ``override_passenger_brake`` have
+their passenger brake latch cleared by the step.
+
+        Args:
+            dt: Step duration in seconds.
+            inputs_by_id: Inputs for every train, keyed by train ID.
+            override_passenger_brake: Train IDs to override for testing.
+
+        Returns:
+            Outputs keyed by train ID.
         """
         unknown = sorted(set(inputs_by_id) - set(self._trains))
         if unknown:
@@ -166,14 +199,15 @@ class TrainModelFleet(QObject):
             train_id: state.step(
                 dt, inputs_by_id[train_id],
                 override_passenger_brake=(
-                    train_id in override_passenger_brake),
+                    train_id in override_passenger_brake
+                ),
             )
             for train_id, state in self._trains.items()
         }
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Read by the window
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     @Property(QObject, notify=currentChanged)
     def current(self) -> TrainModelState:
@@ -196,7 +230,8 @@ class TrainModelFleet(QObject):
         ]
 
     @Property(int, notify=rosterChanged)
-    def selectedIndex(self) -> int:
+    # pylint: disable-next=invalid-name
+    def selectedIndex(self) -> int:  # noqa: N802
         """The selected train's place in the roster, or -1."""
         ids = list(self._trains)
         return ids.index(self._selected) if self._selected in ids else -1
@@ -207,8 +242,13 @@ class TrainModelFleet(QObject):
         return len(self._trains)
 
     @Slot(str)
-    def selectTrain(self, train_id: str) -> None:
-        """Point the window at one train; an unknown ID is ignored."""
+    # pylint: disable-next=invalid-name
+    def selectTrain(self, train_id: str) -> None:  # noqa: N802
+        """Point the window at one train; an unknown ID is ignored.
+
+        Args:
+            train_id: ID to display in the window.
+        """
         if train_id not in self._trains or train_id == self._selected:
             return
         self._selected = train_id

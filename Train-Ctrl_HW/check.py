@@ -232,6 +232,10 @@ def run_check(
     expect(backend.snapshot["train_id"] == "G-114",
            "the spawned train did not take the number asked for")
     expect(not backend.core.armed, "controller armed before commissioning")
+    # No mode until one is picked (REQUIREMENTS.md M9).
+    expect(backend.snapshot["mode_index"] == -1
+           and backend.snapshot["mode_label"] == "",
+           "a new train came up with a mode picked")
     expect(backend.snapshot["clock"] == "05:00:00",
            "the clock does not start at D017's 05:00:00")
     # Authority holds until a block change or a new count arrives
@@ -291,6 +295,7 @@ def run_check(
     kp_writes = []
 
     class PressAgain:
+        """Signal that the console action needs a second press."""
         def __getattr__(self, name: str) -> Any:
             return getattr(state, name)
 
@@ -344,7 +349,11 @@ def run_check(
     expect(backend.core.state.kp == 400000,
            "gains changed after being locked")
 
+    # The engineer's gains are the Manual path (REQUIREMENTS.md M9).
+    expect(backend.snapshot["mode_label"] == "Manual",
+           "the engineer's gains did not leave the train in Manual")
     # Automatic locks the console; Manual hands it to the driver.
+    backend.set_manual(False)
     expect(not backend.can_drive, "driver could act in Automatic")
     backend.set_manual(True)
     expect(backend.can_drive, "Manual did not unlock the console")
@@ -581,8 +590,12 @@ def run_check(
     if drawer is not None:
         drawer.setProperty("expanded", True)
         _settle(app, 300)
-        expect(on_screen(window, "3 of 3 agree"),
-               "the numbers drawer does not show the power vote")
+        expect(on_screen(window, "Brakes")
+               and on_screen(window, "Emergency brake")
+               and not on_screen(window, "Power vote")
+               and not on_screen(window, "Equipment status"),
+               "the numbers drawer's cards are not Motion, Engine "
+               "and Brakes")
         scan("05-numbers")
         if shots:
             window.grabWindow().save(str(shots / "05-numbers.png"))
@@ -700,6 +713,42 @@ def run_check(
                f"during the hand-over")
         console.deleteLater()
 
+    # Picking the mode commissions a new train (REQUIREMENTS.md M9):
+    # Automatic, signed out too, sets the default gains and hands the
+    # console to the driver; Manual signs the engineer in to set them.
+    defaults = (mod.DEFAULT_KP, mod.DEFAULT_KI)
+    console = type(backend)()
+    console.spawn_train(1, "GREEN LINE", "GREEN K")
+    console.spawn_train(2, "GREEN LINE", "GREEN K")
+    console.set_manual(False)
+    expect(console.core.armed
+           and (console.core.state.kp, console.core.state.ki) == defaults
+           and console.operator == "driver"
+           and console.snapshot["mode_label"] == "Automatic",
+           "Automatic did not commission a new train with the default "
+           "gains")
+    console.select_train(console.fleet.ids()[1])
+    console.set_manual(True)
+    expect(not console.core.armed and console.operator == "engineer"
+           and console.snapshot["mode_index"] == 1,
+           "Manual did not hand a new train to the engineer")
+    console.commission_gains(300000, 6000)
+    _settle(app, mod.GAINS_HANDOVER_MS + 400)
+    expect(console.operator == "driver" and console.core.state.manual
+           and console.core.state.kp == 300000,
+           "the engineer's gains did not give the driver the train in "
+           "Manual")
+    console.deleteLater()
+    # main.py --auto-gain: every train starts commissioned, Automatic.
+    console = type(backend)(auto_gain=True)
+    console.spawn_train(3, "RED LINE", "RED F")
+    expect(console.core.armed and not console.core.state.manual
+           and (console.core.state.kp, console.core.state.ki) == defaults
+           and console.snapshot["mode_label"] == "Automatic",
+           "--auto-gain did not start a train in Automatic with the "
+           "default gains")
+    console.deleteLater()
+
     # Another train, running its own plant, with its own gains.
     # Spawning it leaves the console on the train it shows.
     first = backend.selected
@@ -739,11 +788,16 @@ def run_check(
     scan("08-needs-gains")
     if shots:
         window.grabWindow().save(str(shots / "08-needs-gains.png"))
-    backend.select_operator(1)
-    backend.commission_gains(400000, 8000)
-    _settle(app, mod.GAINS_HANDOVER_MS + 400)
+    # Picked signed out, Automatic commissions it on the window, and
+    # nothing in the operator bar moves.
+    bar_before = bar_geometry()
+    backend.set_manual(False)
+    _settle(app, 200)
     expect(backend.snapshot["operator"] == "driver",
            "the driver did not get the train once its gains were set")
+    expect(bar_geometry() == bar_before,
+           f"the operator bar moved when the mode was picked: "
+           f"{bar_before} -> {bar_geometry()}")
     # A new train is stopped, so this engages and releases cleanly,
     # and the train beside it is not touched either way.
     backend.toggle_emergency_brake()
@@ -848,28 +902,27 @@ def run_check(
     # Standalone the console is the HW one, every line (M13).
     expect(window.title() == "HW Train Controller",
            f"the standalone console is titled {window.title()!r}")
-    # Under a harness each variant's console is named for it and its
-    # line, and lists and picks only that line's trains (M13). The
-    # harness names a line "Green", the bench "GREEN LINE".
-    for variant, mine, other, title in (
-            ("SW", "G1", "R1", "SW Train Controller — Green Line"),
-            ("HW", "R1", "G1", "HW Train Controller — Red Line")):
+    # Under a harness each variant's console is named for the variant
+    # alone, and lists and picks every train the harness gave it, on
+    # either line (M13: one HW train at a time, on any line).
+    for variant in ("SW", "HW"):
         fleet = mod.TrainControllerFleet()
         fleet.add("G1", "Green")
         fleet.add("R1", "Red")
-        harnessed = type(backend)(fleet=fleet, variant=variant,
-                                  line=mod.VARIANT_LINES[variant])
+        harnessed = type(backend)(fleet=fleet, variant=variant)
         listed = [t["id"] for t in harnessed.trains]
-        expect(listed == [mine],
-               f"the {variant} console lists {listed}, not [{mine}]")
-        expect(harnessed.selected == mine,
-               f"the {variant} console started on {harnessed.selected}")
-        harnessed.select_train(other)
-        expect(harnessed.selected == mine,
-               f"the {variant} console picked {other}, off its line")
+        expect(listed == ["G1", "R1"],
+               f"the {variant} console lists {listed}, not both lines")
+        harnessed.select_train("R1")
+        expect(harnessed.selected == "R1",
+               f"the {variant} console did not pick R1")
+        title = f"{variant} Train Controller"
         expect(harnessed.snapshot["window_title"] == title,
                f"the {variant} console is titled "
                f"{harnessed.snapshot['window_title']!r}, not {title!r}")
+        expect(harnessed.snapshot.get("under_harness", False),
+               f"the {variant} console does not know it is under a "
+               "harness, so it asks for a bench spawn")
         harnessed.deleteLater()
 
     # The roster only signals when a train is added or removed, so the
@@ -1657,7 +1710,11 @@ def run_check(
 
     # The station dwell pill on both headers (REQUIREMENTS.md M6):
     # full when the dwell starts, half after half of it, gone after.
+    # The control timer is held meanwhile, so only these ticks count:
+    # left running, it stepped the dwell while the windows settled
+    # and the half-way reading missed by a tick or more.
     # The last block, then a stop.
+    backend._control.stop()
     sim = backend.sim
     sim.authority_blocks = 1
     tick()
@@ -1694,9 +1751,10 @@ def run_check(
     expect(not on_screen(window, "Station dwell"),
            "the station dwell pill stayed after the dwell")
     sim.at_station = False
+    backend._control.start()
 
     # A vitality breach on the console: the header pill on both
-    # windows, the drawer's vote, and the e-brake held until the
+    # windows, and the e-brake held until the
     # driver releases it (REQUIREMENTS.md M21).
     vital = backend.core
     vital.channels = (compute_power, off_by(50_000.0), off_by(-50_000.0))
@@ -1709,8 +1767,6 @@ def run_check(
            and on_screen(window, "Vitality breach")
            and on_screen(bench, "Vitality breach"),
            "the Vitality breach pill is not in both headers")
-    expect(on_screen(window, "Breach: 0 W sent"),
-           "the numbers drawer does not show the breach")
     scan("vitality breach")
     if shots:
         window.grabWindow().save(str(shots / "10-vitality-breach.png"))
@@ -1727,9 +1783,9 @@ def run_check(
         drawer.setProperty("expanded", False)
 
     # The bench on its own (main.py --test) stands in for the harness:
-    # a train spawned on the Red Line opens the HW console, on the Green
-    # Line the SW one, each on its own backend; the bench edits any
-    # train and steps both on one clock (OPEN_ISSUES.md #45).
+    # one train at a time is HW, on either line, and every other train
+    # SW, each variant on its own backend; the bench edits any train
+    # and steps both on one clock (OPEN_ISSUES.md #45, M13).
     opened: list[str] = []
     bench_only = BenchBackend(lambda b: opened.append(b.variant))
     bench_only._control.stop()
@@ -1738,12 +1794,12 @@ def run_check(
     bench_only.spawn_train(2, "GREEN LINE", "A")
     expect(opened == ["HW", "SW"] and "R-1" in hw.fleet
            and "G-2" in sw.fleet and "G-2" not in hw.fleet,
-           f"spawning opened {opened}, not the HW console for the Red "
-           "Line and the SW one for the Green")
-    expect(hw.snapshot["window_title"] == "HW Train Controller — Red Line"
-           and sw.snapshot["window_title"]
-           == "SW Train Controller — Green Line",
-           "the consoles the bench opened are not titled for their line")
+           f"spawning opened {opened}, not the HW console for the first "
+           "train and the SW one for the next")
+    expect(hw.snapshot["window_title"] == "HW Train Controller"
+           and sw.snapshot["window_title"] == "SW Train Controller",
+           "the consoles the bench opened are not titled for their "
+           "variant")
     expect(bench_only.editing == "R-1"
            and [t["id"] for t in bench_only.trains] == ["R-1", "G-2"],
            "the bench did not list both lines' trains, or left the "
@@ -1762,6 +1818,18 @@ def run_check(
     bench_only.remove_train("G-2")
     expect(bench_only.editing == "R-1" and "G-2" not in sw.fleet,
            "removing the edited train did not move the bench on")
+    # While the HW train runs every spawn is SW, on either line; once
+    # it is gone the very next spawn is HW, on any line, and the one
+    # after SW again.
+    bench_only.spawn_train(3, "RED LINE", "A")
+    expect("R-3" in sw.fleet,
+           "a train spawned while the HW train runs is not SW")
+    bench_only.remove_train("R-1")
+    bench_only.spawn_train(4, "GREEN LINE", "A")
+    bench_only.spawn_train(5, "GREEN LINE", "A")
+    expect("G-4" in hw.fleet and "G-5" in sw.fleet,
+           "after the HW train left, the next spawn was not HW, or the "
+           "one after not SW")
     bench_only._ui.stop()
 
     for text, seen in sorted(cut.items()):

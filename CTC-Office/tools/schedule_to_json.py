@@ -29,7 +29,7 @@ import json
 import re
 import sys
 import zipfile
-import xml.etree.ElementTree as ET
+from xml.etree import ElementTree
 from pathlib import Path
 from typing import Any
 
@@ -60,13 +60,13 @@ def read_sheets(path: Path) -> dict[str, Grid]:
     with zipfile.ZipFile(path) as book:
         shared: list[str] = []
         if "xl/sharedStrings.xml" in book.namelist():
-            strings = ET.fromstring(book.read("xl/sharedStrings.xml"))
+            strings = ElementTree.fromstring(book.read("xl/sharedStrings.xml"))
             shared = [
                 "".join(t.text or "" for t in item.iter(f"{{{_MAIN}}}t"))
                 for item in strings.findall("m:si", _NS)
             ]
-        workbook = ET.fromstring(book.read("xl/workbook.xml"))
-        rels = ET.fromstring(book.read("xl/_rels/workbook.xml.rels"))
+        workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
+        rels = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
         targets = {
             rel.get("Id"): rel.get("Target", "")
             for rel in rels.iter(f"{{{_PKG_REL}}}Relationship")
@@ -75,7 +75,7 @@ def read_sheets(path: Path) -> dict[str, Grid]:
         sheet_list = workbook.find("m:sheets", _NS)
         for sheet in [] if sheet_list is None else sheet_list:
             target = targets[sheet.get(f"{{{_DOC_REL}}}id")]
-            xml = ET.fromstring(
+            xml = ElementTree.fromstring(
                 book.read("xl/" + target.lstrip("/").removeprefix("xl/")))
             grid: Grid = {}
             data = xml.find("m:sheetData", _NS)

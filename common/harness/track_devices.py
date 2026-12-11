@@ -131,7 +131,8 @@ def switch_places(layout: Mapping[str, Any]) -> tuple[SwitchPlace, ...]:
             line == "Red" and block == "9"
             and str(text).strip() == "75-yard"
         ):
-            # Assumption: yard arrivals leave 9 on its fixed side toward 10.
+            # Assumption: yard arrivals leave 9 on its fixed side toward
+            # 10.
             point, legs = block, {str(int(block) - 1), YARD}
         beside = neighbours.get(point, set()) - legs
         if len(beside) != 1:

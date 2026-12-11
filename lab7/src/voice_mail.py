@@ -25,29 +25,36 @@ class Message:
     """One recorded message."""
 
     def __init__(self, text):
-        self._messageText = text
+        self._message_text = text
 
     def get(self):
-        return self._messageText
+        """Return the text stored in the message."""
+        return self._message_text
 
     def set(self, text):
-        self._messageText = text
+        """Replace the text stored in the message."""
+        self._message_text = text
 
 
 class MessageQueue:
     """Messages in first-in, first-out order."""
 
     def __init__(self):
-        self._messageList = []
+        self._message_list = []
 
-    def addMessage(self, message):
-        self._messageList.append(message)
+    # pylint: disable-next=invalid-name
+    def addMessage(self, message):  # noqa: N802
+        """Append a message to the queue."""
+        self._message_list.append(message)
 
-    def removeMessage(self):
-        return self._messageList.pop(0)
+    # pylint: disable-next=invalid-name
+    def removeMessage(self):  # noqa: N802
+        """Remove the oldest queued message."""
+        return self._message_list.pop(0)
 
     def size(self):
-        return len(self._messageList)
+        """Return the queue length."""
+        return len(self._message_list)
 
 
 class Mailbox:
@@ -55,14 +62,18 @@ class Mailbox:
 
     def __init__(self, greeting):
         self._greeting = greeting
-        self._newMessages = MessageQueue()
-        self._savedMessages = MessageQueue()
+        self._new_messages = MessageQueue()
+        self._saved_messages = MessageQueue()
 
-    def getGreeting(self):
+    # pylint: disable-next=invalid-name
+    def getGreeting(self):  # noqa: N802
+        """Return the recorded mailbox greeting."""
         return self._greeting
 
-    def addMessage(self, message):
-        self._newMessages.addMessage(message)
+    # pylint: disable-next=invalid-name
+    def addMessage(self, message):  # noqa: N802
+        """Append a message to the queue."""
+        self._new_messages.addMessage(message)
 
 
 class MailSystem:
@@ -75,8 +86,11 @@ class MailSystem:
             for number in range(mailbox_count)
         ]
 
-    def findMailbox(self, extension):
-        """Return the mailbox for an extension, or None if there is none."""
+    # pylint: disable-next=invalid-name
+    def findMailbox(self, extension):  # noqa: N802
+        """Return the mailbox for an extension, or None if there is
+        none.
+        """
         if not extension.isdigit():
             return None
         number = int(extension)
@@ -93,6 +107,7 @@ class Telephone:
         self._scanner = scanner
 
     def speak(self, text):
+        """Process speech from the caller."""
         print(text)
 
     def run(self, connection):
@@ -114,52 +129,55 @@ class Telephone:
 
 
 class Connection:
-    """One call: which state it is in and what it has collected so far."""
+    """One call: which state it is in and what it has collected so far.
+    """
 
     def __init__(self, system, phone):
         self._system = system
         self._phone = phone
-        self._currentMailbox = None
-        self._currentRecording = ""
+        self._current_mailbox = None
+        self._current_recording = ""
         self._state = CONNECTED
-        self._accumulatedKeys = ""
+        self._accumulated_keys = ""
 
     def connect(self):
         """Start a call and speak the prompt."""
         self.resetConnection()
         self._phone.speak(PROMPT)
 
-    def resetConnection(self):
-        self._currentMailbox = None
-        self._currentRecording = ""
+    # pylint: disable-next=invalid-name
+    def resetConnection(self):  # noqa: N802
+        """Return the connection to its initial state."""
+        self._current_mailbox = None
+        self._current_recording = ""
         self._state = CONNECTED
-        self._accumulatedKeys = ""
+        self._accumulated_keys = ""
 
     def dial(self, key):
         """Collect extension digits; # finds the mailbox."""
         if self._state != CONNECTED:
             return
         if key != "#":
-            self._accumulatedKeys += key
+            self._accumulated_keys += key
             return
-        mailbox = self._system.findMailbox(self._accumulatedKeys)
+        mailbox = self._system.findMailbox(self._accumulated_keys)
         if mailbox is None:
-            self._accumulatedKeys = ""
+            self._accumulated_keys = ""
             self._phone.speak(INCORRECT)
             return
-        self._currentMailbox = mailbox
+        self._current_mailbox = mailbox
         self._state = RECORDING
         self._phone.speak(mailbox.getGreeting())
 
     def record(self, text):
         """Add what the caller said to the recording."""
         if self._state == RECORDING:
-            self._currentRecording += text
+            self._current_recording += text
 
     def hangup(self):
         """End the call; a recording is kept in the mailbox reached."""
         if self._state == RECORDING:
-            self._currentMailbox.addMessage(Message(self._currentRecording))
+            self._current_mailbox.addMessage(Message(self._current_recording))
         self.resetConnection()
 
 

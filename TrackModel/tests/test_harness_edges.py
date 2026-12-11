@@ -86,7 +86,8 @@ def test_round_trip_through_every_edge() -> None:
 
 
 def test_ticket_sales_reach_the_ctc_office_as_station_pairs() -> None:
-    """Check the CTC edge carries (count, station) pairs and no total."""
+    """Check the CTC edge carries (count, station) pairs and no total.
+    """
     model = make_model(tickets_per_minute=600.0)
     for _ in range(2):
         out = model.step(DT_S, build_track_model_inputs(
@@ -131,11 +132,14 @@ def test_beacon_maps_to_the_catalog_beacon() -> None:
 
 @pytest.mark.parametrize("side", ["L", "R", "LR"])
 def test_beacon_edge_checks_the_complete_payload(side: str) -> None:
-    """Producer-owned types stay intact while the edge enforces the bound."""
+    """Producer-owned types stay intact while the edge enforces the
+    bound.
+    """
     out = make_model().step(DT_S, build_track_model_inputs(
         WaysideCommands(), at("GREEN A-3", 1.0), ambient_temp_c=0.0))
     original = out.train_feeds["T1"]
-    # False costs 14 characters of punctuation, side and boolean for L/R.
+    # False costs 14 characters of punctuation, side and boolean for
+    # L/R.
     name = '"\\é🚆' + "S" * (93 - len(side))
     beacon = Beacon(name, side, False)
     changed = dataclasses.replace(out, train_feeds={
@@ -159,6 +163,7 @@ def test_beacon_edge_checks_the_complete_payload(side: str) -> None:
     Beacon(5, "L", False), Beacon("S", "L", "false"),
 ])
 def test_malformed_beacon_is_rejected_at_the_edge(beacon: Beacon) -> None:
+    """Check malformed beacon is rejected at the edge."""
     out = make_model().step(DT_S, build_track_model_inputs(
         WaysideCommands(), at("GREEN A-3", 1.0), ambient_temp_c=0.0))
     invalid = dataclasses.replace(out, train_feeds={

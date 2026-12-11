@@ -34,6 +34,7 @@ TRAIN_MODEL = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def app():
+    """Return the Qt application used by the fixture."""
     return QCoreApplication.instance() or QCoreApplication([])
 
 
@@ -57,14 +58,17 @@ class RawClient:
         wait_for(lambda: self.poll() or self.messages)
 
     def poll(self):
+        """Poll for pending link messages."""
         while self.socket.canReadLine():
             line = bytes(self.socket.readLine().data()).strip()
             self.messages.append(json.loads(line))
 
     def pushes(self):
+        """Return the pending messages pushed over the link."""
         return [m for m in self.messages if "id" not in m]
 
     def request(self, **request):
+        """Construct a request for the fixture."""
         self.next_id += 1
         request_id = self.next_id
         self.socket.write((json.dumps(dict(request, id=request_id))
@@ -95,11 +99,12 @@ def served(app):
     yield state, server, RawClient(name)
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Wire format
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_inputs_round_trip_exactly():
+    """Check inputs round trip exactly."""
     plain = make_inputs(power_w=1234.5, station="GLENBURY")
     beacon = replace(plain, track=replace(
         plain.track, beacon=Beacon("Dormont", "R", True)
@@ -109,12 +114,15 @@ def test_inputs_round_trip_exactly():
 
 
 def test_nonfinite_inputs_survive_the_wire_for_the_model_to_reject():
+    """Check nonfinite inputs survive the wire for the model to reject.
+    """
     inputs = make_inputs(power_w=math.nan)
     back = inputs_from_wire(inputs_to_wire(inputs))
     assert math.isnan(back.controller.power_cmd_w)
 
 
 def test_outputs_round_trip_exactly():
+    """Check outputs round trip exactly."""
     state = TrainModelState()
     inputs = make_inputs(power_w=100000)
     inputs = replace(inputs, track=replace(
@@ -125,21 +133,24 @@ def test_outputs_round_trip_exactly():
     assert outputs_from_wire(outputs_to_wire(outputs)) == outputs
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The Train Model side of the link
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def outputs_of(message, train_id="T-1"):
+    """Extract the outputs from the received response."""
     assert message["op"] == "outputs", message
     return outputs_from_wire(message["trains"][train_id])
 
 
 def test_connect_pushes_the_current_outputs(served):
+    """Check connect pushes the current outputs."""
     state, _, client = served
     assert outputs_of(client.pushes()[0]) == state.outputs()
 
 
 def test_step_replies_with_the_module_outputs(served):
+    """Check step replies with the module outputs."""
     state, _, client = served
     outputs = outputs_of(client.step(make_inputs(power_w=100000)))
     assert outputs == state.outputs()
@@ -147,6 +158,8 @@ def test_step_replies_with_the_module_outputs(served):
 
 
 def test_rejected_step_replies_the_model_error_and_changes_nothing(served):
+    """Check rejected step replies the model error and changes nothing.
+    """
     state, _, client = served
     before = state.snapshot
     reply = client.step(make_inputs(power_w=-1))
@@ -158,6 +171,7 @@ def test_rejected_step_replies_the_model_error_and_changes_nothing(served):
 
 
 def test_rejected_step_keeps_the_passenger_latch(served):
+    """Check rejected step keeps the passenger latch."""
     state, _, client = served
     state.applyEmergencyBrake()
     reply = client.step(make_inputs(power_w=-1), clear_passenger_brake=True)
@@ -168,6 +182,7 @@ def test_rejected_step_keeps_the_passenger_latch(served):
 
 
 def test_train_model_ui_actions_are_pushed_without_a_step(served):
+    """Check train model UI actions are pushed without a step."""
     state, _, client = served
     state.applyEmergencyBrake()
     wait_for(lambda: client.poll() or len(client.pushes()) > 1)
@@ -175,6 +190,7 @@ def test_train_model_ui_actions_are_pushed_without_a_step(served):
 
 
 def test_requests_are_answered_once(served):
+    """Check requests are answered once."""
     state, _, client = served
     reply = client.step(make_inputs(power_w=100000))
     assert outputs_of(reply) == state.outputs()
@@ -259,6 +275,7 @@ def test_failures_are_set_only_in_the_train_model_window(served):
 
 
 def test_reset_and_unknown_requests(served):
+    """Check reset and unknown requests."""
     state, _, client = served
     client.step(make_inputs(power_w=100000))
     state.setFailure("engine_failure", True)
@@ -271,6 +288,7 @@ def test_reset_and_unknown_requests(served):
 
 
 def test_add_takes_the_next_train_id_and_steps_every_train(served):
+    """Check add takes the next train ID and steps every train."""
     state, server, client = served
     reply = client.request(op="add")
     assert reply["train"] == "T-2"
@@ -286,6 +304,7 @@ def test_add_takes_the_next_train_id_and_steps_every_train(served):
 
 
 def test_a_step_must_carry_inputs_for_every_train(served):
+    """Check a step must carry inputs for every train."""
     state, _, client = served
     client.request(op="add")
     before = state.snapshot
@@ -296,6 +315,7 @@ def test_a_step_must_carry_inputs_for_every_train(served):
 
 
 def test_one_train_rejecting_its_inputs_steps_none(served):
+    """Check one train rejecting its inputs steps none."""
     state, _, client = served
     client.request(op="add")
     good = inputs_to_wire(make_inputs(power_w=100000))
@@ -308,6 +328,7 @@ def test_one_train_rejecting_its_inputs_steps_none(served):
 
 
 def test_remove_takes_a_train_out_but_never_the_last(served):
+    """Check remove takes a train out but never the last."""
     _, _, client = served
     client.request(op="add")
     reply = client.request(op="remove", train="T-1")
@@ -339,6 +360,7 @@ def test_a_test_ui_that_takes_over_keeps_the_trains_fresh(served):
 
 
 def test_a_second_train_model_does_not_take_over_the_link(served):
+    """Check a second train model does not take over the link."""
     _, server, client = served
     other = TestLinkServer(TrainModelState(), server._name)
     assert not other.listen()
@@ -346,11 +368,12 @@ def test_a_second_train_model_does_not_take_over_the_link(served):
     assert client.socket.state() == connected
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The test UI side of the link
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_requests_fail_cleanly_while_the_train_model_is_down(app):
+    """Check requests fail cleanly while the train model is down."""
     link = SocketLink(f"train-model-test-{uuid.uuid4().hex}")
     harness = Harness(link)
     assert not harness.connected
@@ -368,11 +391,12 @@ def test_requests_fail_cleanly_while_the_train_model_is_down(app):
     assert all(row["value"] is None for row in harness.outputs)
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The Train Model window's run state
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_running_follows_incoming_steps(app):
+    """Check running follows incoming steps."""
     state = TrainModelState()
     assert not state.running
     state.step(0.1, make_inputs())
@@ -380,11 +404,12 @@ def test_running_follows_incoming_steps(app):
     wait_for(lambda: not state.running, timeout=3)
 
 
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # The real processes
-# ---------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 def test_both_windows_run_as_separate_processes(app):
+    """Check both windows run as separate processes."""
     name = f"train-model-test-{uuid.uuid4().hex}"
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen",
            "QT_QUICK_BACKEND": "software", "TRAIN_MODEL_LINK": name,
@@ -416,7 +441,7 @@ def test_both_windows_run_as_separate_processes(app):
         test_ui.wait(10)
         wait_for(lambda: link.connected, timeout=15)
         harness = Harness(link)
-        harness.setInput("power_command", 100000)
+        harness.set_input("power_command", 100000)
         assert harness.sendInputs()
         for _ in range(5):
             harness.advanceTick()
@@ -429,7 +454,7 @@ def test_both_windows_run_as_separate_processes(app):
         assert harness.addTrain()
         assert harness.trainIds == ["T-1", "T-2"]
         assert harness.selectedTrain == "T-2"
-        harness.setInput("power_command", 200000)
+        harness.set_input("power_command", 200000)
         assert harness.sendInputs()
         harness.advanceTick()
         speeds = {i: o.controller.actual_speed_mps
@@ -454,7 +479,8 @@ def test_both_windows_run_as_separate_processes(app):
 
 
 def test_a_test_ui_that_reconnects_starts_its_stand_ins_fresh(app):
-    """A restarted Train Model is fresh; so are the test UI's stand-ins."""
+    """A restarted Train Model is fresh; so are the test UI's stand-ins.
+    """
     name = f"train-model-test-{uuid.uuid4().hex}"
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen",
            "QT_QUICK_BACKEND": "software", "TRAIN_MODEL_LINK": name,
@@ -471,7 +497,7 @@ def test_a_test_ui_that_reconnects_starts_its_stand_ins_fresh(app):
         link = SocketLink(name)
         harness = Harness(link)
         wait_for(lambda: link.connected, timeout=15)
-        harness.setInput("power_command", 480_000.0)
+        harness.set_input("power_command", 480_000.0)
         assert harness.sendInputs()
         for _ in range(30):
             harness.advanceTick()
@@ -481,7 +507,7 @@ def test_a_test_ui_that_reconnects_starts_its_stand_ins_fresh(app):
         harness.advanceTick()
         assert "not running" in harness.inputError
         # An edit made while the Train Model is down is kept.
-        harness.setInput("temperature_setpoint", 25.0)
+        harness.set_input("temperature_setpoint", 25.0)
         model = start()
         wait_for(lambda: link.connected, timeout=15)
         assert harness.tick == 0 and harness.elapsed == "00:00:00"

@@ -38,6 +38,7 @@ Run every command from the repository root.
 | Scheduled run, automatic mode | `"$PYTHON" track_overflow.py --test-pi process --load-starters --engineer-gains 400000 8000 --schedule common/harness/scenarios/station-review.json` |
 | One Pi simulated, the other physical | `"$PYTHON" track_overflow.py --track-controller-pi process --train-controller-pi physical --load-starters` (swap the two for the other way round) |
 | Pi choice from a file | `"$PYTHON" track_overflow.py --pi-config config/pi-testing.json --load-starters` |
+| Each wayside driven by SW or HW as a file says | `"$PYTHON" track_overflow.py --wayside-config config/waysides.json --load-starters` (add `--test-pi process` without the Pis) |
 | Harness check with no real modules | `"$PYTHON" track_overflow.py --stubs-only` |
 
 Add any of these to a mode:
@@ -62,11 +63,14 @@ A run needs three roles. In a development run, the options in brackets play them
 1. **Start.** The harness starts seven module processes, prints the event log's path, and
    logs `MODULE_STARTED` then `MODULE_READY` for each, then `ALL_READY`. The clock starts
    paused.
-2. **Load the PLC programs** (`--load-starters`). In each Track Controller window, RUN
-   then COMMIT on every wayside, or press **Load starters**. Until every wayside on a line
-   is ready, the log shows `WAYSIDES_NOT_READY` and the CTC Office refuses dispatches on
-   that line. Expect `WAYSIDES_READY` for Green (`track-controller-sw`) and Red
-   (`track-controller-hw`).
+2. **Load the PLC programs** (`--load-starters`). Both Track Controllers run both lines,
+   so load the same program for each of the six waysides in both windows: RUN then COMMIT
+   in SW's; in HW's, load the wayside's database first, then **New PLC**. Until every
+   wayside on a line is ready, the log shows `WAYSIDES_NOT_READY` and the CTC Office
+   refuses dispatches on that line. Expect `WAYSIDES_READY` for Green and Red, and the
+   `SW = HW` badge in the harness window. `SW ≠ HW` names the waysides where the two
+   differ; the event log's `TRACK_CONTROLLERS_DIFFER` says how. A program committed, or a
+   switch set by hand, on one side only is the usual cause.
 3. **Press Run** in the CTC Office window (`--auto-run`, or any headless run). The log
    shows `CLOCK_RESUMED`. Pause and 1x/10x are also in the CTC Office window.
 4. **Dispatch** a train in the CTC Office window (`--dispatch TRAIN:LINE:BLOCK`, or

@@ -4,9 +4,9 @@ Authority is the number of blocks ahead of a train's current block that
 it may still enter (decision D013, proposed on ``ctc-interfacing``). The
 CTC recomputes it every step: the count runs along the train's route
 toward its destination and ends at the earliest of the destination, the
-block before the first closed block, and the
-block before a switch not reported set for the route
-(``authority-stops-before-obstruction``, proposed on ``ctc-interfacing``),
+block before the first closed block, and the block before a switch not
+reported set for the route (``authority-stops-before-obstruction``,
+proposed on ``ctc-interfacing``),
 or a block further back where that block would lock the switch: the one
 the switch is listed on, or its points block (``locking_blocks``).
 No block is within two trains' authorities (``exclusive-authority``):
@@ -57,6 +57,12 @@ _LOW, _HIGH = "low", "high"
 #: What one reversal costs, in blocks, when searching for a route that
 #: may reverse: a route reverses as few times as it can.
 REVERSAL_COST = 10
+
+#: Routes a graph remembers (``TrackGraph.route``) before it forgets
+#: them all and starts again. The stress schedule (18 trains) asks about
+#: 1,500 different ones in its first 40 simulated minutes, and each
+#: hundreds of times.
+ROUTE_CACHE_SIZE = 4096
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +120,14 @@ def _legs(switch: str) -> list[tuple[str, str] | None]:
 
 
 class TrackGraph:
-    """How the blocks of one line connect."""
+    """How the blocks of one line connect.
+
+    A graph never changes once built: everything it answers comes from
+    the layout file alone. So it remembers the routes it has found
+    (``route``), and the same question asked again, as the CTC asks it
+    every step for every train that has not moved on, is answered
+    without a search.
+    """
 
     def __init__(self, line: Line) -> None:
         self.line = line.name
@@ -132,7 +145,8 @@ class TrackGraph:
             block.block_id: frozenset(block.next_blocks)
             for block in line.blocks if block.next_blocks is not None}
 
-        # switch -> the blocks a train locks it from (``locking_blocks``).
+        # switch -> the blocks a train locks it from
+        # (``locking_blocks``).
         self._locking: dict[str, frozenset[str]] = {}
         switches: list[tuple[str, list[tuple[str, str]]]] = []
         far_ends: set[str] = set()
@@ -178,6 +192,15 @@ class TrackGraph:
                 raise ValueError(
                     f"{line.name} block {block_id} lists next block "
                     f"{after!r}, which the layout does not join to it")
+        # Fixed from here on: each block's neighbors in file order, and
+        # the routes found so far, by (start, destination, avoid,
+        # came_from).
+        self._in_order: dict[str, tuple[str, ...]] = {
+            block_id: tuple(sorted(joined, key=index.__getitem__))
+            for block_id, joined in self._neighbors.items()}
+        self._routes: dict[
+            tuple[str, str, frozenset[str], str | None],
+            tuple[str, ...] | None] = {}
 
     def _next_in_file(self, a: str, b: str) -> bool:
         return abs(self._order[a] - self._order[b]) == 1
@@ -214,8 +237,7 @@ class TrackGraph:
 
     def neighbors(self, block_id: str) -> tuple[str, ...]:
         """Blocks joined to this one, in file order."""
-        return tuple(sorted(self._neighbors[block_id],
-                            key=self._order.__getitem__))
+        return self._in_order[block_id]
 
     def leg(self, a: str, b: str) -> SwitchLeg | None:
         """The switch connection joining two blocks, if it is one."""
@@ -228,7 +250,8 @@ class TrackGraph:
         return self._locking.get(switch_id, frozenset())
 
     def end(self, block_id: str, neighbor: str) -> str:
-        """The end of ``block_id`` ("low" or "high") ``neighbor`` joins."""
+        """The end of ``block_id`` ("low" or "high") ``neighbor``
+        joins."""
         return self._ends[(block_id, neighbor)]
 
     def can_run(self, here: str, after: str) -> bool:
@@ -253,7 +276,27 @@ class TrackGraph:
         With ``avoid``, the path enters none of those blocks. With
         ``came_from``, the block the train entered ``start`` from, the
         path carries on the way the train is going instead of turning
-        back."""
+        back.
+
+        The answer depends on the arguments and the layout alone, so it
+        is remembered: the same question again gets the same tuple.
+        """
+        key = (start, destination, frozenset(avoid), came_from)
+        try:
+            return self._routes[key]
+        except KeyError:
+            pass
+        found = self._search(start, destination, key[2], came_from)
+        if len(self._routes) >= ROUTE_CACHE_SIZE:
+            self._routes.clear()
+        self._routes[key] = found
+        return found
+
+    def _search(self, start: str, destination: str,
+                avoid: frozenset[str],
+                came_from: str | None) -> tuple[str, ...] | None:
+        """``route``, searched for: breadth first over (previous block,
+        block), so that turning back can be ruled out."""
         if start not in self._neighbors or destination not in self._neighbors:
             return None
         if destination in avoid:

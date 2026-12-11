@@ -1,9 +1,9 @@
 """Track Model boundary contract.
 
 These are the Track Model's own boundary types. The central harness owns
-one pure mapping function per producer-to-consumer edge, translating other
-modules' types into these and back (D005). Other modules' struct layouts
-do not appear here.
+one pure mapping function per producer-to-consumer edge, translating
+other modules' types into these and back (D005). Other modules' struct
+layouts do not appear here.
 
 Every value is in its backend unit, per ``truth/conventions/units.md``:
 m/s, m, deg, degrees Celsius. Every ID is a string, per
@@ -11,9 +11,9 @@ m/s, m, deg, degrees Celsius. Every ID is a string, per
 (D013, pending in truth): how many blocks past its current one a train
 may still enter; 0 means stop before leaving it.
 
-Per-train data is keyed by train ID. Per-block data is keyed by block ID,
-for example ``"GREEN D-13"``. A switch is keyed by the block ID of its
-point block, and a signal by the block ID of the block it stands on.
+Per-train data is keyed by train ID. Per-block data is keyed by block
+ID, for example ``"GREEN D-13"``. A switch is keyed by the block ID of
+its point block, and a signal by the block ID of the block it stands on.
 """
 
 from __future__ import annotations
@@ -25,9 +25,9 @@ from enum import Enum
 from typing import Literal, Protocol
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Errors
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class TrackModelError(Exception):
     """Base class for every error the Track Model raises."""
@@ -42,9 +42,9 @@ class UnknownIdError(InvalidInputError):
     exist in the loaded layout."""
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Enumerations
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class SwitchPosition(Enum):
     """Position of a switch machine."""
@@ -77,9 +77,9 @@ class TrackFailure(Enum):
 PlatformSide = Literal["L", "R", "LR"]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Static layout
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class Block:
@@ -140,9 +140,9 @@ class TrackConfig:
     seed: int = 0
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Shared value types
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class Beacon:
@@ -175,9 +175,9 @@ class TrackSignal:
     authority_blocks: int           # blocks it may still enter; 0 = stop
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Inputs
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class TrackControllerCommands:
@@ -201,7 +201,8 @@ class TrackControllerCommands:
     )
     crossing_commands: Mapping[str, bool] = field(default_factory=dict)
     signal_commands: Mapping[str, SignalAspect] = field(default_factory=dict)
-    # Section ID (e.g. "GREEN B") -> heaters on. Heaters are per section.
+    # Section ID (e.g. "GREEN B") -> heaters on. Heaters are per
+    # section.
     heater_commands: Mapping[str, bool] = field(default_factory=dict)
 
 
@@ -226,21 +227,23 @@ class TrainReport:
 
 @dataclass(frozen=True, slots=True)
 class TrackModelInputs:
+    """Carry the inputs applied during a Track Model step."""
     controller: TrackControllerCommands
     # A train absent from this mapping has left the track.
     trains: Mapping[str, TrainReport]
     # The ambient temperature is set in the Track Model window. A value
     # sent here applies until one is set there; None changes nothing.
     ambient_temp_c: float | None = None
-    # Simulated seconds since midnight of the first day, from the central
+    # Simulated seconds since midnight of the first day, from the
+    # central
     # clock. None when the sender has no clock; the Track Model UI then
     # shows the sum of the dt values it has been stepped by.
     sim_time_s: float | None = None
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Outputs
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class TrackControllerOutputs:
@@ -284,6 +287,7 @@ class TrainFeed:
 
 @dataclass(frozen=True, slots=True)
 class TrackModelOutputs:
+    """Carry the outputs published after a Track Model step."""
     controller: TrackControllerOutputs
     ctc: CtcOutputs
     train_feeds: Mapping[str, TrainFeed]
@@ -292,9 +296,9 @@ class TrackModelOutputs:
     signal_seen: Mapping[str, SignalAspect | None]
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Snapshot (Track Model UI only)
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 @dataclass(frozen=True, slots=True)
 class TrainView:
@@ -327,7 +331,8 @@ class TrackModelSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class BlockEdit:
-    """Test-only override of a block's loaded stats. None = unchanged."""
+    """Test-only override of a block's loaded stats. None = unchanged.
+    """
 
     length_m: float | None = None
     grade_deg: float | None = None
@@ -350,9 +355,9 @@ def is_whole(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 # Module contract
-# --------------------------------------------------------------------------- #
+# -------------------------------------------------------------------- #
 
 class TrackModel(Protocol):
     """Constructed as TrackModel(config: TrackConfig)."""

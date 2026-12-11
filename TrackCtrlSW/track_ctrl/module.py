@@ -8,14 +8,16 @@ and the world (D006), and the UI and the test UI sit on top of this.
 
 It adapts between two vocabularies. The boundary speaks in
 :class:`~track_ctrl.interface.BlockKey` and Literal strings. Each
-:class:`~track_ctrl.controller.TrackController` underneath speaks in bare
+:class:`~track_ctrl.controller.TrackController` underneath speaks in
+bare
 block numbers and booleans, because the PLC program does. The line is
 what tells two waysides' block ``12`` apart, so it is added on the way
 out and stripped on the way in.
 
-There is no maintenance-mode input: the CTC Office sends none. A CTC switch
-command in effect on a switch this module governs is what maintenance mode
-looks like from here, and drives ``MAINT`` and the UI's maintenance state.
+There is no maintenance-mode input: the CTC Office sends none. A CTC
+switch command in effect on a switch this module governs is what
+maintenance mode looks like from here, and drives ``MAINT`` and the UI's
+maintenance state.
 
 What the Track Model reports back is used two ways. Where a switch's
 actual position differs from the one commanded last scan, the switch is
@@ -27,7 +29,6 @@ this module as occupancy.
 
 from __future__ import annotations
 
-import hashlib
 import math
 
 from track_ctrl.controller import TrackController, default_program_source
@@ -68,7 +69,8 @@ def clock_text(seconds: float) -> str:
 
 
 def _aspect_to_wire(aspect: str) -> SignalAspect:
-    """Map the vital layer's ``SUPER GREEN`` to the boundary's literal."""
+    """Map the vital layer's ``SUPER GREEN`` to the boundary's literal.
+    """
     value = aspect.lower().replace(" ", "_")
     if value not in SIGNAL_ASPECTS:
         raise InvalidInputError(f"unknown signal aspect: {aspect}")
@@ -103,7 +105,7 @@ class SwTrackController:
         self._ticks = 0
         self._reports: dict[str, CtcReport] = {}
 
-    # --- loading track -------------------------------------------------
+    # --- loading track ------------------------------------------------
 
     def load_track(self, line: LineLayout) -> list[str]:
         """Install a line, replacing any line of the same name.
@@ -141,7 +143,9 @@ class SwTrackController:
         return removed
 
     def _install(self, line: LineLayout) -> None:
-        """Create a controller, with a working program, for each wayside."""
+        """Create a controller, with a working program, for each
+        wayside.
+        """
         by_id = {block.block_id: block for block in line.blocks}
         for config in line.controllers:
             blocks = tuple(by_id[each] for each in config.block_ids)
@@ -149,9 +153,9 @@ class SwTrackController:
             controller.time_text = (
                 "" if self._time_s is None else clock_text(self._time_s)
             )
-            # No program yet: startup is the programmer's. Until a
-            # program is committed the wayside holds its fail-safe
-            # outputs, and so does the whole module (see ``ready``).
+            # No program yet: startup is the programmer's. Until one is
+            # committed the wayside holds its fail-safe outputs, and so
+            # does every wayside of its line (see ``_stall``).
             controller.scan()
             self._waysides[config.controller_id] = controller
             for block_id in config.block_ids:
@@ -169,40 +173,103 @@ class SwTrackController:
         for line in self._lines:
             self._install(line)
 
-    # --- startup -----------------------------------------------------------
+    # --- startup ------------------------------------------------------
 
     def not_ready_reasons(self) -> tuple[str, ...]:
-        """What startup still needs, or an empty tuple when it is done."""
+        """What startup still needs, or an empty tuple when it is done.
+        """
         if not self._waysides:
             return ("no track is loaded",)
         return tuple(
-            f"{wayside_id} has no PLC program"
+            f"{wayside_id} has no PLC program" if controller.program is None
+            else f"{wayside_id}: {controller.not_ready_reason}"
             for wayside_id, controller in self._waysides.items()
-            if controller.program is None
+            if controller.not_ready_reason
         )
 
+    def _stall(self, line: str) -> str:
+        """Why the whole of one line holds its fail-safe outputs, or "".
+
+        The track is safe only with every wayside running its program,
+        so one that is not ready stops every wayside of its line.
+        """
+        for wayside_id, controller in self._waysides.items():
+            if controller.line == line and controller.not_ready_reason:
+                return (
+                    f"Wayside {wayside_id} is not ready: "
+                    f"{controller.not_ready_reason}"
+                )
+        return ""
+
+    @staticmethod
+    def _scan(controller: TrackController, stall: str) -> None:
+        # One that is not ready holds itself, and says its own reason.
+        reason = controller.not_ready_reason or stall
+        if reason:
+            controller.hold(reason)
+        else:
+            controller.scan()
+
+    def rescan(self, wayside_id: str) -> None:
+        """Scan one wayside between ticks, after the programmer changed
+        something on it. It still holds while its line is stalled."""
+        controller = self._wayside(wayside_id)
+        self._scan(controller, self._stall(controller.line))
+
+    def set_switch(
+        self, wayside_id: str, switch_id: str,
+        position: SwitchPosition | None,
+    ) -> None:
+        """Hold one switch by hand, or with ``None`` release it.
+
+        It takes effect at the next scan. The CTC Office's command for
+        the same switch still wins, a train still locks it, and the end
+        of maintenance releases it.
+
+        Raises:
+            InvalidInputError: If maintenance is off, or there is no
+            such
+                switch or position.
+        """
+        controller = self._wayside(wayside_id)
+        if switch_id not in controller.config.switches:
+            raise InvalidInputError(f"{wayside_id} has no switch {switch_id}")
+        if position is None:
+            controller.manual_switches.pop(switch_id, None)
+            return
+        if not controller.maintenance:
+            raise InvalidInputError(
+                "switches can only be set by hand while the CTC Office has "
+                "the system in maintenance mode"
+            )
+        if position not in SWITCH_POSITIONS:
+            raise InvalidInputError(f"{position!r} is not a switch position")
+        controller.manual_switches[switch_id] = position == "reverse"
+
     def line_ready(self, line: str) -> bool:
-        """Whether every wayside on one line has a program."""
+        """Whether every wayside on one line is ready."""
         on_line = [
             controller for controller in self._waysides.values()
             if controller.line == line
         ]
         return bool(on_line) and all(
-            controller.program is not None for controller in on_line
+            not controller.not_ready_reason for controller in on_line
         )
 
     @property
     def ready(self) -> bool:
-        """Whether a line is loaded and every wayside has a program.
+        """Whether a line is loaded and every wayside is ready.
 
-        Each wayside's own readiness is its layout being present and a
-        program being committed; this is every wayside's, for the header.
-        A wayside that is ready runs whatever the others are doing.
+        Each wayside's own readiness is its layout being present, a
+        program being committed and its channels agreeing; this is every
+        wayside's, for the header. While one is not ready its whole line
+        holds fail-safe.
         """
         return not self.not_ready_reasons()
 
     def load_starter_programs(self) -> list[str]:
-        """Commit a generated starter program to every wayside without one.
+        """Commit a generated starter program to every wayside without
+        one.
 
         A convenience for the demo and the tests, in place of committing
         each wayside by hand. Returns the IDs that were loaded.
@@ -222,7 +289,7 @@ class SwTrackController:
         """The IDs of every wayside, in the order they were loaded."""
         return tuple(self._waysides)
 
-    # --- lookup, for the UI ------------------------------------------------
+    # --- lookup, for the UI -------------------------------------------
 
     @property
     def lines(self) -> tuple[LineLayout, ...]:
@@ -236,7 +303,8 @@ class SwTrackController:
 
     @property
     def maintenance(self) -> bool:
-        """Whether a CTC switch command is in effect: maintenance mode."""
+        """Whether a CTC switch command is in effect: maintenance mode.
+        """
         return self._maintenance
 
     @property
@@ -256,7 +324,8 @@ class SwTrackController:
         return self._wayside(controller_id)
 
     def controllers_for(self, line_name: str) -> list[TrackController]:
-        """Return the controllers on one line, in configuration order."""
+        """Return the controllers on one line, in configuration order.
+        """
         return [
             controller for controller in self._waysides.values()
             if controller.config.line_name == line_name
@@ -266,7 +335,7 @@ class SwTrackController:
         """The boundary's name for a wayside's line, ``Green``."""
         return self._wayside(controller_id).line
 
-    # --- the tick --------------------------------------------------------
+    # --- the tick -----------------------------------------------------
 
     def step(
         self, dt: float, inputs: TrackControllerInputs
@@ -275,7 +344,8 @@ class SwTrackController:
         self._validate(dt, inputs)
         ctc = inputs.ctc
         readback = inputs.track_model
-        # The CTC Office sends no mode flag. It sends switch commands only
+        # The CTC Office sends no mode flag. It sends switch commands
+        # only
         # in maintenance mode, so a command in effect on a switch this
         # module governs is what maintenance mode looks like from here.
         switch_keys = {
@@ -287,18 +357,13 @@ class SwTrackController:
             key in switch_keys for key in ctc.switch_commands
         )
 
-        # A wayside is ready when its track layout is present (it exists
-        # here only because one was loaded) and it has a committed
-        # program. It runs as soon as it is, and does not wait on another
-        # wayside; one with no program runs nothing and transmits nothing.
+        # One wayside that is not ready stops its whole line. Decided
+        # once,
+        # before any scan, so every wayside of a line agrees on it.
+        stalls = {line.key: self._stall(line.key) for line in self._lines}
         for controller in self._waysides.values():
             self._apply(controller, inputs)
-            if controller.program is None:
-                controller.idle(
-                    f"{controller.config.controller_id} has no PLC program"
-                )
-            else:
-                controller.scan()
+            self._scan(controller, stalls[controller.line])
 
         self._readback = readback
         self._time_s = inputs.time_s
@@ -375,18 +440,14 @@ class SwTrackController:
                     suggestion.authority_blocks,
                 )
 
-        # Other waysides' blocks this one is told about over the link
-        # between track controllers: the same Track Model occupancy.
-        for block_id in controller.peer_occupancy:
-            controller.set_peer_occupancy(
-                block_id, controller.key(block_id) in readback.occupied_blocks
+        # The next wayside's blocks beside this one, read and not
+        # driven.
+        for block_id in controller.neighbour_occupancy:
+            key = controller.key(block_id)
+            controller.set_neighbour(
+                block_id, key in readback.occupied_blocks,
+                key in ctc.closed_blocks,
             )
-        for wayside_id in controller.peer_counts:
-            source = self._waysides[wayside_id]
-            controller.set_peer_count(wayside_id, sum(
-                source.key(block.block_id) in readback.occupied_blocks
-                for block in source.blocks
-            ))
 
         for switch_id in controller.config.switches:
             key = controller.key(switch_id)
@@ -410,7 +471,7 @@ class SwTrackController:
                 None if actual is None else actual == "reverse",
             )
 
-    # --- outputs -----------------------------------------------------------
+    # --- outputs ------------------------------------------------------
 
     def _outputs(self, time_s: float) -> TrackControllerOutputs:
         circuits: dict[BlockKey, TrackCircuitCommand] = {}
@@ -422,24 +483,20 @@ class SwTrackController:
         for wayside_id, controller in self._waysides.items():
             config = controller.config
             for block_id, circuit in controller.track_circuits.items():
-                circuits[controller.key(block_id)] = TrackCircuitCommand(*circuit)
-            # Only what the wayside actually drives: one running no
-            # program drives nothing, so nothing is listed for it.
+                circuits[controller.key(
+                    block_id)] = TrackCircuitCommand(*circuit)
             for switch_id in config.switches:
-                if switch_id in controller.switch_commands:
-                    switches[controller.key(switch_id)] = _position(
-                        controller.switch_commands[switch_id]
-                    )
+                switches[controller.key(switch_id)] = _position(
+                    controller.switch_commands[switch_id]
+                )
             for crossing_id in config.crossings:
-                if crossing_id in controller.crossing_commands:
-                    crossings[controller.key(crossing_id)] = (
-                        controller.crossing_commands[crossing_id]
-                    )
+                crossings[controller.key(crossing_id)] = (
+                    controller.crossing_commands[crossing_id]
+                )
             for signal_id in config.signals:
-                if signal_id in controller.aspects:
-                    signals[controller.key(signal_id)] = _aspect_to_wire(
-                        controller.aspects[signal_id]
-                    )
+                signals[controller.key(signal_id)] = _aspect_to_wire(
+                    controller.aspects[signal_id]
+                )
             report = self._report(wayside_id, controller, time_s)
             self._reports[wayside_id] = report
             reports.append(report)
@@ -480,25 +537,32 @@ class SwTrackController:
                     if block.block_id in signal_blocks else None
                 ),
             )
-        ready = controller.program is not None
+        reason = controller.not_ready_reason
         return CtcReport(
             wayside_id=wayside_id,
             line=controller.line,
             sent_at_s=time_s,
-            ready=ready,
+            ready=not reason,
             blocks=blocks,
-            reason="" if ready else "no PLC program",
+            reason=reason,
+            program=controller.checksum,
         )
 
-    # --- programs ------------------------------------------------------------
+    # --- programs -----------------------------------------------------
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> ProgramInfo:
-        """Commit a PLC program to one wayside."""
+        """Commit a PLC program to one wayside.
+
+        With ``checksum`` (the sender's SHA-256 of the program) it is
+        committed only if it is exactly that program; see
+        ``TrackController.commit``.
+        """
         controller = self._wayside(wayside_id)
         try:
-            controller.commit(source, file_name)
+            controller.commit(source, file_name, checksum)
         except ValueError as error:
             raise InvalidProgramError(str(error)) from error
         return self._program_info(controller) or ProgramInfo(
@@ -520,14 +584,12 @@ class SwTrackController:
         return ProgramInfo(
             file_name=controller.file_name,
             iteration=controller.iteration,
-            checksum=hashlib.sha256(
-                newest.source.encode("utf-8")
-            ).hexdigest()[:12],
+            checksum=controller.checksum,
             boolean_count=program.boolean_count,
             statement_count=newest.line_count,
         )
 
-    # --- snapshot ------------------------------------------------------------
+    # --- snapshot -----------------------------------------------------
 
     def snapshot(self) -> TrackControllerSnapshot:
         """Current state for display. No side effects."""
@@ -539,10 +601,8 @@ class SwTrackController:
             switches = tuple(
                 SwitchState(
                     switch=controller.key(switch_id),
-                    commanded=(
-                        _position(controller.switch_commands[switch_id])
-                        if switch_id in controller.switch_commands else None
-                    ),
+                    commanded=_position(
+                        controller.switch_commands[switch_id]),
                     reported=readback.switch_positions.get(
                         controller.key(switch_id)
                     ),
@@ -564,7 +624,6 @@ class SwTrackController:
                             controller.aspects[signal_id]
                         )
                         for signal_id in config.signals
-                        if signal_id in controller.aspects
                     },
                     signal_reports={
                         key: readback.signal_aspects[key]
@@ -572,11 +631,10 @@ class SwTrackController:
                         if key in readback.signal_aspects
                     },
                     crossing_commands={
-                        controller.key(crossing_id): controller.crossing_commands[
-                            crossing_id
-                        ]
+                        controller.key(crossing_id): (
+                            controller.crossing_commands[crossing_id]
+                        )
                         for crossing_id in config.crossings
-                        if crossing_id in controller.crossing_commands
                     },
                     crossing_reports={
                         key: readback.crossings_active[key]
@@ -585,7 +643,9 @@ class SwTrackController:
                     },
                     track_circuits={
                         controller.key(block_id): TrackCircuitCommand(*circuit)
-                        for block_id, circuit in controller.track_circuits.items()
+                        for block_id, circuit in (
+                            controller.track_circuits.items()
+                        )
                     },
                     occupied_blocks=frozenset(
                         key for key in readback.occupied_blocks

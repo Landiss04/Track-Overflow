@@ -149,12 +149,14 @@ class TrackModel:
         self._adopt(load_layout(self._line_paths.values()))
         self._restart()
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Protocol
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def step(self, dt: float, inputs: TrackModelInputs) -> TrackModelOutputs:
-        """Advance one tick. Rejects invalid input before changing state."""
+        """Advance one tick. Rejects invalid input before changing
+        state.
+        """
         self._validate(dt, inputs)
         self._elapsed_s += dt
         self._sim_time_s = inputs.sim_time_s
@@ -266,9 +268,10 @@ class TrackModel:
     def load_layout_file(self, path: str) -> str:
         """Load a layout file; return the line it describes.
 
-        The file replaces the loaded line of the same name, or adds a new
-        line. The module then restarts: no trains, devices at rest. A file
-        that cannot be loaded raises ``LayoutError`` and changes nothing.
+        The file replaces the loaded line of the same name, or adds a
+        new line. The module then restarts: no trains, devices at rest.
+        A file that cannot be loaded raises ``LayoutError`` and changes
+        nothing.
         """
         line = line_of_file(path)
         line_paths = {**self._line_paths, line: path}
@@ -284,9 +287,9 @@ class TrackModel:
         self._restart()
         return line
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Devices and failures
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _apply_commands(self, commands: TrackControllerCommands) -> None:
         # Store commands. Commanded speed and authority are replaced
@@ -359,9 +362,9 @@ class TrackModel:
             )
             self._track_temp_c[section_id] = temp + (target - temp) * share
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Trains
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _move_trains(self, reports: Mapping[str, TrainReport]) -> None:
         # Place, advance or drop each train from its Train Model report.
@@ -391,7 +394,8 @@ class TrackModel:
             train.actual_speed_mps = report.actual_speed_mps
             if report.block_id != train.block_id:
                 # Stale report from the block this train just left: the
-                # Train Model has not seen the new Track Info yet. It has
+                # Train Model has not seen the new Track Info yet. It
+                # has
                 # moved on in the old block, so the carry grows with it.
                 train.carry_m = self._carry_into(
                     train, report.offset_m + train.left_carry_m
@@ -443,7 +447,8 @@ class TrackModel:
         return offset_in_left_m - self._blocks[train.left_block_id].length_m
 
     def _behind(self, block_id: str, ahead: str) -> str | None:
-        # The block beyond block_id on the side away from ahead, following
+        # The block beyond block_id on the side away from ahead,
+        # following
         # the switches as set; YARD where the rails lead into the yard,
         # None at a dead end.
         beyond = self._layout.next_block(block_id, ahead, self._switches)
@@ -451,15 +456,17 @@ class TrackModel:
             return YARD
         return None if beyond == block_id else beyond
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Stations
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _sell_tickets(self, dt: float) -> dict[str, int]:
-        # Each station rolls for one new ticket per tick, with the chance
+        # Each station rolls for one new ticket per tick, with the
+        # chance
         # that gives tickets_per_minute whatever the tick length (TM-1):
         # 0.02 at the 0.1 s system tick for the default 12 a minute.
-        # Returns the tickets sold this tick by station. No running total
+        # Returns the tickets sold this tick by station. No running
+        # total
         # is kept.
         chance = min(1.0, self.config.tickets_per_minute * dt / 60.0)
         sales: dict[str, int] = {}
@@ -480,12 +487,13 @@ class TrackModel:
         self._waiting[station] -= boarded
         return boarded
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Outputs
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _track_signal(self, block_id: str) -> TrackSignal:
-        # What a block's track circuit carries, per block. A dead circuit
+        # What a block's track circuit carries, per block. A dead
+        # circuit
         # carries no speed and no authority, and so does a block not
         # commanded on this tick: stop.
         if self._circuit_dead(block_id):
@@ -519,7 +527,8 @@ class TrackModel:
         # The light ahead of a train, every tick (TM-2, B1): walk the
         # rails ahead of it its way, with the switches as set, to the
         # first switch it comes onto from the point's fixed side, where
-        # the light faces it. None when it reaches the yard or a dead end
+        # the light faces it. None when it reaches the yard or a dead
+        # end
         # first, or has gone round the whole line.
         here, came_from = train.block_id, train.previous_block_id
         for _ in range(len(self._blocks)):
@@ -559,9 +568,9 @@ class TrackModel:
             tickets_sold_now=dict(self._last_sales),
         )
 
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
     # Validation and setup
-    # ------------------------------------------------------------------ #
+    # ---------------------------------------------------------------- #
 
     def _validate(self, dt: float, inputs: TrackModelInputs) -> None:
         # Reject the whole tick before any state changes.

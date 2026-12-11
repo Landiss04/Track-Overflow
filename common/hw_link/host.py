@@ -1,4 +1,5 @@
-"""Host hardware-module processes: existing windows plus a USB Pi relay."""
+"""Host hardware-module processes: existing windows plus a USB Pi relay.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import sys
 import os
 from datetime import datetime, timezone
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -16,14 +18,46 @@ from PySide6.QtCore import QTimer, QStandardPaths
 from PySide6.QtGui import QGuiApplication
 from utils.module_link import ModuleLink
 from utils.module_window import keep_windows_open
+from utils.starter_programs import approved_checksum, starter_program
 from . import protocol as p
 from .cores import ROOT
 from .relay import HardwareRelay
 from .transport import ByteTransport, ProcessTransport, SerialTransport
 
 
+_WAYSIDES = [
+    (line, number) for line in ("Green", "Red") for number in (1, 2, 3)
+]
+
+
+def _starters(only: str | None) -> list[tuple[str, int]]:
+    """Return the (line, number) of the starter waysides to load.
+
+    Args:
+        only: Comma separated wayside names such as ``Red-1,Red-3``, or
+        None
+            for all six.
+
+    Raises:
+        ValueError: If a name is not one of the six waysides.
+    """
+    if only is None:
+        return list(_WAYSIDES)
+    wanted = [name for name in only.split(",") if name]
+    known = {f"{line}-{number}" for line, number in _WAYSIDES}
+    unknown = [name for name in wanted if name not in known]
+    if unknown:
+        raise ValueError(f"--waysides: not a wayside: {', '.join(unknown)}")
+    return [
+        (line, number) for line, number in _WAYSIDES
+        if f"{line}-{number}" in wanted
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Run one host relay; simulated agents require an explicit test option."""
+    """Run one host relay; simulated agents require an explicit test
+    option.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--as", dest="module", choices=p.MODULES, required=True
@@ -36,6 +70,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--load-starters", action="store_true")
     parser.add_argument(
+        "--waysides",
+        help="with --load-starters, only these waysides, comma separated "
+        "(Green-1 to Red-3); the hardware controller loads only the ones "
+        "it drives. Without it, all six.",
+    )
+    parser.add_argument(
         "--pi-log", type=Path, help="durable host recovery trace"
     )
     parser.add_argument("--engineer-gains", type=float, nargs=2)
@@ -44,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("drop-after", "reboot-at-tick"):
         parser.add_argument("--pi-" + flag, type=int)
     options = parser.parse_args(argv)
+    try:
+        starters = _starters(options.waysides)
+    except ValueError as error:
+        parser.error(str(error))
     if not options.test_pi and any(
         getattr(options, "pi_" + key.replace("-", "_"))
         for key in ("delay-ms", "jitter-ms", "drop-after", "reboot-at-tick")
@@ -97,7 +141,19 @@ def main(argv: list[str] | None = None) -> int:
             relay = make_relay(application)
             remote = RemoteTrackController(relay)
             state = TrackControllerState(controller=remote)
-            relay.viewChanged.connect(lambda _view: state.refresh())
+
+            def refresh_on_view(view: dict[str, Any]) -> None:
+                # A VIEW sent a wayside at a time redraws with its last
+                # part.
+                index, count = view.get("part", (0, 1))
+                if index == count - 1:
+                    # EXPERIMENT (hw_pi_test only): time the window
+                    # redraw.
+                    began = time.perf_counter()
+                    state.refresh()
+                    relay.view_refresh_s = time.perf_counter() - began
+
+            relay.viewChanged.connect(refresh_on_view)
             return state
 
         source = ROOT / "TrackCtrlHw" / "ui" / "app.py"
@@ -174,16 +230,16 @@ def main(argv: list[str] | None = None) -> int:
         if options.module == "track-controller-hw" and options.load_starters:
             from track_ctrl_hw.territory import load_territory_file
 
-            for file in sorted(
-                (ROOT / "TrackCtrlHw/data/waysides").glob(
-                    "red_*_integration_test.json"
+            for line, number in starters:
+                territory = load_territory_file(
+                    ROOT / "TrackCtrlHw/data/waysides"
+                    / f"{line.lower()}_wayside_{number}"
+                    "_integration_test.json"
                 )
-            ):
-                territory = load_territory_file(file)
                 remote.load_territory(territory)
-                program = ROOT / "TrackCtrlHw/data/plc" / (file.stem + ".plc")
                 remote.load_program(
-                    territory.wayside_id, program.read_text(), program.name
+                    territory.wayside_id, *starter_program(line, number),
+                    approved_checksum(line, number),
                 )
         if options.module == "train-controller-hw" and options.engineer_gains:
             relay.call_action(

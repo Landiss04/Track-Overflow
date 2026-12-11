@@ -152,6 +152,7 @@ def goes_wrong_way(line: str, route: Sequence[str]) -> bool:
     wrong = WRONG_WAY.get(line, frozenset()) if PASSING_SIDINGS else ()
     return any(step in wrong for step in zip(route, route[1:]))
 
+
 #: The most trains let into a loop through a two-way zone, by (line,
 #: zone name), where fewer than the loop holds. Green 77 (section N and
 #: the loop 86 to 100): 4 (Landis 2026-11-12), so the Green Track
@@ -473,9 +474,9 @@ class AutoDispatcher:
 
     def hold_at(self, train_id: str) -> str | None:
         """The block a run's authority stops at for now, or None: where
-        it waits round a loop to come back into a zone, short of a zone it
-        may not enter yet, or short of the zone after the next one, which
-        it has not claimed yet."""
+        it waits round a loop to come back into a zone, short of a zone
+        it may not enter yet, or short of the zone after the next one,
+        which it has not claimed yet."""
         progress = self.progress.get(train_id)
         if (progress is None or progress.wait < 0
                 or progress.status not in (HELD, IN_YARD, EN_ROUTE, TO_YARD)):
@@ -561,11 +562,13 @@ class AutoDispatcher:
             return max(progress.at, progress.wait)
         return -1
 
-    # -- Two-way zones --------------------------------------------------
+    # -- Two-way zones
+    # --------------------------------------------------
 
     def _held_spans(self, plan: RunPlan,
                     zone: str) -> list[tuple[str, int, int]]:
-        """The passes through a zone a run is on, or has been sent on."""
+        """The passes through a zone a run is on, or has been sent
+        on."""
         progress = self.progress[plan.train_id]
         if progress.status in (QUEUED, DONE):
             return []
@@ -655,8 +658,8 @@ class AutoDispatcher:
         left for the run: as many trains as it holds, a block apart, are
         on it or in the zone heading onto it. Without the room a train
         would stand in the zone, holding it, while the trains it waits
-        for wait for the zone: Red's sidings beside 28 to 32 and 39 to 43
-        and the main line beside them fill up both ways at once."""
+        for wait for the zone: Red's sidings beside 28 to 32 and 39 to
+        43 and the main line beside them fill up both ways at once."""
         stretch = self._stretch_after(plan, span)
         if not stretch:
             return False
@@ -801,14 +804,15 @@ class AutoDispatcher:
         through earlier it makes from the end of the loop it turned
         round, held there until the zone is free. A blocked pass holds
         it short of the zone (``_wait_before``). None: it may not move.
-        A pass it has been sent into already (up to ``sent``) is its own,
-        until a train waits round a loop to come back into the zone the
-        other way while it is not in the zone yet: it then gives the pass
-        up and waits short of the zone, wherever it was sent from, if it
-        can still stop there (``_gives_up``). (The
-        Green Track Controller's loop guard holds a train coming to
-        13..28 while the loop 12..1 drains, and sets the way out;
-        keeping the pass deadlocked them, 2026-11-12.)
+        A pass it has been sent into already (up to ``sent``) is its
+        own, until a train waits round a loop to come back into the zone
+        the
+        other way while it is not in the zone yet: it then gives the
+        pass up and waits short of the zone, wherever it was sent from,
+        if it can still stop there (``_gives_up``). (The Green Track
+        Controller's loop guard holds a train coming to 13..28 while the
+        loop 12..1 drains, and sets the way out; keeping the pass
+        deadlocked them, 2026-11-12.)
         """
         claimed = False
         for span in self._spans[plan.train_id]:
@@ -840,11 +844,11 @@ class AutoDispatcher:
 
     def _release(self, plan: RunPlan, progress: Progress,
                  leg: int) -> tuple[Progress, Action | None]:
-        """Send a run on its next leg as far as it may go now (``_reach``),
-        or hold it. Its order is the whole leg, so it is routed the way
-        its plan goes; a wait short of the leg's end limits its
-        authority (``hold_at``). A run already sent on this leg gets no
-        new order."""
+        """Send a run on its next leg as far as it may go now
+        (``_reach``), or hold it. Its order is the whole leg, so it is
+        routed the way its plan goes; a wait short of the leg's end
+        limits its authority (``hold_at``). A run already sent on this
+        leg gets no new order."""
         target = self._leg_target(plan, leg)
         if target is None:
             new, act = _next_leg(plan, leg)
@@ -867,7 +871,8 @@ class AutoDispatcher:
             new = replace(new, status=HELD)
         return new, None if ordered else order
 
-    # -- Each run's step ------------------------------------------------
+    # -- Each run's step
+    # ------------------------------------------------
 
     def _advance(self, plan: RunPlan, progress: Progress,
                  world: World) -> tuple[Progress, list[Action]]:

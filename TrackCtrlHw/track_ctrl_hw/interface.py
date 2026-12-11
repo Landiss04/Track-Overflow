@@ -6,10 +6,12 @@ and translates other modules' types into these and back. No other
 module's struct layout appears here, and ``common/interfaces.py`` is
 not imported (decision D008).
 
-The module is one line's set of wayside controllers: the hardware
-Track Controller runs every wayside of its line, the software one the
-other line. Each wayside governs a territory loaded from a database
-file. Everything the module exchanges is keyed by block, because a
+The module is the wayside controllers of the Green and Red Lines. The
+software Track Controller runs the same ones on the same inputs, and the
+harness takes each wayside's output from the variant it is assigned to;
+neither knows which, and they never talk to each other. Each wayside
+governs a territory loaded from a database file. Everything the module
+exchanges is keyed by block, because a
 wayside knows the blocks it governs, never the trains on them. Nor does
 it know failures: a broken rail, a dead track circuit or a power
 failure reaches it only as an occupied block, and it reports that block
@@ -93,7 +95,8 @@ class Block:
     key: BlockKey
     length_m: float
     speed_limit_mps: float
-    # Declared adjacent blocks, including read-only occupancy across waysides.
+    # Declared adjacent blocks, including read-only occupancy across
+    # waysides.
     next_blocks: tuple[str, ...] = ()
 
 
@@ -154,7 +157,8 @@ class CtcInputs:
     # Blocks the dispatcher has closed, the full set every tick. A block
     # not listed is open.
     closed_blocks: frozenset[BlockRef] = frozenset()
-    # Positions the dispatcher commands, by the switch's block. Sent only
+    # Positions the dispatcher commands, by the switch's block. Sent
+    # only
     # while the dispatcher is in maintenance mode, and withdrawn when it
     # ends. They go to the PLC program, which decides whether to obey.
     switch_commands: Mapping[BlockRef, SwitchPosition] = field(
@@ -182,7 +186,8 @@ class TrackModelInputs:
     )
     # Actual crossing state: True while lights flash and gates are down.
     crossings_active: Mapping[BlockKey, bool] = field(default_factory=dict)
-    # Aspect each signal lamp is actually showing, by the signal's block.
+    # Aspect each signal lamp is actually showing, by the signal's
+    # block.
     signal_aspects: Mapping[BlockKey, SignalAspect] = field(
         default_factory=dict
     )
@@ -257,6 +262,9 @@ class CtcReport:
     blocks: Mapping[BlockKey, BlockReport] = field(default_factory=dict)
     # Why it is not ready, or "" when it is.
     reason: str = ""
+    # The loaded PLC program's checksum, or "" without one. The harness
+    # compares it with the SW variant's; the CTC Office never sees it.
+    program: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,8 +304,6 @@ class ProgramInfo:
     checksum: str
     boolean_count: int
     statement_count: int
-    # Compiler warnings; a program with errors is never loaded.
-    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,12 +374,18 @@ class WaysideSnapshot:
     vital: VitalInfo | None = None
     # Outputs the vital block changed on the last scan, ``NAME 1->0``.
     overrides: tuple[str, ...] = ()
+    # Switches the programmer holds by hand, in maintenance only.
+    hand_switches: Mapping[BlockKey, SwitchPosition] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class TrackControllerSnapshot:
     """Full observable state of the module, for the UI."""
 
+    # The lines of the loaded waysides, ``Green and Red``; None before
+    # any.
     line: str | None
     waysides: tuple[WaysideSnapshot, ...]
     # Simulation time of the last tick; None before the first.
@@ -383,6 +395,8 @@ class TrackControllerSnapshot:
     # if not, what is missing, one line per cause.
     ready: bool
     not_ready: tuple[str, ...]
+    # Whether the CTC Office commands any switch: maintenance mode.
+    maintenance: bool = False
 
 
 # ------------------------------------------------------------------ #
@@ -390,12 +404,13 @@ class TrackControllerSnapshot:
 # ------------------------------------------------------------------ #
 
 class TrackController(Protocol):
-    """One line's wayside controllers, stepped by the harness.
+    """Every line's wayside controllers, stepped by the harness.
 
     Constructed with no arguments, and not ready; waysides are added by
     loading their databases from the Track Controller UI. A wayside is
     ready once a PLC program is loaded on it and running. While any
-    wayside is not ready, every wayside holds its fail-safe outputs.
+    wayside is not ready, every wayside of its line holds its fail-safe
+    outputs.
     """
 
     def step(
@@ -420,18 +435,31 @@ class TrackController(Protocol):
         ...
 
     def load_program(
-        self, wayside_id: str, source: str, file_name: str
+        self, wayside_id: str, source: str, file_name: str,
+        checksum: str | None = None,
     ) -> ProgramInfo:
         """Replace a wayside's PLC program.
 
         The new program takes effect at the next scan. Until then every
         signal of that wayside shows red and every track circuit sends
-        speed 0, authority 0.
+        speed 0, authority 0. A program with an error or a warning is
+        refused, and nothing changes. So is one whose SHA-256 is not
+        ``checksum``, when given (whole or its first 12 or more hex
+        digits): it did not arrive as sent.
         """
+        ...
+
+    def set_switch(
+        self, wayside_id: str, switch_id: str,
+        position: SwitchPosition | None,
+    ) -> None:
+        """Hold one switch by hand, or with ``None`` release it. Only in
+        maintenance, whose end releases them all."""
         ...
 
     # Test UI only. The central harness never calls it.
 
     def reset(self) -> None:
-        """Return every wayside to its state just after loading."""
+        """Return every wayside to its state just after its database was
+        loaded: with no program."""
         ...

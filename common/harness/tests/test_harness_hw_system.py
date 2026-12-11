@@ -1,4 +1,6 @@
-"""Real seven-module processes with two explicitly simulated Pi processes."""
+"""Real seven-module processes with two explicitly simulated Pi
+processes.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +9,7 @@ import re
 
 import pytest
 
+from common.harness.tests.test_harness_red_loop import assert_routed
 from common.harness.tests.test_harness_system import wait_until
 from common.harness.core import Harness
 from common.harness.edges import SystemEdges
@@ -24,6 +27,7 @@ from utils.event_log import EventLog
 
 
 def run_hw_system(log_path, fault_module=None, fault_options=()):
+    """Run the hardware-backed harness scenario."""
     options = {
         CTC_OFFICE: [
             "--run-on-ready",
@@ -60,7 +64,8 @@ def run_hw_system(log_path, fault_module=None, fault_options=()):
     final = {}
     stopped = set()
     with EventLog(log_path) as log:
-        harness = Harness(system_specs(options), log, SystemEdges())
+        edges = SystemEdges()
+        harness = Harness(system_specs(options), log, edges)
         harness.eventLogged.connect(
             lambda source, event, detail: events.append(
                 (source, event, detail)
@@ -87,12 +92,7 @@ def run_hw_system(log_path, fault_module=None, fault_options=()):
                         and (feed["door_left_open"] or feed["door_right_open"])
                     ):
                         stopped.add(train_id)
-            assert "R1" not in outputs.get(TRAIN_CONTROLLER_SW, {}).get(
-                "trains", {}
-            )
-            assert "G1" not in outputs.get(TRAIN_CONTROLLER_HW, {}).get(
-                "trains", {}
-            )
+            assert_routed(edges.roster, outputs)
             final.update(outputs)
 
         harness.tickCompleted.connect(on_tick)
@@ -109,6 +109,7 @@ def run_hw_system(log_path, fault_module=None, fault_options=()):
 
 
 def test_all_seven_real_modules_with_explicit_simulated_pis(tmp_path, capfd):
+    """Check all seven real modules with explicit simulated pis."""
     events, blocks, exits, _ = run_hw_system(tmp_path / "events.csv")
     assert blocks == {
         "G1": ["63", "64", "65"],
@@ -131,6 +132,7 @@ def test_all_seven_real_modules_with_explicit_simulated_pis(tmp_path, capfd):
 
 @pytest.mark.parametrize("fault", ["--pi-reboot-at-tick", "--pi-drop-after"])
 def test_pi_loss_holds_then_recovers_pending_step(tmp_path, capfd, fault):
+    """Check Pi loss holds then recovers pending step."""
     events, blocks, exits, _ = run_hw_system(
         tmp_path / "events.csv",
         TRACK_CONTROLLER_HW,
@@ -156,7 +158,8 @@ def test_pi_loss_holds_then_recovers_pending_step(tmp_path, capfd, fault):
         assert event in trail
     agent_log = (tmp_path / "track-pi.agent.log").read_text()
     # The resent tick 20 was answered from the cache, not run again. The
-    # journal may since have moved onto a checkpoint and no longer hold it.
+    # journal may since have moved onto a checkpoint and no longer hold
+    # it.
     assert re.search(r"CACHE_HIT \('STEP', \d+, 20\)", agent_log)
     records = [
         json.loads(line)

@@ -10,7 +10,12 @@ waits for its assigned USB Pi by default. ``--pi-config PATH`` selects
 independent Boolean simulation toggles for tests; true uses the process
 simulator. ``--test-pi`` overrides both, and ``--track-controller-pi``
 or ``--train-controller-pi`` overrides that module's choice. No config
-is loaded automatically. The clock starts paused (D017).
+is loaded automatically.
+
+Both Track Controllers run both lines. ``--wayside-config PATH`` says
+which of the two drives each wayside (``wayside_mask``); without it the
+SW drives the Green Line and the HW the Red. The clock starts paused
+(D017).
 In a window run the dispatcher presses Run
 in the CTC Office's window (R83). A headless run, which has no window
 to press it in, has the CTC Office press Run as soon as it is ready
@@ -19,14 +24,14 @@ CTC Office has no window. ``--auto-run`` does the same in a window
 run, for tests and demonstrations only.
 
 People start the run, as in the system itself. One loads a PLC program
-on every wayside in the Track Controller's window (R44): RUN then
-COMMIT on each, or Load starters. ``--load-starters`` commits the
-starter programs at launch instead. The dispatcher dispatches a train
-from the yard in the CTC Office's window; ``--dispatch
-TRAIN:LINE:BLOCK`` gives that dispatch for a demonstration, once the
-line is ready. And the train moves once an engineer sets its gains in
-the Train Controller's console (D024). ``--stubs-only`` runs a stub for
-every module instead, as in Phase 0.
+on every wayside in the Track Controller's window (R44): RUN then COMMIT
+on each, the file from ``programs/``. ``--load-starters`` commits those
+programs at launch instead. The dispatcher dispatches a train from the
+yard in the CTC Office's window; ``--dispatch TRAIN:LINE:BLOCK`` gives
+that dispatch for a demonstration, once the line is ready. And the train
+moves once an engineer sets its gains in the Train Controller's console
+(D024). ``--stubs-only`` runs a stub for every module instead, as in
+Phase 0.
 
 The CSV goes to ``--log-dir``, defaulting to the user's application
 data folder (``TrackOverflow/logs``), never the installation.
@@ -37,6 +42,7 @@ from __future__ import annotations
 __all__ = ["APPLICATION_NAME", "main"]
 
 import argparse
+import os
 import signal
 import sys
 from collections.abc import Sequence
@@ -64,6 +70,11 @@ from common.harness.pi_config import (
     resolve_pi_modes,
 )
 from common.harness.supervisor import HarnessStartError
+from common.harness.wayside_mask import (
+    DEFAULT_ASSIGNMENT,
+    driven_by,
+    load_assignment,
+)
 from utils.event_log import EventLog
 
 APPLICATION_NAME = "TrackOverflow"
@@ -120,6 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             except RuntimeError as error:
                 print(str(error), file=sys.stderr)
                 return EXIT_FAILED
+            _check_rendering()
         print(f"Event log: {log.path}", flush=True)
         try:
             harness.start()
@@ -180,6 +192,13 @@ def _specs(
     if _presses_run(options):
         ctc_options += ["--run-delay-s", str(AUTO_RUN_DELAY_S)]
     wayside_options = ["--load-starters"] if options.load_starters else []
+    # The hardware controller loads only the waysides it drives.
+    hw_options = list(wayside_options)
+    if options.load_starters:
+        hw_options += [
+            "--waysides",
+            ",".join(driven_by(options.assignment, TRACK_CONTROLLER_HW)),
+        ]
     for order in options.dispatch:
         ctc_options += ["--dispatch", order]
     if options.schedule is not None:
@@ -188,7 +207,7 @@ def _specs(
     module_options = {
         CTC_OFFICE: ctc_options,
         TRACK_CONTROLLER_SW: wayside_options,
-        TRACK_CONTROLLER_HW: list(wayside_options),
+        TRACK_CONTROLLER_HW: hw_options,
         TRAIN_CONTROLLER_HW: [],
         TRAIN_CONTROLLER_SW: [],
     }
@@ -201,7 +220,28 @@ def _specs(
         if mode != "physical":
             module_options[name] += ["--test-pi", mode]
     specs = system_specs(module_options, wired=wired)
-    return specs, SystemEdges(wired=wired)
+    return specs, SystemEdges(
+        wired=wired, assignment=options.assignment
+    )
+
+
+def _check_rendering() -> None:
+    """Warn about CPU rendering, and tell every module to draw less.
+
+    The modules start after this, so they inherit the flag.
+    """
+    from utils.render_check import LOW_FRAME_RATE_ENV, detect
+
+    reason, summary = detect()
+    print(f"Rendering: {summary}", flush=True)
+    if reason is not None:
+        os.environ[LOW_FRAME_RATE_ENV] = "1"
+        print(
+            f"WARNING: software rendering ({reason}). It cannot hold 10x:"
+            " the Train Model's redraw rate is lowered. Use a GPU.",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 class _StatusLine:
@@ -322,6 +362,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "physical Pi; loaded only when explicitly supplied",
     )
     parser.add_argument(
+        "--wayside-config", type=Path, metavar="PATH",
+        help="JSON file naming, for every wayside of both lines, the Track "
+        "Controller that drives it, SW or HW, for the whole run "
+        "(config/waysides.json; default: SW the Green Line, HW the Red)",
+    )
+    parser.add_argument(
         "--test-pi", choices=("process", "pty"),
         help="tests/development only: simulate both Pis, overriding "
         "--pi-config",
@@ -343,6 +389,10 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     options = parser.parse_args(argv)
     try:
+        options.assignment = (
+            DEFAULT_ASSIGNMENT if options.wayside_config is None
+            else load_assignment(options.wayside_config)
+        )
         config = (
             load_pi_config(options.pi_config)
             if options.pi_config is not None else {}

@@ -71,7 +71,8 @@ def test_switch_text_parses(
 
 
 def test_unreadable_switch_text_is_rejected() -> None:
-    """Check that an unknown switch string raises instead of guessing."""
+    """Check that an unknown switch string raises instead of guessing.
+    """
     with pytest.raises(LayoutError):
         _parse_switch_text("13 or 14")
 
@@ -109,7 +110,8 @@ def test_next_block_follows_the_given_switch_position(
 
 
 def test_trailing_move_leaves_by_the_fixed_side(layout: Layout) -> None:
-    """Check that a train entering the points from a leg goes straight."""
+    """Check that a train entering the points from a leg goes straight.
+    """
     for states in (NORMAL, REVERSE):
         assert layout.next_block(
             "BLUE A-5", "BLUE C-11", states) == "BLUE A-4"
@@ -127,7 +129,8 @@ def test_dead_end_stays_put(layout: Layout) -> None:
 
 
 def test_signals_stand_before_each_switch(layout: Layout) -> None:
-    """Check signal placement on the fixed side of every switch point."""
+    """Check signal placement on the fixed side of every switch point.
+    """
     assert "BLUE A-5" in layout.signal_block_ids
     assert "GREEN D-13" in layout.signal_block_ids
     assert len(layout.signal_block_ids) == len(layout.switches)

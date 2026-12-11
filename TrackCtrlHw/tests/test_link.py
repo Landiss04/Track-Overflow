@@ -35,6 +35,7 @@ def _wait(app: QCoreApplication, done, seconds: float = 5.0) -> bool:
 
 
 class Link(unittest.TestCase):
+    """Exercise link."""
     app: QCoreApplication
 
     @classmethod
@@ -60,12 +61,14 @@ class Link(unittest.TestCase):
             self.server.stdout.close()
 
     def connect(self) -> TestLinkClient:
+        """Establish the test connection."""
         client = TestLinkClient(self.name)
         self.clients.append(client)
         self.assertTrue(_wait(self.app, lambda: client.connected))
         return client
 
     def test_remote_outputs_equal_local_ones(self) -> None:
+        """Check remote outputs equal local ones."""
         client = self.connect()
         self.assertEqual(client.line, "Green")
         self.assertEqual([t.wayside_id for t in client.territories], ["1"])
@@ -83,6 +86,7 @@ class Link(unittest.TestCase):
                                  local.step(0.1, sent))
 
     def test_rejections_come_back_typed(self) -> None:
+        """Check rejections come back typed."""
         client = self.connect()
         local = loaded(1)
         with self.assertRaises(InvalidTimeStepError):
@@ -96,6 +100,7 @@ class Link(unittest.TestCase):
         self.assertEqual(len(client.step(0.1, inputs(local)).ctc_reports), 1)
 
     def test_one_test_ui_at_a_time(self) -> None:
+        """Check one test UI at a time."""
         first = self.connect()
         second = TestLinkClient(self.name)
         self.clients.append(second)
@@ -106,6 +111,7 @@ class Link(unittest.TestCase):
                          1)
 
     def test_reset(self) -> None:
+        """Check reset."""
         client = self.connect()
         local = loaded(1)
         client.step(0.1, inputs(local, occupied=["1"]))
@@ -116,6 +122,7 @@ class Link(unittest.TestCase):
                          {"normal"})
 
     def test_bad_lines_get_errors_and_do_not_block_good_ones(self) -> None:
+        """Check bad lines get errors and do not block good ones."""
         socket = QLocalSocket()
         socket.connectToServer(self.name)
         self.assertTrue(socket.waitForConnected(2000))

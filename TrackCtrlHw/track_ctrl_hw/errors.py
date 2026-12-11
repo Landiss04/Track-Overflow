@@ -31,7 +31,8 @@ class PlcError(TrackControllerError):
 
 
 class InvalidTimeStepError(TrackControllerError):
-    """``step`` was given a time step that is not finite and positive."""
+    """``step`` was given a time step that is not finite and positive.
+    """
 
 
 class InvalidInputError(TrackControllerError):

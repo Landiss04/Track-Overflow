@@ -118,7 +118,7 @@ def _approach(value: float, target: float, max_step: float) -> float:
 class TrainControllerState(QObject):
     """Everything the cab view displays, and every driver action."""
 
-    snapshotChanged = Signal()
+    snapshotChanged = Signal()  # noqa: N815
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -267,7 +267,8 @@ class TrainControllerState(QObject):
         return None
 
     def platform_side(self) -> str:
-        """Side the doors open at the next station: LEFT, RIGHT or ''."""
+        """Side the doors open at the next station: LEFT, RIGHT or ''.
+        """
         # The beacon for the seeded station reports a left platform.
         return "LEFT" if self.next_station() is not None else ""
 
@@ -281,7 +282,8 @@ class TrainControllerState(QObject):
 
     @Property("QVariantMap", notify=snapshotChanged)
     def snapshot(self) -> dict[str, Any]:
-        """Every display value, in frontend units, rebuilt per change."""
+        """Every display value, in frontend units, rebuilt per change.
+        """
         current_index = self.current_block_index
         current_block = self.route[current_index]
         next_block = (
@@ -372,7 +374,8 @@ class TrainControllerState(QObject):
                 state, note = "station", block.station_name
             else:
                 state, note = "clear", "CLEAR"
-            # Distances past the stop point are not useful to the driver.
+            # Distances past the stop point are not useful to the
+            # driver.
             show_distance = (
                 not is_current and block.kind is not BlockKind.CLOSED)
             distance_ft = (
@@ -413,7 +416,8 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot()
-    def useCtcTarget(self) -> None:
+    # pylint: disable-next=invalid-name
+    def useCtcTarget(self) -> None:  # noqa: N802
         """Adopt the CTC's commanded speed as the target."""
         if self.mode is not DriveMode.MANUAL:
             return
@@ -422,25 +426,29 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot(bool)
-    def setServiceBrake(self, engaged: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setServiceBrake(self, engaged: bool) -> None:  # noqa: N802
         """Engage or release the service brake."""
         self.service_brake = engaged
         self.snapshotChanged.emit()
 
     @Slot()
-    def pullEmergencyBrake(self) -> None:
+    # pylint: disable-next=invalid-name
+    def pullEmergencyBrake(self) -> None:  # noqa: N802
         """Latch the emergency brake. Only the office can release it."""
         self.emergency_brake = True
         self.snapshotChanged.emit()
 
     @Slot()
-    def simulateOfficeRelease(self) -> None:
+    # pylint: disable-next=invalid-name
+    def simulateOfficeRelease(self) -> None:  # noqa: N802
         """Test-only stand-in for the office releasing the e-brake."""
         self.emergency_brake = False
         self.snapshotChanged.emit()
 
     @Slot()
-    def toggleLeftDoor(self) -> None:
+    # pylint: disable-next=invalid-name
+    def toggleLeftDoor(self) -> None:  # noqa: N802
         """Open or close the left doors, if allowed."""
         if self.left_door_open:
             self.left_door_open = False
@@ -449,7 +457,8 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot()
-    def toggleRightDoor(self) -> None:
+    # pylint: disable-next=invalid-name
+    def toggleRightDoor(self) -> None:  # noqa: N802
         """Open or close the right doors, if allowed."""
         if self.right_door_open:
             self.right_door_open = False
@@ -475,19 +484,22 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot(bool)
-    def setCabinLight(self, on: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setCabinLight(self, on: bool) -> None:  # noqa: N802
         """Switch the cabin lights."""
         self.cabin_light = on
         self.snapshotChanged.emit()
 
     @Slot(bool)
-    def setHeadlight(self, on: bool) -> None:
+    # pylint: disable-next=invalid-name
+    def setHeadlight(self, on: bool) -> None:  # noqa: N802
         """Switch the headlights."""
         self.headlight = on
         self.snapshotChanged.emit()
 
     @Slot()
-    def announceAgain(self) -> None:
+    # pylint: disable-next=invalid-name
+    def announceAgain(self) -> None:  # noqa: N802
         """Replay the next-station announcement."""
         station = self.next_station()
         if station is None:
@@ -501,13 +513,15 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot(str)
-    def setMode(self, mode: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setMode(self, mode: str) -> None:  # noqa: N802
         """Switch between Manual and Automatic speed control."""
         self.mode = DriveMode(mode)
         self.snapshotChanged.emit()
 
     @Slot(str)
-    def setUser(self, role: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setUser(self, role: str) -> None:  # noqa: N802
         """Switch the console user between Driver and Engineer."""
         self.user_role = UserRole(role)
         self.snapshotChanged.emit()
@@ -517,7 +531,8 @@ class TrainControllerState(QObject):
     # ------------------------------------------------------------------
 
     @Slot(float)
-    def setGainStep(self, step: float) -> None:
+    # pylint: disable-next=invalid-name
+    def setGainStep(self, step: float) -> None:  # noqa: N802
         """Choose the increment used by the Kp and Ki steppers."""
         if self.user_role is not UserRole.ENGINEER:
             return
@@ -525,7 +540,8 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot(int)
-    def adjustKp(self, direction: int) -> None:
+    # pylint: disable-next=invalid-name
+    def adjustKp(self, direction: int) -> None:  # noqa: N802
         """Step the pending Kp up (+1) or down (-1)."""
         if self.user_role is not UserRole.ENGINEER:
             return
@@ -534,7 +550,8 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot(int)
-    def adjustKi(self, direction: int) -> None:
+    # pylint: disable-next=invalid-name
+    def adjustKi(self, direction: int) -> None:  # noqa: N802
         """Step the pending Ki up (+1) or down (-1)."""
         if self.user_role is not UserRole.ENGINEER:
             return
@@ -543,7 +560,8 @@ class TrainControllerState(QObject):
         self.snapshotChanged.emit()
 
     @Slot()
-    def applyGains(self) -> None:
+    # pylint: disable-next=invalid-name
+    def applyGains(self) -> None:  # noqa: N802
         """Put the pending Kp and Ki into use."""
         if self.user_role is not UserRole.ENGINEER:
             return

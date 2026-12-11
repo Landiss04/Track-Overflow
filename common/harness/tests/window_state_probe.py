@@ -66,8 +66,8 @@ def find_item(root: Any, name: str) -> QQuickItem | None:
 class _StandInHarness(QObject):
     """What the console reads of a harness, set by the probe."""
 
-    eventLogged = Signal(str, str, str)
-    tickCompleted = Signal(int, float)
+    eventLogged = Signal(str, str, str)  # noqa: N815
+    tickCompleted = Signal(int, float)  # noqa: N815
 
     def __init__(self) -> None:
         super().__init__()
@@ -85,6 +85,7 @@ class _StandInHarness(QObject):
 
     @property
     def module_statuses(self) -> tuple[dict[str, Any], ...]:
+        """Return the module status data presented to the test UI."""
         return tuple(
             {
                 "name": name,
@@ -96,9 +97,11 @@ class _StandInHarness(QObject):
         )
 
     def show_window(self, _module: str) -> bool:
+        """Handle the test UI request to open a module window."""
         return True
 
     def log(self, count: int, first: int) -> None:
+        """Record a message from the test UI."""
         for n in range(first, first + count):
             self.eventLogged.emit("harness", f"EVENT_{n}", f"detail {n}")
 
@@ -133,22 +136,28 @@ class WindowStateProbe(unittest.TestCase):
         self.assertEqual(self.warnings, [])
 
     def publish_output(self, module: str, values: dict[str, Any]) -> None:
-        """Publish immediately, without waiting for the output throttle."""
+        """Publish immediately, without waiting for the output throttle.
+        """
         self.harness.outputs[module] = values
         self.console.select_module(module)
         self.console._next_output_s = 0
         self.console.refresh()
         settle(0.05)
 
-    def test_output_refresh_keeps_scroll_selection_and_cursor_direction(self) -> None:
-        """A changing snapshot must leave the operator's reading state intact."""
+    def test_output_refresh_keeps_scroll_selection_and_cursor_direction(
+        self,
+    ) -> None:
+        """A changing snapshot must leave the operator's reading state
+        intact.
+        """
         module = NAMES[4]
         self.publish_output(module, {"tick": 0, "rows": list(range(300))})
         editor = find_item(self.root, "outputInspector")
         assert editor is not None
         editor.forceActiveFocus()
         # A backwards selection checks the active cursor end as well as
-        # the selected range. Scroll after selecting to inspect later rows.
+        # the selected range. Scroll after selecting to inspect later
+        # rows.
         editor.select(30, 20)
         selected = editor.property("selectedText")
         view = editor.parentItem()
@@ -162,7 +171,9 @@ class WindowStateProbe(unittest.TestCase):
         self.assertIn('"tick": 1', editor.property("text"))
 
     def test_shorter_output_clamps_selection_and_viewport(self) -> None:
-        """An output that shrinks stays scrollable and keeps a valid cursor."""
+        """An output that shrinks stays scrollable and keeps a valid
+        cursor.
+        """
         module = NAMES[4]
         self.publish_output(module, {"rows": list(range(300))})
         editor = find_item(self.root, "outputInspector")
@@ -178,8 +189,12 @@ class WindowStateProbe(unittest.TestCase):
         self.assertEqual(editor.property("selectedText"), "")
         self.assertEqual(view.property("contentY"), 0)
 
-    def test_switching_modules_clears_reading_state_even_for_identical_text(self) -> None:
-        """State belongs to the displayed module, even if its JSON is identical."""
+    def test_switching_modules_clears_reading_state_even_for_identical_text(
+        self,
+    ) -> None:
+        """State belongs to the displayed module, even if its JSON is
+        identical.
+        """
         values = {"rows": list(range(300))}
         self.publish_output(NAMES[4], values)
         editor = find_item(self.root, "outputInspector")
@@ -196,6 +211,7 @@ class WindowStateProbe(unittest.TestCase):
         self.assertEqual(view.property("contentY"), 0)
 
     def test_status_update_keeps_focus(self) -> None:
+        """Check status update keeps focus."""
         name = f"show-{NAMES[2]}"
         button = find_item(self.root, name)
         assert button is not None
@@ -221,6 +237,7 @@ class WindowStateProbe(unittest.TestCase):
         self.assertTrue(button.property("activeFocus"))
 
     def test_rollover_keeps_or_clears_the_selection(self) -> None:
+        """Check rollover keeps or clears the selection."""
         cap = console_module.MAX_EVENTS
         console_module.MAX_EVENTS = EVENT_CAP
         self.addCleanup(setattr, console_module, "MAX_EVENTS", cap)

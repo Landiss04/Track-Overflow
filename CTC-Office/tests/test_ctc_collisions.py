@@ -159,7 +159,9 @@ def _first_problem(seed: int, line: str) -> str | None:
 
 class CollisionTest(unittest.TestCase):
 
+    """Exercise collision."""
     def test_trains_never_collide_and_are_never_lost(self) -> None:
+        """Check trains never collide and are never lost."""
         for line in ("Green", "Red"):
             for seed in _SEEDS:
                 with self.subTest(line=line, seed=seed):

@@ -1,4 +1,5 @@
-"""Event-driven Qt serial, subprocess and Linux raw-pty byte transports."""
+"""Event-driven Qt serial, subprocess and Linux raw-pty byte transports.
+"""
 
 from __future__ import annotations
 
@@ -38,7 +39,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def matches_identity(info: Any, module: str) -> bool:
-    """COM names change; VID, PID and the module serial number do not."""
+    """COM names change; VID, PID and the module serial number do not.
+    """
     identity = IDENTITIES[module]
     return (
         info.hasVendorIdentifier()
@@ -49,13 +51,15 @@ def matches_identity(info: Any, module: str) -> bool:
     )
 
 
-def _grow_windows_rx_buffer(port: QSerialPort, size: int = 1 << 20) -> str | None:
+def _grow_windows_rx_buffer(port: QSerialPort,
+                            size: int = 1 << 20) -> str | None:
     """Ask usbser.sys for a larger receive buffer.
 
-    With the default small buffer, the Windows CDC-ACM driver silently drops
-    whole 512-byte USB packets when a large reply arrives faster than the app
-    reads it (measured: 20 KiB echoes lost data; with 1 MiB, none). Returns an
-    error message, or None on success or on non-Windows hosts.
+    With the default small buffer, the Windows CDC-ACM driver silently
+    drops whole 512-byte USB packets when a large reply arrives faster
+    than the app reads it (measured: 20 KiB echoes lost data; with 1
+    MiB, none). Returns an error message, or None on success or on
+    non-Windows hosts.
     """
     if sys.platform != "win32":
         return None
@@ -79,20 +83,25 @@ class ByteTransport(QObject):
     diagnostic = Signal(str)
 
     def start(self) -> None:
+        """Start the transport and register its receive callback."""
         raise NotImplementedError
 
     def write(self, data: bytes) -> None:
+        """Send the framed data over the transport."""
         raise NotImplementedError
 
     def close(self) -> None:
+        """Close the transport and release its resources."""
         raise NotImplementedError
 
 
 class SerialTransport(ByteTransport):
     """Production USB transport; wait for the assigned Pi identity."""
 
-    # Windows QSerialPort reads nothing more until readyRead returns, so a
-    # receiver that waits for a reply (call_action) must not run inside it.
+    # Windows QSerialPort reads nothing more until readyRead returns, so
+    # a
+    # receiver that waits for a reply (call_action) must not run inside
+    # it.
     _arrived = Signal(bytes)
 
     def __init__(self, module: str, parent: QObject | None = None) -> None:

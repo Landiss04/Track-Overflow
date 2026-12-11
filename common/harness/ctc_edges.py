@@ -33,7 +33,8 @@ from track_ctrl.interface import (
 def ctc_to_track_controller(
     outputs: CtcToTrackController,
 ) -> CtcInputs:
-    """Map the CTC Office's output for the Track Controller to its input.
+    """Map the CTC Office's output for the Track Controller to its
+    input.
 
     If two suggestions name the same block, which the CTC Office's
     one-train-per-block rule should prevent, the more restrictive speed

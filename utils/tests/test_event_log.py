@@ -23,10 +23,12 @@ class EventLogTest(unittest.TestCase):
         self.path = Path(self._folder.name) / "logs" / "events.csv"
 
     def read_rows(self) -> list[list[str]]:
+        """Read the recorded event rows from the log."""
         with self.path.open(newline="", encoding="utf-8") as log_file:
             return list(csv.reader(log_file))
 
     def test_header_then_rows_flushed_at_once(self) -> None:
+        """Check header then rows flushed at once."""
         with EventLog(self.path) as log:
             log.write(
                 sim_time_s=18000.1,
@@ -48,6 +50,7 @@ class EventLogTest(unittest.TestCase):
         datetime.fromisoformat(row["wall_time"])
 
     def test_time_of_day_wraps_at_midnight(self) -> None:
+        """Check time of day wraps at midnight."""
         with EventLog(self.path) as log:
             log.write(
                 sim_time_s=86400 + 3661.5,
@@ -58,6 +61,7 @@ class EventLogTest(unittest.TestCase):
         self.assertEqual(self.read_rows()[1][2], "01:01:01")
 
     def test_writes_after_close_are_ignored(self) -> None:
+        """Check writes after close are ignored."""
         log = EventLog(self.path)
         log.close()
         self.assertTrue(log.closed)
@@ -65,6 +69,7 @@ class EventLogTest(unittest.TestCase):
         self.assertEqual(len(self.read_rows()), 1)
 
     def test_file_name_carries_the_start_time(self) -> None:
+        """Check file name carries the start time."""
         name = log_file_name(datetime(2026, 10, 20, 3, 4, 5))
         self.assertEqual(name, "events-20261020-030405.csv")
 

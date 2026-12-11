@@ -242,6 +242,7 @@ class OverflowingNumberTest(_FaultTest):
         # 1e999 is valid JSON text but no finite number. Accepted, it
         # broke the next STEP to every module fed from it, unlogged,
         # and the clock went on showing RUNNING.
+        """Check infinite output is refused and names the module."""
         fake = self.run_.fakes[TRAIN_MODEL]
         fake.scripts[FAULT_TICK] = lambda step: (
             b'{"op":"OUTPUTS","id":%d,"tick":%d,"outputs":{"v":1e999}}\n'
@@ -260,6 +261,7 @@ class OverflowingNumberTest(_FaultTest):
 
     def test_huge_integer_output_is_refused(self) -> None:
         # Past the largest double: no consumer could use it as a number.
+        """Check huge integer output is refused."""
         fake = self.run_.fakes[TRAIN_MODEL]
         fake.scripts[FAULT_TICK] = lambda step: (
             b'{"op":"OUTPUTS","id":%d,"tick":%d,"outputs":{"v":%s}}\n'
@@ -283,6 +285,7 @@ class _InfiniteEdges(StubEdges):
         sim_time_s: float,
         outputs: Mapping[str, Mapping[str, Any]],
     ) -> dict[str, Any]:
+        """Apply the fixture fault to the consumer inputs."""
         inputs = super().inputs_for(consumer, tick, sim_time_s, outputs)
         if consumer == TRAIN_MODEL and tick == FAULT_TICK:
             return {**inputs, "speed": 1e308 * 10}
@@ -297,6 +300,7 @@ class UnencodableInputsTest(_FaultTest):
     def test_module_skips_the_tick_and_the_rest_step_on(self) -> None:
         # The infinity raised out of the tick's fan-out: the modules
         # after it got no STEP, and nothing was logged.
+        """Check module skips the tick and the rest step on."""
         self.run_.run()
         self.assertTrue(wait_until(
             lambda: FAULT_TICK + 2 in self.run_.completed
@@ -319,6 +323,7 @@ class InvalidUnicodeTest(_FaultTest):
     """Text that is not valid Unicode is refused, not choked on."""
 
     def script_last_reply(self, data: Callable[[int, int], bytes]) -> None:
+        """Install the scripted Track Model reply for the fault tick."""
         # The Track Model replies last, so its reply ends the tick.
         fake = self.run_.fakes[TRACK_MODEL]
         fake.scripts[FAULT_TICK] = lambda step: data(
@@ -331,6 +336,7 @@ class InvalidUnicodeTest(_FaultTest):
         # as Python's surrogateescape makes them. Accepted, the event
         # log could not write the reason, the tick never ended, and
         # the clock went on showing RUNNING.
+        """Check lone surrogate is refused and names the module."""
         self.script_last_reply(lambda request, tick: (
             b'{"op":"REJECTED","id":%d,"tick":%d,"reason":"bad \\udcff"}\n'
             % (request, tick)
@@ -343,6 +349,7 @@ class InvalidUnicodeTest(_FaultTest):
         self.assert_held_on(TRACK_MODEL)
 
     def test_bytes_that_are_not_utf8_name_the_module(self) -> None:
+        """Check bytes that are not UTF-8 name the module."""
         self.script_last_reply(lambda request, tick: (
             b'{"op":"OUTPUTS","id":%d,"tick":%d,"outputs":{"v":"\xff"}}\n'
             % (request, tick)
@@ -362,6 +369,7 @@ class FramingTest(_FaultTest):
         # Past the length limit, the whole read was thrown away and
         # the link closed: the reply after it was lost, and the module
         # was taken for gone.
+        """Check overlong line then reply in one write."""
         filler = b"x" * (MAX_LINE_BYTES + 1)
         self.run_.fakes[TRAIN_MODEL].scripts[FAULT_TICK] = lambda step: (
             filler + b"\n" + outputs_line(step, tick=step["tick"])
@@ -378,6 +386,7 @@ class FramingTest(_FaultTest):
         self.assertEqual(self.run_.find("REPLY_LATE"), [])
 
     def test_malformed_line_then_reply_in_one_write(self) -> None:
+        """Check malformed line then reply in one write."""
         self.run_.fakes[TRAIN_MODEL].scripts[FAULT_TICK] = lambda step: (
             b"{not json\n" + outputs_line(step, tick=step["tick"])
         )
@@ -392,11 +401,13 @@ class FramingTest(_FaultTest):
 
 
 class WrongTickTest(_FaultTest):
-    """A reply must carry both the request ID and the tick it answers."""
+    """A reply must carry both the request ID and the tick it answers.
+    """
 
     def test_reply_for_another_tick_is_not_taken(self) -> None:
         # The right request ID with the wrong tick was taken as the
         # tick's outputs.
+        """Check reply for another tick is not taken."""
         fake = self.run_.fakes[TRAIN_MODEL]
         fake.scripts[FAULT_TICK] = lambda step: encode(outputs_message(
             step["id"], step["tick"] + 7, {"bogus": True}
@@ -412,6 +423,7 @@ class WrongTickTest(_FaultTest):
         self.assert_held_on(TRAIN_MODEL)
 
     def test_correct_reply_after_a_wrong_one_ends_the_tick(self) -> None:
+        """Check correct reply after a wrong one ends the tick."""
         fake = self.run_.fakes[TRAIN_MODEL]
         fake.scripts[FAULT_TICK] = lambda step: encode(rejected_message(
             step["id"], step["tick"] - 1, "stale"
@@ -430,6 +442,7 @@ class StopWithTicksOwedTest(_FaultTest):
     """Ticks owed when the run ends are dropped, but are not a slip."""
 
     def test_stopping_logs_no_time_slipped(self) -> None:
+        """Check stopping logs no time slipped."""
         run = self.run_
         harness = run.harness
         # The Train Model holds tick FAULT_TICK's reply past the stop,
@@ -453,7 +466,8 @@ class StopWithTicksOwedTest(_FaultTest):
 
 
 class ReplyTimeoutRegressionTest(_FaultTest):
-    """What the reply timeout does, which a soft warning must not change.
+    """What the reply timeout does, which a soft warning must not
+    change.
 
     Only a reply missing past ``REPLY_TIMEOUT_S`` pauses the clock and
     names the module; the clock resumes when it comes, and no module
@@ -477,6 +491,8 @@ class ReplyTimeoutRegressionTest(_FaultTest):
     def test_slow_reply_inside_the_limit_neither_pauses_nor_names(
         self,
     ) -> None:
+        """Check slow reply inside the limit neither pauses nor names.
+        """
         run = self.run_
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 200
         run.run()
@@ -494,6 +510,7 @@ class ReplyTimeoutRegressionTest(_FaultTest):
         self.assert_every_module_stepped_every_tick()
 
     def test_reply_past_the_limit_pauses_names_then_resumes(self) -> None:
+        """Check reply past the limit pauses names then resumes."""
         run = self.run_
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 600
         run.run()
@@ -528,6 +545,7 @@ class ReplyTimeoutRegressionTest(_FaultTest):
         self.assert_every_module_stepped_every_tick()
 
     def test_every_late_module_is_named(self) -> None:
+        """Check every late module is named."""
         run = self.run_
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 600
         run.fakes[TRACK_MODEL].delay_ms[FAULT_TICK] = 700
@@ -552,6 +570,7 @@ class SlowReplyTest(_FaultTest):
     harness_options = {"reply_slow_s": 0.1}
 
     def test_slow_reply_is_named_and_the_clock_runs_on(self) -> None:
+        """Check slow reply is named and the clock runs on."""
         run = self.run_
         harness = run.harness
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 250
@@ -581,6 +600,7 @@ class SlowReplyTest(_FaultTest):
     def test_slow_replies_are_reported_at_most_once_an_interval(
         self,
     ) -> None:
+        """Check slow replies are reported at most once an interval."""
         run = self.run_
         for tick in range(FAULT_TICK, FAULT_TICK + 5):
             run.fakes[TRAIN_MODEL].delay_ms[tick] = 150
@@ -596,6 +616,7 @@ class SlowReplyTest(_FaultTest):
     def test_a_module_that_replies_is_no_longer_slow(self) -> None:
         # Both slow; the Train Model replies first while the Track
         # Model is still awaited.
+        """Check a module that replies is no longer slow."""
         run = self.run_
         harness = run.harness
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 200
@@ -616,6 +637,7 @@ class SlowReplyTest(_FaultTest):
         self.assertEqual(seen, [frozenset({TRACK_MODEL})])
 
     def test_a_late_module_is_slow_first_then_late(self) -> None:
+        """Check a late module is slow first then late."""
         run = self.run_
         harness = run.harness
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 600
@@ -647,6 +669,7 @@ class SlowReportIntervalTest(_FaultTest):
     harness_options = {"reply_slow_s": 0.05, "slow_report_interval_s": 0.4}
 
     def test_reports_repeat_with_what_was_held_back(self) -> None:
+        """Check reports repeat with what was held back."""
         run = self.run_
         for tick in range(FAULT_TICK, FAULT_TICK + 12):
             run.fakes[TRAIN_MODEL].delay_ms[tick] = 100
@@ -670,6 +693,7 @@ class SlowWarningOffTest(_FaultTest):
     harness_options = {"reply_slow_s": None}
 
     def test_no_warning_without_a_soft_limit(self) -> None:
+        """Check no warning without a soft limit."""
         run = self.run_
         run.fakes[TRAIN_MODEL].delay_ms[FAULT_TICK] = 250
         run.run()
@@ -679,6 +703,7 @@ class SlowWarningOffTest(_FaultTest):
         self.assertEqual(run.find("REPLY_SLOW"), [])
 
     def test_soft_limit_at_or_past_the_timeout_never_warns(self) -> None:
+        """Check soft limit at or past the timeout never warns."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         log = EventLog(Path(folder.name) / "events.csv")
@@ -706,6 +731,7 @@ class SlowModuleSlipTest(_FaultTest):
     SLOW_MS = 200
 
     def test_slip_drops_real_time_not_ticks(self) -> None:
+        """Check slip drops real time not ticks."""
         run = self.run_
         harness = run.harness
         for tick in self.SLOW_TICKS:
@@ -739,6 +765,7 @@ class SlowModuleSlipTest(_FaultTest):
                 )
 
     def test_a_slip_is_one_episode(self) -> None:
+        """Check a slip is one episode."""
         run = self.run_
         harness = run.harness
         # Short enough to see a slip end within the test.

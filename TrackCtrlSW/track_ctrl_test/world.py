@@ -103,7 +103,7 @@ class StandInWorld:
         self._topology: tuple[Any, ...] = ()
         self._next_train_number = 100
 
-    # --- topology ------------------------------------------------------
+    # --- topology -----------------------------------------------------
 
     def load_topology(self, controllers: Sequence[Mapping[str, Any]]) -> bool:
         """Learn the track from the controller's description of it.
@@ -128,6 +128,11 @@ class StandInWorld:
             )
             crossings.extend(BlockKey(line, b) for b in entry["crossings"])
             signals.extend(BlockKey(line, b) for b in entry["signals"])
+        # In track order, however the waysides divide the line: trains
+        # here
+        # run along the block numbers.
+        for keys in (*lines.values(), switches, crossings, signals):
+            keys.sort(key=lambda key: (key.line, int(key.block_id)))
 
         fingerprint = (
             tuple((line, tuple(keys)) for line, keys in lines.items()),
@@ -153,7 +158,8 @@ class StandInWorld:
             key: value for key, value in self.suggestions.items()
             if key in known
         }
-        # Like the real CTC Office, never above the block's posted limit:
+        # Like the real CTC Office, never above the block's posted
+        # limit:
         # keeping a speed under the limit is the CTC's, not the
         # wayside's (truth suggested-speed-under-block-limit).
         for key in known:
@@ -209,7 +215,7 @@ class StandInWorld:
             )
             self._next_train_number += 1
 
-    # --- the tick ------------------------------------------------------
+    # --- the tick -----------------------------------------------------
 
     def advance(self, dt_s: float) -> None:
         """Move every train on by ``dt_s`` simulated seconds."""
@@ -278,7 +284,7 @@ class StandInWorld:
         self.crossings_active.update(outputs.track_model.crossing_commands)
         self.signal_aspects.update(outputs.track_model.signal_commands)
 
-    # --- the Track Model's inputs --------------------------------------
+    # --- the Track Model's inputs -------------------------------------
 
     def set_occupancy(self, key: BlockKey, occupied: bool) -> None:
         """Put a train on, or take it off, one block."""
@@ -299,7 +305,7 @@ class StandInWorld:
         else:
             self.stuck_switches.discard(key)
 
-    # --- the CTC Office's inputs ---------------------------------------
+    # --- the CTC Office's inputs --------------------------------------
 
     def set_closed(self, key: BlockKey, closed: bool) -> None:
         """Close or reopen one block."""
@@ -315,7 +321,8 @@ class StandInWorld:
         speed_mps: float | None = None,
         authority_blocks: float | None = None,
     ) -> None:
-        """Set one block's suggestion; either part may be left as it is."""
+        """Set one block's suggestion; either part may be left as it is.
+        """
         self._require_block(key)
         current = self.suggestions.get(key) or Suggestion(0, 0)
         speed = (
@@ -350,7 +357,9 @@ class StandInWorld:
         self.suggestions[key] = None
 
     def set_maintenance(self, active: bool) -> None:
-        """Turn maintenance mode on or off; ending it drops the commands."""
+        """Turn maintenance mode on or off; ending it drops the
+        commands.
+        """
         self.maintenance = active
         if not active:
             self.switch_commands.clear()

@@ -14,7 +14,7 @@ before the next tick. The design, and the R and G numbers cited in the code, are
 
 Phase 0 built the harness, its protocol, and a stub process standing in for each of the
 seven modules. Phase 1 wired in the Train Model and the Train Controller SW, Phase 2 the
-Track Model, Phase 3 the Track Controller SW, on the Green Line only (R77), and Phase 4
+Track Model, Phase 3 the Track Controller SW, then on the Green Line only, and Phase 4
 the CTC Office. The CTC Office dispatches a Green Line train from the yard, and the
 train runs on its suggestions through the Track Controller. The other two modules are
 still stubs: the Track Controller HW and the Train Controller HW.
@@ -55,10 +55,11 @@ programs, one dispatches a train, and one sets the train's gains.
    window, or the CTC Office presses it once ready in a headless or `--auto-run` run
    (R83). The harness reads Run, Pause and 1x / 10x from its outputs and its `STATE`
    (R3, R51).
-3. The Track Controller runs the Green Line's six waysides, `GTC-01` to `GTC-06`. It
-   starts not ready (R44, R70). A person loads a PLC program on every wayside in its
-   window: RUN then COMMIT on each, or **Load starters**. `--load-starters` commits the
-   generated starter programs at launch instead, for tests and demonstrations.
+3. Both Track Controllers run the three waysides of the Green Line and the three of the
+   Red (see [Both Track Controllers on both lines](#both-track-controllers-on-both-lines)).
+   They start not ready (R44, R70). A person loads the same PLC program for each wayside
+   in both windows. `--load-starters` commits one set of programs to both at launch
+   instead (`programs/`, through `utils/starter_programs.py`), for tests and demonstrations.
 4. Until then the clock runs and nothing is released. The harness logs
    `WAYSIDES_NOT_READY` with the waysides and the reason, and `WAYSIDES_READY` once every
    wayside on the line is ready. The CTC Office sends nothing for the line and refuses a
@@ -170,8 +171,10 @@ exactly once.
 - **Roster.** A train in the CTC Office's `new_trains` joins the modules a tick apart,
   each once the module it needs input from has it: the Track Model first, which places
   it on its line's yard exit block (Green 63, Red 9; D022); its Train Model once the
-  Track Model feeds it; its line's Train Controller (Green: SW, Red: HW, D021) once the
-  Train Model reports it. A train in `retired_trains` leaves all three, and the Track
+  Track Model feeds it; its Train Controller once the Train Model reports it. One train
+  at a time runs on the HW Train Controller, on either line: the first train released
+  while none is HW, and every other train on the SW one (`roster`). Retiring the HW
+  train frees it for the next release. A train in `retired_trains` leaves all three, and the Track
   Model clears its block. The harness logs `TRAIN_ADDED` and `TRAIN_REMOVED`, and refuses
   a malformed ID or a line other than Green or Red.
 - **Block names.** The Track Model names a block its own way (`GREEN K-63`); every other
@@ -563,6 +566,8 @@ python -m PyInstaller --noconfirm --onedir --name track-overflow \
   --add-data "$PWD/TrackModel/green_line.json:TrackModel" \
   --add-data "$PWD/TrackModel/red_line.json:TrackModel" \
   --add-data "$PWD/TrackCtrlSW/ui:TrackCtrlSW/ui" \
+  --add-data "$PWD/programs:programs" \
+  --add-data "$PWD/TrackCtrlHw/data:TrackCtrlHw/data" \
   --add-data "$PWD/CTC-Office/ctc_ui/ui:CTC-Office/ctc_ui/ui" \
   --add-data "$PWD/TrainModel/ui:TrainModel/ui" \
   --add-data "$PWD/TrainModel/pics:TrainModel/pics" \
@@ -805,6 +810,51 @@ does not change the core's occupancy handling.
 The profile-driven `c9498e4` change sends periodic Pi VIEW snapshots every
 200 ms instead of 100 ms, within K6's approved 100–200 ms range. STEP and
 ACTION ordering, durable journal synchronization and replay are unchanged.
+
+### Both Track Controllers on both lines
+
+The Track Controller SW and HW each run every wayside of both lines, on the same inputs
+every tick, and never talk to each other. A configuration file says which of the two
+drives each wayside, for the whole run:
+
+```sh
+python track_overflow.py --wayside-config config/waysides.json --load-starters
+```
+
+```json
+{
+  "Green-1": "SW",
+  "Green-2": "HW",
+  "Green-3": "SW",
+  "Red-1": "HW",
+  "Red-2": "SW",
+  "Red-3": "HW"
+}
+```
+
+`Green-2` is `GTC-02` in the SW window; the HW window uses the same names as the file.
+Every wayside must be there exactly once; anything else is refused at start-up. Without
+the option, SW drives the Green Line and HW the Red. `WAYSIDES_ASSIGNED` in the event log
+says what a run uses.
+
+`wayside_mask.py` does two things with the two outputs:
+
+- **The mask** (`combine`). For each wayside, the Track Model gets the assigned variant's
+  commands and the CTC Office its report. The other variant's are dropped. Because a
+  variant holds a whole line while any wayside of it has no program, a line is ready only
+  when every variant that drives a part of it is ready on *all three* of its waysides. A
+  variant that drives nothing of a line does not matter to that line's readiness.
+- **The check** (`SyncCheck`). Every tick that both replied to, it compares everything
+  they sent, before the mask: each block's speed and authority, switches, signals,
+  crossings, reports, readiness and each wayside's program checksum. The first time
+  something differs on a wayside it logs `TRACK_CONTROLLERS_DIFFER` with the line, the
+  wayside, the block and both values, and the harness window's badge turns from
+  `SW = HW` to `SW ≠ HW` with the waysides. Ten ticks of agreement end it with
+  `TRACK_CONTROLLERS_AGREE`. Neither side is corrected, and the assigned variant's output
+  stands.
+
+Expect a difference after committing a program, or setting a switch by hand, in one window
+only: do the same in the other.
 
 ### Independent simulated Pis for testing
 

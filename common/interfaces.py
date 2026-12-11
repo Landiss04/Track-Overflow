@@ -1,5 +1,6 @@
 """
-Shared interface contracts for every module in the PAAC train control system.
+Shared interface contracts for every module in the PAAC train control
+system.
 
 Architecture signal flow (from Final Project vF.pdf, p. 8-9):
   CTC Office
@@ -26,11 +27,12 @@ from enum import Enum, auto
 from typing import Optional
 
 
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 # Shared data types
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 
 class FailureMode(Enum):
+    """Identify the hardware failure represented by a signal."""
     NONE = auto()
     BROKEN_RAIL = auto()
     TRACK_CIRCUIT = auto()
@@ -38,18 +40,21 @@ class FailureMode(Enum):
 
 
 class SwitchPosition(Enum):
+    """Identify a track switch position."""
     NORMAL = auto()
     REVERSE = auto()
 
 
 @dataclass
 class TrainPosition:
+    """Carry a train's position on the track."""
     block_id: str
     offset_m: float         # metres into the block from entry point
 
 
 @dataclass
 class Beacon:
+    """Carry data broadcast by a track beacon."""
     next_station: str
     platform_side: str      # "left" or "right"
     underground: bool
@@ -57,14 +62,17 @@ class Beacon:
 
 @dataclass
 class TrackSignal:
-    """Encoded track-circuit signal the Train Controller reads off the rail."""
+    """Encoded track-circuit signal the Train Controller reads off the
+    rail.
+    """
     commanded_speed_mps: float
-    authority_blocks: int       # blocks the train may travel before it must stop
+    authority_blocks: int  # blocks the train may travel before it must stop
     beacon: Optional[Beacon] = None
 
 
 @dataclass
 class BlockState:
+    """Carry a track block's current state."""
     block_id: str
     occupied: bool
     failure: FailureMode
@@ -75,12 +83,14 @@ class BlockState:
 
 @dataclass
 class SwitchState:
+    """Carry the state of a track switch."""
     switch_id: str
     position: SwitchPosition
 
 
 @dataclass
 class CrossingState:
+    """Carry the state of a railway crossing."""
     crossing_id: str
     gate_closed: bool
     lights_on: bool
@@ -88,6 +98,7 @@ class CrossingState:
 
 @dataclass
 class TrainState:
+    """Carry the shared state of a simulated train."""
     speed_mps: float
     acceleration_mps2: float
     position: TrainPosition
@@ -97,16 +108,18 @@ class TrainState:
     signal_pickup_failed: bool
 
 
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 # Module interfaces
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 
 class ITrackModel(ABC):
     """
     Physical track environment.
 
-    Inputs  – commands from SW Track Controller, position from Train Model.
-    Outputs – TrackSignal to SW Train Controller, occupancy/state to CTC and
+    Inputs  – commands from SW Track Controller, position from Train
+            Model.
+    Outputs – TrackSignal to SW Train Controller, occupancy/state to CTC
+    and
               SW Track Controller.
     """
 
@@ -123,7 +136,8 @@ class ITrackModel(ABC):
         speed_mps: float,
         authority_block_id: str,
     ) -> None:
-        """Store the commanded speed and authority for a specific block."""
+        """Store the commanded speed and authority for a specific block.
+        """
 
     @abstractmethod
     def set_switch_position(
@@ -139,7 +153,8 @@ class ITrackModel(ABC):
 
     @abstractmethod
     def report_train_position(self, position: TrainPosition) -> None:
-        """Receive the current train position for occupancy detection."""
+        """Receive the current train position for occupancy detection.
+        """
 
     # -- Outputs to SW Train Controller --
 
@@ -151,7 +166,9 @@ class ITrackModel(ABC):
 
     @abstractmethod
     def get_block_states(self) -> list[BlockState]:
-        """Return occupancy, failure, and physical properties for every block."""
+        """Return occupancy, failure, and physical properties for every
+        block.
+        """
 
     @abstractmethod
     def get_switch_states(self) -> list[SwitchState]:
@@ -182,7 +199,8 @@ class ITrainModel(ABC):
     """
     Physical train simulator (Newton's-law point-mass model).
 
-    Inputs  – commands from SW Train Controller, track signal from Track Model.
+    Inputs  – commands from SW Train Controller, track signal from Track
+            Model.
     Outputs – TrainState (speed, position, etc.) to SW Train Controller,
               and position to Track Model.
     """
@@ -203,7 +221,8 @@ class ITrainModel(ABC):
 
     @abstractmethod
     def set_emergency_brake(self, active: bool) -> None:
-        """Engage or release the emergency brake (passenger-accessible)."""
+        """Engage or release the emergency brake (passenger-accessible).
+        """
 
     @abstractmethod
     def set_doors(self, left_open: bool, right_open: bool) -> None:
@@ -225,7 +244,9 @@ class ITrainModel(ABC):
 
     @abstractmethod
     def receive_block_state(self, state: BlockState) -> None:
-        """Accept grade, elevation and speed limit for the occupied block."""
+        """Accept grade, elevation and speed limit for the occupied
+        block.
+        """
 
     # -- Outputs --
 
@@ -280,14 +301,16 @@ class ISwTrainController(ABC):
 
     @abstractmethod
     def receive_train_state(self, state: TrainState) -> None:
-        """Accept the current train state for control-law calculation."""
+        """Accept the current train state for control-law calculation.
+        """
 
 
 class ISwTrackController(ABC):
     """
     Vital software PLC that controls wayside equipment.
 
-    Inputs  – suggested authority from CTC, block states from Track Model.
+    Inputs  – suggested authority from CTC, block states from Track
+            Model.
     Outputs – commanded signals and switch positions to Track Model.
     """
 
@@ -304,7 +327,8 @@ class ISwTrackController(ABC):
         suggested_speed_mps: float,
         authority_block_id: str,
     ) -> None:
-        """Accept a speed/authority suggestion from the CTC for a block."""
+        """Accept a speed/authority suggestion from the CTC for a block.
+        """
 
     # -- From Track Model --
 
@@ -320,7 +344,8 @@ class ISwTrackController(ABC):
 
     @abstractmethod
     def get_commanded_signal(self, block_id: str) -> tuple[float, str]:
-        """Return (commanded_speed_mps, authority_block_id) for a block."""
+        """Return (commanded_speed_mps, authority_block_id) for a block.
+        """
 
     @abstractmethod
     def get_switch_commands(self) -> list[SwitchState]:
@@ -336,7 +361,8 @@ class ICtcOffice(ABC):
     Centralized Traffic Control office.
 
     Inputs  – block/switch states from SW Track Controller.
-    Outputs – suggested speed and authority per block to SW Track Controller.
+    Outputs – suggested speed and authority per block to SW Track
+    Controller.
     """
 
     @abstractmethod
@@ -371,18 +397,22 @@ class ICtcOffice(ABC):
 
     @abstractmethod
     def get_suggestion(self, block_id: str) -> tuple[float, str]:
-        """Return (suggested_speed_mps, authority_block_id) for a block."""
+        """Return (suggested_speed_mps, authority_block_id) for a block.
+        """
 
 
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 # Track Model edge types
 #
 # Catalog types for the Track Model's edges, mapped by
-# common/harness/track_model_edges.py (D005, D008). Backend units; IDs are
-# strings. Per-block maps are keyed by block ID, per-train maps by train ID.
-# ---------------------------------------------------------------------------
+# common/harness/track_model_edges.py (D005, D008). Backend units; IDs
+# are
+# strings. Per-block maps are keyed by block ID, per-train maps by train
+# ID.
+# ----------------------------------------------------------------------
 
 class SignalAspect(Enum):
+    """Identify the indication shown by a track signal."""
     RED = auto()
     YELLOW = auto()
     GREEN = auto()
@@ -429,7 +459,8 @@ class WaysideCommands:
 @dataclass
 class TrackReadback:
     """Track Model -> Track Controller, every tick. The CTC Office reads
-    occupancy and device state through the Track Controller. Ticket sales
+    occupancy and device state through the Track Controller. Ticket
+    sales
     do not pass through it: see ``TicketSales``."""
     block_occupancy: dict[str, bool]
     switch_positions: dict[str, SwitchPosition]
@@ -444,7 +475,8 @@ class TrackReadback:
 class TicketSales:
     """Track Model -> CTC Office, every tick, direct (truth
     ``signals/ticket-sales``). Pairs of (count, station), for example
-    ``(3, "SHADYSIDE")``. ``sold_now`` is this tick. The Track Model keeps no
+    ``(3, "SHADYSIDE")``. ``sold_now`` is this tick. The Track Model
+    keeps no
     running total and sends none."""
     sold_now: list[tuple[int, str]]
 

@@ -53,18 +53,18 @@ class TrackModelState(QObject):
     """Bindable view of one Track Model for the Track Model UI."""
 
     changed = Signal()
-    runningChanged = Signal()
-    viewChanged = Signal()
-    linesChanged = Signal()
-    loadMessageChanged = Signal()
+    runningChanged = Signal()  # noqa: N815
+    viewChanged = Signal()  # noqa: N815
+    linesChanged = Signal()  # noqa: N815
+    loadMessageChanged = Signal()  # noqa: N815
     # One per table, sent only when its rows change (see _publish).
-    blockRowsChanged = Signal()
-    switchRowsChanged = Signal()
-    signalRowsChanged = Signal()
-    sectionRowsChanged = Signal()
-    trainRowsChanged = Signal()
-    stationRowsChanged = Signal()
-    selectedDetailsChanged = Signal()
+    blockRowsChanged = Signal()  # noqa: N815
+    switchRowsChanged = Signal()  # noqa: N815
+    signalRowsChanged = Signal()  # noqa: N815
+    sectionRowsChanged = Signal()  # noqa: N815
+    trainRowsChanged = Signal()  # noqa: N815
+    stationRowsChanged = Signal()  # noqa: N815
+    selectedDetailsChanged = Signal()  # noqa: N815
 
     def __init__(
         self,
@@ -89,7 +89,8 @@ class TrackModelState(QObject):
         self._pause_timer.setInterval(PAUSED_AFTER_MS)
         self._pause_timer.timeout.connect(lambda: self._set_running(False))
 
-    # -- host hooks --------------------------------------------------------
+    # -- host hooks
+    # --------------------------------------------------------
 
     @Slot()
     def refresh(self) -> None:
@@ -135,7 +136,8 @@ class TrackModelState(QObject):
         self._set_running(True)
         self._pause_timer.start()
 
-    # -- header ------------------------------------------------------------
+    # -- header
+    # ------------------------------------------------------------
 
     @Property(bool, notify=runningChanged)
     def running(self) -> bool:
@@ -157,12 +159,14 @@ class TrackModelState(QObject):
         return f"{c_to_f(self._snap.ambient_temp_c):.0f} °F"
 
     @Property(float, notify=changed)
-    def ambientF(self) -> float:
+    # pylint: disable-next=invalid-name
+    def ambientF(self) -> float:  # noqa: N802
         """Ambient temperature in °F, to edit."""
         return round(c_to_f(self._snap.ambient_temp_c), 1)
 
     @Slot(float)
-    def setAmbientF(self, temp_f: float) -> None:
+    # pylint: disable-next=invalid-name
+    def setAmbientF(self, temp_f: float) -> None:  # noqa: N802
         """Set the ambient temperature, entered in °F."""
         try:
             self._model.set_ambient_temp((temp_f - 32.0) * 5.0 / 9.0)
@@ -171,7 +175,8 @@ class TrackModelState(QObject):
         self._on_ui_action()
         self.refresh()
 
-    # -- line and filter ---------------------------------------------------
+    # -- line and filter
+    # ---------------------------------------------------
 
     @Property(list, notify=linesChanged)
     def lines(self) -> list[str]:
@@ -179,12 +184,14 @@ class TrackModelState(QObject):
         return list(self._lines)
 
     @Property(str, notify=loadMessageChanged)
-    def loadMessage(self) -> str:
+    # pylint: disable-next=invalid-name
+    def loadMessage(self) -> str:  # noqa: N802
         """Why the last track load failed, or empty."""
         return self._load_message
 
     @Slot(str)
-    def loadLayout(self, url: str) -> None:
+    # pylint: disable-next=invalid-name
+    def loadLayout(self, url: str) -> None:  # noqa: N802
         """Load a track from a JSON file chosen in the file dialog.
 
         ``url`` is the dialog's file URL. The file replaces its line, or
@@ -208,7 +215,8 @@ class TrackModelState(QObject):
         self._publish()
 
     @Slot()
-    def clearLoadMessage(self) -> None:
+    # pylint: disable-next=invalid-name
+    def clearLoadMessage(self) -> None:  # noqa: N802
         """Dismiss the load error."""
         self._set_load_message("")
 
@@ -218,7 +226,8 @@ class TrackModelState(QObject):
         return self._line
 
     @Slot(str)
-    def setLine(self, line: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setLine(self, line: str) -> None:  # noqa: N802
         """Show another line."""
         if line in self._lines and line != self._line:
             self._line = line
@@ -226,41 +235,50 @@ class TrackModelState(QObject):
             self._publish()
 
     @Slot(str)
-    def setFilter(self, text: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setFilter(self, text: str) -> None:  # noqa: N802
         """Show only blocks whose ID or station contains ``text``."""
         if text != self._filter:
             self._filter = text
             self._publish()
 
-    # -- tables ------------------------------------------------------------
+    # -- tables
+    # ------------------------------------------------------------
 
     @Property(list, notify=blockRowsChanged)
-    def blockRows(self) -> Rows:
+    # pylint: disable-next=invalid-name
+    def blockRows(self) -> Rows:  # noqa: N802
         """Blocks on the current line, after the filter."""
         return self._table("blockRows")
 
     @Property(list, notify=switchRowsChanged)
-    def switchRows(self) -> Rows:
+    # pylint: disable-next=invalid-name
+    def switchRows(self) -> Rows:  # noqa: N802
         """Switches on the current line and the light before each."""
         return self._table("switchRows")
 
     @Property(list, notify=signalRowsChanged)
-    def signalRows(self) -> Rows:
+    # pylint: disable-next=invalid-name
+    def signalRows(self) -> Rows:  # noqa: N802
         """Signal lights on the current line."""
         return self._table("signalRows")
 
     @Property(list, notify=sectionRowsChanged)
-    def sectionRows(self) -> Rows:
-        """Heaters and track temperature for each section of the line."""
+    # pylint: disable-next=invalid-name
+    def sectionRows(self) -> Rows:  # noqa: N802
+        """Heaters and track temperature for each section of the line.
+        """
         return self._table("sectionRows")
 
     @Property(list, notify=trainRowsChanged)
-    def trainRows(self) -> Rows:
+    # pylint: disable-next=invalid-name
+    def trainRows(self) -> Rows:  # noqa: N802
         """Every train on the track."""
         return self._table("trainRows")
 
     @Property(list, notify=stationRowsChanged)
-    def stationRows(self) -> Rows:
+    # pylint: disable-next=invalid-name
+    def stationRows(self) -> Rows:  # noqa: N802
         """Waiting passengers by station, on the current line."""
         return self._table("stationRows")
 
@@ -278,7 +296,8 @@ class TrackModelState(QObject):
             failure = out.failure_status[b.block_id]
             rows.append({
                 "id": b.block_id,
-                # The line is already in the title, so the table drops it.
+                # The line is already in the title, so the table drops
+                # it.
                 "name": f"{b.section}-{b.number}",
                 "direction": self._direction_short(b),
                 "length": f"{b.length_m * FT_PER_M:.0f}",
@@ -354,22 +373,26 @@ class TrackModelState(QObject):
         ]
 
     @Property(int, notify=changed)
-    def failureCount(self) -> int:
+    # pylint: disable-next=invalid-name
+    def failureCount(self) -> int:  # noqa: N802
         """Blocks with an active failure, on every line."""
         return sum(
             f is not TrackFailure.NONE
             for f in self._snap.outputs.controller.failure_status.values()
         )
 
-    # -- selected block and Murphy -----------------------------------------
+    # -- selected block and Murphy
+    # -----------------------------------------
 
     @Property(str, notify=viewChanged)
-    def selectedBlock(self) -> str:
+    # pylint: disable-next=invalid-name
+    def selectedBlock(self) -> str:  # noqa: N802
         """The block in focus, or empty."""
         return self._selected
 
     @Slot(str)
-    def selectBlock(self, block_id: str) -> None:
+    # pylint: disable-next=invalid-name
+    def selectBlock(self, block_id: str) -> None:  # noqa: N802
         """Focus a block."""
         if block_id != self._selected:
             self._selected = block_id
@@ -377,12 +400,15 @@ class TrackModelState(QObject):
             self._publish()
 
     @Property(str, notify=changed)
-    def selectedSignal(self) -> str:
-        """Signal colour on the block in focus, or empty with no light."""
+    # pylint: disable-next=invalid-name
+    def selectedSignal(self) -> str:  # noqa: N802
+        """Signal colour on the block in focus, or empty with no light.
+        """
         return self._aspect(self._selected)
 
     @Property(list, notify=selectedDetailsChanged)
-    def selectedDetails(self) -> Rows:
+    # pylint: disable-next=invalid-name
+    def selectedDetails(self) -> Rows:  # noqa: N802
         """Key/value rows describing the block in focus."""
         return self._table("selectedDetails")
 
@@ -422,19 +448,23 @@ class TrackModelState(QObject):
         return [{"label": k, "value": v} for k, v in rows]
 
     @Property(list, constant=True)
-    def failureModes(self) -> list[str]:
+    # pylint: disable-next=invalid-name
+    def failureModes(self) -> list[str]:  # noqa: N802
         """Failure modes Murphy can choose."""
         return list(FAILURE_MODES)
 
     @Property(int, notify=changed)
-    def selectedFailureIndex(self) -> int:
-        """Index into ``failureModes`` of the focused block's failure."""
+    # pylint: disable-next=invalid-name
+    def selectedFailureIndex(self) -> int:  # noqa: N802
+        """Index into ``failureModes`` of the focused block's failure.
+        """
         status = self._snap.outputs.controller.failure_status
         failure = status.get(self._selected, TrackFailure.NONE)
         return FAILURE_MODES.index(failure.name)
 
     @Slot(str)
-    def setSelectedFailure(self, name: str) -> None:
+    # pylint: disable-next=invalid-name
+    def setSelectedFailure(self, name: str) -> None:  # noqa: N802
         """Murphy: inject or clear a failure on the block in focus."""
         if not self._selected or name not in FAILURE_MODES:
             return
@@ -442,7 +472,8 @@ class TrackModelState(QObject):
         self._on_ui_action()
         self.refresh()
 
-    # -- internals ---------------------------------------------------------
+    # -- internals
+    # ---------------------------------------------------------
 
     def _cmd_speed(self, block_id: str) -> str:
         # Track circuit speed for a block in mph; 0 on a dead circuit.
@@ -476,7 +507,8 @@ class TrackModelState(QObject):
 
     @staticmethod
     def _direction_short(block: Block) -> str:
-        # Table cell: "<->" both ways, "-> C-11" one way, "" unannotated.
+        # Table cell: "<->" both ways, "-> C-11" one way, ""
+        # unannotated.
         if not block.next_block_ids:
             return ""
         if block.bidirectional:

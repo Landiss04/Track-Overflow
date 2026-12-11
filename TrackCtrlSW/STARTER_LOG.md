@@ -25,22 +25,17 @@ today; the switch rule is the one most at risk in a merge.
 ## Fingerprints of the current starter
 
 SHA-256 (first 12 hex digits) of the generated starter source for the default Green and Red
-layouts, as of branch commit `e5e51d4` plus the uncommitted work on 2026-10-30 (the neighbour and CTC-command
-changes included). Regenerate and update this table whenever the starter is changed on purpose.
+layouts, as of 2026-12-04. Regenerate and update this table whenever the starter is changed on
+purpose.
 
 | Wayside | Fingerprint | Lines | Switches |
 |---|---|---|---|
-| GTC-01 | f800be9a413f | 68 | 12 |
-| GTC-02 | 03521ed70810 | 64 | 28 |
-| GTC-03 | cc2f362bc3ef | 81 | 58, 62 |
-| GTC-04 | 998414455400 | 76 | 76, 85 |
-| GTC-05 | f2ac5c30c278 | 40 | none |
-| GTC-06 | a13ce33ac008 | 41 | none |
-| RTC-01 | a2130ba5d790 | 72 | 9, 15 |
-| RTC-02 | 2b7896c407b0 | 49 | 27 |
-| RTC-03 | bdc197605153 | 87 | 32, 38, 43 |
-| RTC-04 | e9471cc143fb | 53 | 52 |
-| RTC-05 | 6af88a2d8c5b | 26 | none |
+| GTC-01 | bcd0e81ca8db | 422 | 12, 28 |
+| GTC-02 | 1d7cbc190aca | 536 | 58, 62, 76, 85 |
+| GTC-03 | fb98a2439d40 | 294 | none |
+| RTC-01 | 2f77df3efce8 | 242 | 9, 15 |
+| RTC-02 | c9a236cfdb5e | 269 | 27, 32, 38, 43 |
+| RTC-03 | 941f238fca79 | 176 | 52 |
 
 Regenerate them from `TrackCtrlSW` with a script that builds the default module without programs
 (`tests/rig.py`, `default_module(programs=False)`) and hashes `default_program_source(controller)`
@@ -64,6 +59,25 @@ for each controller.
 
 ## History
 
+- 2026-12-04: the starter drives the speed: `CMD_n_b := SPD_n_b` for every block, with the `SPD` and
+  `CMD` declarations. It sends the CTC Office's own speed, as before; the vital code caps and halves it.
+  Nothing else changed. Every output must now be driven, so a program without these lines is refused.
+  Every fingerprint is new, and the starters now also fit the HW variant's waysides.
+- 2026-12-04: merged with the hardware variant. The lines are cut as HW cuts them (Green 1..50 and
+  145..150, 51..101, 102..144; Red as in HW's databases), so there are three Green and three Red
+  starters. The loop guard and the crowding guard (`FULL_N`: more than 5 of 76..100 occupied holds 75)
+  each lie in one wayside and read ordinary `OCC_n`; the count is written out in Boolean code
+  (`CNT_n_k`). `PEER_OCC_n` and `PEER_CNT_*` are gone. A signal is red for its points block and a
+  moving switch too, and a train is held for one over the wayside edge. Switch 28 rests normal and goes
+  reverse for a train on 150, which its wayside now sees. Every fingerprint is new.
+- 2026-12-04: the test ranking was found back in the code. The merges of 2026-12-04 had undone its
+  removal (`242d500`), with its regression test, the line-number fix in `CodeEditor.qml` and this log's
+  entry for it. All restored.
+- 2026-11-13: the test ranking is removed for good. With a train on 76, the starter's own rule
+  overrode the CTC Office's reverse request for a train on 78 routed to 101; that train reached 77
+  with the switch normal, locked it there and deadlocked the train on 76. The CTC Office's route
+  request again ranks above the starter's own rule. The 8 waysides with switches have new
+  fingerprints.
 - 2026-11-13: loop guard N replaced by a count guard. GTC-04 tells GTC-03 how many of its blocks are
   occupied (`PEER_CNT_GTC04_0..4`); over 5, GTC-03 holds the train on 75 (`AUTH_75 := NOT FULL_GTC04`).
   Switches 76 and 85 are no longer forced, and GTC-04 is no longer told 71..75 (so the test ranking no
@@ -128,3 +142,10 @@ for each controller.
   layout, not block numbers. Fingerprints regenerated.
 - 2026-10-21: `234c353`, the original one-line switch rule replaced by `_switch_rule`.
 - 2026-10-20: `3b0e170`, the original starter (on `development`).
+
+## Saved program files
+
+The Green starters are also saved, under a short header, as `programs/green/green-N.plc` at the repository root (the one set both Track Controllers load, `programs/README.md`), to load
+in the Track Controller window at start-up. `tests/test_program_files.py` fails when a file no
+longer matches the generated starter: whenever the starter changes on purpose, regenerate the
+files (write `default_program_source(controller)` for each Green wayside) and update the table above.

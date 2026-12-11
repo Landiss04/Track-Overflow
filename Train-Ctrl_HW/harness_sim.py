@@ -44,17 +44,20 @@ class StandInHarness:
         self.time_s = CLOCK_START_S
 
     def spawn(self, train_id: str) -> None:
+        """Add a train to the simulation roster."""
         self.fleet.add(train_id, "GREEN LINE")
         self.speed[train_id] = 0.0
         print(f"spawned {train_id}: {len(self.fleet)} train controllers")
 
     def retire(self, train_id: str) -> None:
+        """Remove the selected train from the simulation."""
         self.fleet.remove(train_id)
         self.speed.pop(train_id, None)
         self.last.pop(train_id, None)
         print(f"removed {train_id}: {len(self.fleet)} train controllers")
 
     def tick(self) -> None:
+        """Advance the simulation and publish the updated state."""
         inputs = {}
         for train_id in self.fleet.ids():
             last = self.last.get(train_id)
@@ -93,6 +96,7 @@ class StandInHarness:
 
 
 def main() -> int:
+    """Run the standalone Train Controller simulation."""
     app = QGuiApplication(sys.argv)  # noqa: F841  (run() reuses it)
     fleet = TrainControllerFleet()
     harness = StandInHarness(fleet)

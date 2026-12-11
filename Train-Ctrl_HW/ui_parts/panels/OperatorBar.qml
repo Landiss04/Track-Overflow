@@ -54,13 +54,15 @@ Rectangle {
             Layout.alignment: Qt.AlignTop
             Layout.preferredWidth: 240
             label: qsTr("Operating mode")
-            enabled: root.s.signed_in
+            // Also live signed out on a train with no gains: picking
+            // the mode is what commissions it (REQUIREMENTS.md M9).
+            enabled: root.s.mode_live
 
             SegmentedToggle {
                 Layout.fillWidth: true
-                enabled: root.s.signed_in
+                enabled: root.s.mode_live
                 options: [qsTr("Automatic"), qsTr("Manual")]
-                currentIndex: root.s.manual ? 1 : 0
+                currentIndex: root.s.mode_index
                 onActivated: function (index) {
                     controller.set_manual(index === 1);
                 }
@@ -108,7 +110,6 @@ Rectangle {
             enabled: root.s.train_count > 0
             label: qsTr("Current selected train")
             trains: controller.trains
-            line: root.s.line_name
             currentId: root.s.has_train ? root.s.train_id : ""
             onPicked: function (trainId) { controller.select_train(trainId); }
         }

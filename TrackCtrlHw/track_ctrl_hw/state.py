@@ -18,6 +18,7 @@ from track_ctrl_hw import display, views
 from track_ctrl_hw.controller import HwTrackController
 from track_ctrl_hw.errors import PlcError, TrackControllerError
 from track_ctrl_hw.interface import WaysideSnapshot
+from track_ctrl_hw.plc import source_checksum
 from track_ctrl_hw.link import TestLinkServer
 from track_ctrl_hw.rows_model import RowsModel
 from track_ctrl_hw.territory import load_territory_file
@@ -40,7 +41,7 @@ class TrackControllerState(QObject):
     """Everything the Track Controller window shows, and its actions."""
 
     changed = Signal()
-    diagramChanged = Signal()
+    diagramChanged = Signal()  # noqa: N815
     #: ``title``, ``message`` and detail lines for an error dialog.
     problem = Signal(str, str, "QVariantList")
     #: ``title`` and ``message`` for an information dialog.
@@ -99,6 +100,7 @@ class TrackControllerState(QObject):
     # -- actions -------------------------------------------------------
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def loadDatabase(self, location: str) -> None:  # noqa: N802
         """Load a wayside database chosen in the window."""
         path = _local_path(location)
@@ -118,6 +120,7 @@ class TrackControllerState(QObject):
             self.notice.emit("PLC program unloaded", message)
 
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def loadProgram(self, location: str) -> None:  # noqa: N802
         """Load a PLC program into the wayside on screen."""
         if not self._selected:
@@ -131,7 +134,10 @@ class TrackControllerState(QObject):
                 raise PlcError(f"{path.name} is too large to be a program.")
             with open(path, encoding="utf-8") as program_file:
                 source = program_file.read()
-            self._controller.load_program(self._selected, source, path.name)
+            # The file's checksum goes with it, so the wayside installs
+            # only what was read here, over any link.
+            self._controller.load_program(
+                self._selected, source, path.name, source_checksum(source))
         except PlcError as error:
             self.problem.emit(
                 "PLC program not loaded", str(error), list(error.diagnostics)
@@ -145,7 +151,25 @@ class TrackControllerState(QObject):
             return
         self.refresh()
 
+    @Slot(str, str)
+    # pylint: disable-next=invalid-name
+    def setSwitch(  # noqa: N802
+        self, switch_id: str, position: str
+    ) -> None:
+        """Hold a switch of the wayside on screen by hand, or release it
+        with "". Only in maintenance."""
+        try:
+            self._controller.set_switch(
+                self._selected, switch_id,
+                position or None,  # type: ignore[arg-type]
+            )
+        except TrackControllerError as error:
+            self.problem.emit("Switch not set", str(error), [])
+            return
+        self.refresh()
+
     @Slot(str)
+    # pylint: disable-next=invalid-name
     def selectWayside(self, wayside_id: str) -> None:  # noqa: N802
         """Show another loaded wayside."""
         if wayside_id in self._controller.wayside_ids:
@@ -160,7 +184,8 @@ class TrackControllerState(QObject):
 
     @Slot()
     def _refresh_if_dirty(self) -> None:
-        # Whoever stepped the module, the test UI or the central harness,
+        # Whoever stepped the module, the test UI or the central
+        # harness,
         # a new tick shows within one refresh.
         if self._dirty or self._controller.ticks != self._seen_ticks:
             self.refresh()
@@ -177,7 +202,7 @@ class TrackControllerState(QObject):
         wayside = views.wayside(snapshot, self._selected)
         report = None if wayside is None else wayside.report
         self._scalars = {
-            "line": snapshot.line or "",
+            "line": "" if wayside is None else wayside.territory.line,
             "waysides": ids,
             "selected": self._selected,
             "clock": display.clock(snapshot.time_s),
@@ -188,6 +213,9 @@ class TrackControllerState(QObject):
             else f"Not ready: {report.reason}",
             "maintenance": "" if wayside is None
             else views.maintenance_text(wayside),
+            "inMaintenance": snapshot.maintenance,
+            "switchChoices": [] if wayside is None
+            else views.switch_choices(wayside),
             "testUi": self._server.connected,
             "source": (
                 "Inputs from test UI" if self._server.connected
@@ -248,7 +276,8 @@ class TrackControllerState(QObject):
 
     @Property(str, notify=changed)
     def line(self) -> str:
-        """The line this controller runs, or "" before a database."""
+        """The line of the wayside on screen, or "" before a database.
+        """
         return self._scalar("line")
 
     @Property("QVariantList", notify=changed)
@@ -257,11 +286,13 @@ class TrackControllerState(QObject):
         return self._scalar("waysides")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def selectedWayside(self) -> str:  # noqa: N802
         """The wayside on screen, or ""."""
         return self._scalar("selected")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def clockText(self) -> str:  # noqa: N802
         """Simulation time of the last tick."""
         return self._scalar("clock")
@@ -272,58 +303,85 @@ class TrackControllerState(QObject):
         return self._scalar("ready")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def notReadyText(self) -> str:  # noqa: N802
         """What startup still needs, or ""."""
         return self._scalar("notReady")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def reportReadyText(self) -> str:  # noqa: N802
-        """The ready flag in the last report of the wayside on screen."""
+        """The ready flag in the last report of the wayside on screen.
+        """
         return self._scalar("reportReady")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def maintenanceText(self) -> str:  # noqa: N802
         """The CTC Office's closures and switch commands in the wayside
         on screen, or "" when there are none."""
         return self._scalar("maintenance")
 
     @Property(bool, notify=changed)
+    # pylint: disable-next=invalid-name
+    def inMaintenance(self) -> bool:  # noqa: N802
+        """Whether the CTC Office commands any switch, so that
+        switches may be set by hand."""
+        return self._scalar("inMaintenance")
+
+    @Property("QVariantList", notify=changed)
+    # pylint: disable-next=invalid-name
+    def switchChoices(self) -> list[dict[str, Any]]:  # noqa: N802
+        """The switches of the wayside on screen, for the dialog that
+        sets
+        one by hand."""
+        return self._scalar("switchChoices")
+
+    @Property(bool, notify=changed)
+    # pylint: disable-next=invalid-name
     def testUiConnected(self) -> bool:  # noqa: N802
         """Whether a test UI is supplying the inputs."""
         return self._scalar("testUi")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def sourceText(self) -> str:  # noqa: N802
         """Where the inputs come from, for the header."""
         return self._scalar("source")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def territorySummary(self) -> str:  # noqa: N802
         """Sections and blocks of the wayside on screen."""
         return self._scalar("summary")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def receivedText(self) -> str:  # noqa: N802
         """When inputs last arrived, or "" before any."""
         return self._scalar("received")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def uplinkText(self) -> str:  # noqa: N802
         """When the last report went to the CTC Office."""
         return self._scalar("uplink")
 
     @Property(str, notify=changed)
+    # pylint: disable-next=invalid-name
     def channelFault(self) -> str:  # noqa: N802
         """What channels A and B disagreed on in the wayside on screen,
         or ""."""
         return self._scalar("channelFault")
 
     @Property(int, notify=changed)
+    # pylint: disable-next=invalid-name
     def switchesAgreeing(self) -> int:  # noqa: N802
         """Switches that report their commanded position."""
         return self._scalar("agreeing")
 
     @Property(int, notify=changed)
+    # pylint: disable-next=invalid-name
     def switchCount(self) -> int:  # noqa: N802
         """Switches in the wayside on screen."""
         return self._scalar("switchCount")

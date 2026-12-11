@@ -105,7 +105,8 @@ def main() -> int:
         root.grabWindow().save(str(Path(args.out)))
         window.app.quit()
 
-    # One second of event loop lets fonts, layouts and the Canvas settle.
+    # One second of event loop lets fonts, layouts and the Canvas
+    # settle.
     QTimer.singleShot(1000, grab)
     exit_code = window.app.exec()
     window.shutdown()

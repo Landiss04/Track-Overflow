@@ -125,7 +125,8 @@ class TrainModelProcess(QObject):
                     self._epochs[train_id] + state.elapsed_s - sim_time_s
                 )
                 if state.set_clock_drift(drift_s, tick):
-                    # Normal process diagnostics; the harness owns the log.
+                    # Normal process diagnostics; the harness owns the
+                    # log.
                     print(
                         f"[{MODULE_NAME}] train {train_id!r} clock drift "
                         f"{drift_s:+.9f} s at tick {tick}",

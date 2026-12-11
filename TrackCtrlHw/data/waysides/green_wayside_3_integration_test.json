@@ -1,0 +1,650 @@
+{
+  "line": "Green",
+  "wayside": "Green-3",
+  "integration_test_only": true,
+  "provenance": "Exact cut of TrackModel/green_line.json, the cut the software Track Controller uses (WAYSIDE_CUTS); not Braden's database. Replace or approve before demonstration.",
+  "blocks": [
+    {
+      "block_number": 102,
+      "section": "S",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12.8571,
+      "next_blocks": [
+        103
+      ]
+    },
+    {
+      "block_number": 103,
+      "section": "S",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12.8571,
+      "next_blocks": [
+        104
+      ]
+    },
+    {
+      "block_number": 104,
+      "section": "S",
+      "length_m": 80,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 10.2857,
+      "next_blocks": [
+        105
+      ]
+    },
+    {
+      "block_number": 105,
+      "section": "T",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "station": "DORMONT"
+      },
+      "station_side": "Right",
+      "seconds_to_traverse": 12.8571,
+      "next_blocks": [
+        106
+      ]
+    },
+    {
+      "block_number": 106,
+      "section": "T",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12.8571,
+      "next_blocks": [
+        107
+      ]
+    },
+    {
+      "block_number": 107,
+      "section": "T",
+      "length_m": 90,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 11.5714,
+      "next_blocks": [
+        108
+      ]
+    },
+    {
+      "block_number": 108,
+      "section": "T",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "railway_crossing": true
+      },
+      "seconds_to_traverse": 12.8571,
+      "next_blocks": [
+        109
+      ]
+    },
+    {
+      "block_number": 109,
+      "section": "T",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 28,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12.8571,
+      "next_blocks": [
+        110
+      ]
+    },
+    {
+      "block_number": 110,
+      "section": "U",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        111
+      ]
+    },
+    {
+      "block_number": 111,
+      "section": "U",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        112
+      ]
+    },
+    {
+      "block_number": 112,
+      "section": "U",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        113
+      ]
+    },
+    {
+      "block_number": 113,
+      "section": "U",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        114
+      ]
+    },
+    {
+      "block_number": 114,
+      "section": "U",
+      "length_m": 162,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "station": "GLENBURY"
+      },
+      "station_side": "Right",
+      "seconds_to_traverse": 19.44,
+      "next_blocks": [
+        115
+      ]
+    },
+    {
+      "block_number": 115,
+      "section": "U",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        116
+      ]
+    },
+    {
+      "block_number": 116,
+      "section": "U",
+      "length_m": 100,
+      "grade_percent": 0,
+      "speed_limit_kmh": 30,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        117
+      ]
+    },
+    {
+      "block_number": 117,
+      "section": "V",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 15,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        118
+      ]
+    },
+    {
+      "block_number": 118,
+      "section": "V",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 15,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        119
+      ]
+    },
+    {
+      "block_number": 119,
+      "section": "V",
+      "length_m": 40,
+      "grade_percent": 0,
+      "speed_limit_kmh": 15,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 9.6,
+      "next_blocks": [
+        120
+      ]
+    },
+    {
+      "block_number": 120,
+      "section": "V",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 15,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        121
+      ]
+    },
+    {
+      "block_number": 121,
+      "section": "V",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 15,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 12,
+      "next_blocks": [
+        122
+      ]
+    },
+    {
+      "block_number": 122,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        123
+      ]
+    },
+    {
+      "block_number": 123,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "station": "OVERBROOK",
+        "underground": true
+      },
+      "station_side": "Right",
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        124
+      ]
+    },
+    {
+      "block_number": 124,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        125
+      ]
+    },
+    {
+      "block_number": 125,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        126
+      ]
+    },
+    {
+      "block_number": 126,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        127
+      ]
+    },
+    {
+      "block_number": 127,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        128
+      ]
+    },
+    {
+      "block_number": 128,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        129
+      ]
+    },
+    {
+      "block_number": 129,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        130
+      ]
+    },
+    {
+      "block_number": 130,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        131
+      ]
+    },
+    {
+      "block_number": 131,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        132
+      ]
+    },
+    {
+      "block_number": 132,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "station": "INGLEWOOD",
+        "underground": true
+      },
+      "station_side": "Left",
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        133
+      ]
+    },
+    {
+      "block_number": 133,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        134
+      ]
+    },
+    {
+      "block_number": 134,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        135
+      ]
+    },
+    {
+      "block_number": 135,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        136
+      ]
+    },
+    {
+      "block_number": 136,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        137
+      ]
+    },
+    {
+      "block_number": 137,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        138
+      ]
+    },
+    {
+      "block_number": 138,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        139
+      ]
+    },
+    {
+      "block_number": 139,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        140
+      ]
+    },
+    {
+      "block_number": 140,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        141
+      ]
+    },
+    {
+      "block_number": 141,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "station": "CENTRAL",
+        "underground": true
+      },
+      "station_side": "Right",
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        142
+      ]
+    },
+    {
+      "block_number": 142,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        143
+      ]
+    },
+    {
+      "block_number": 143,
+      "section": "W",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "infrastructure": {
+        "underground": true
+      },
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        144
+      ]
+    },
+    {
+      "block_number": 144,
+      "section": "X",
+      "length_m": 50,
+      "grade_percent": 0,
+      "speed_limit_kmh": 20,
+      "elevation_m": 0,
+      "cumulative_elevation_m": 0.5,
+      "seconds_to_traverse": 9,
+      "next_blocks": [
+        145
+      ]
+    }
+  ]
+}

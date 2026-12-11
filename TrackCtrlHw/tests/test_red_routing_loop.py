@@ -1,10 +1,13 @@
-"""Red outbound and return through the existing seven-core harness helper."""
+"""Red outbound and return through the existing seven-core harness
+helper.
+"""
 
 from common.harness.tests.test_harness_red_loop import RedLoop
 from common.harness.modules import CTC_OFFICE
 
 
 def test_red_return_routes_via_66_and_retires_at_9():
+    """Check red return routes via 66 and retires at 9."""
     loop = RedLoop()
     assert loop.run_until(loop.red_stopped, limit_s=240), loop.red_blocks
     assert loop.red_blocks == [str(n) for n in range(9, 17)]

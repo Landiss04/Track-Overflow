@@ -118,6 +118,7 @@ class Rig:
         self.pending = (0.0, False, False)
 
     def report(self, speed_mps: float | None = None) -> None:
+        """Build the train input report for this test."""
         s = self.core.state
         s.actual_mps = self.plant.v if speed_mps is None else speed_mps
         s.fb_service_brake = self.plant.fb_service
@@ -133,6 +134,7 @@ class Rig:
         self.pending = (s.power_w, s.service_brake, s.emergency_brake)
 
     def run(self, seconds: float) -> None:
+        """Execute the fixture and collect its results."""
         for _ in range(round(seconds / TICK_S)):
             self.tick()
 
@@ -153,7 +155,9 @@ steady_fall_only = mock.patch.object(control, "ENGINE_PULSE_S", math.inf)
 
 class EngineDetectionTest(unittest.TestCase):
 
+    """Exercise engine detection."""
     def test_window_is_longer_than_the_old_two_seconds(self) -> None:
+        """Check window is longer than the old two seconds."""
         self.assertGreaterEqual(ENGINE_DETECT_S, 2.0 + 2.0)
 
     def test_holding_speed_up_a_grade_never_latches(self) -> None:
@@ -161,6 +165,7 @@ class EngineDetectionTest(unittest.TestCase):
         # its 25 km/h limit; and Green 7 (5 %, the steepest) for a
         # train light enough to climb it: power on, speed steady at
         # its target, from a standing start on the grade.
+        """Check holding speed up a grade never latches."""
         for grade, target, mass in ((2.0, 5.0, MASS_KG),
                                     (2.0, 25 / 3.6, MASS_KG),
                                     (5.0, 11.0, EMPTY_KG)):
@@ -178,6 +183,7 @@ class EngineDetectionTest(unittest.TestCase):
         # grade. The speed sags, with power on and no brake, until the
         # PI catches it: the round trip's Green 7 at 11 m/s, Green 93
         # at 5 m/s, and Green's limits on those grades.
+        """Check running onto a grade never latches."""
         for grade, target, mass in ((5.0, 11.0, EMPTY_KG),
                                     (5.0, 45 / 3.6, EMPTY_KG),
                                     (4.0, 45 / 3.6, MASS_KG),
@@ -199,6 +205,7 @@ class EngineDetectionTest(unittest.TestCase):
         # Cruise at 15 m/s, then the engine fails: no traction, and
         # only rolling resistance slows the train, the slowest fall a
         # failed engine can give on the flat.
+        """Check a real engine failure on the flat latches."""
         for target in (5.0, 15.0, 70 / 3.6):
             with self.subTest(target=target):
                 rig = Rig(Plant(0.0, 0.0), target)
@@ -214,6 +221,7 @@ class EngineDetectionTest(unittest.TestCase):
                 self.assertEqual(rig.core.state.power_w, 0.0)
 
     def test_a_real_engine_failure_up_a_grade_latches(self) -> None:
+        """Check a real engine failure up a grade latches."""
         rig = Rig(Plant(0.0, 2.0), 5.0)
         rig.run(300.0)
         self.assertEqual(rig.core.failed, [])
@@ -221,6 +229,7 @@ class EngineDetectionTest(unittest.TestCase):
         self.assertIsNotNone(rig.run_until_failed(ENGINE_DETECT_S + 0.5))
 
     def test_a_real_engine_failure_while_accelerating_latches(self) -> None:
+        """Check a real engine failure while accelerating latches."""
         rig = Rig(Plant(0.0, 0.0), 15.0)
         rig.run(10.0)
         rig.plant.engine_failed = True
@@ -234,6 +243,9 @@ class EngineDetectionTest(unittest.TestCase):
         # but the Train Model reports a brake applied for a moment in
         # the window, and the speed falls with it. A brake, not the
         # engine, explains the fall.
+        """Check falling speed with a brake in the window does not
+        latch.
+        """
         rig = Rig(Plant(10.0, 0.0), 12.0)
         v = 10.0
         for n in range(round(3 * ENGINE_DETECT_S / TICK_S)):
@@ -249,6 +261,9 @@ class EngineDetectionTest(unittest.TestCase):
             self) -> None:
         # The commanded speed drops: the service brake slows the train
         # to the new target, then power holds it there.
+        """Check slowing on the service brake then pulling does not
+        latch.
+        """
         rig = Rig(Plant(0.0, 0.0), 15.0)
         rig.run(120.0)
         rig.core.state.commanded_mps = 8.0
@@ -258,6 +273,7 @@ class EngineDetectionTest(unittest.TestCase):
         self.assertEqual(rig.core.failed, [])
 
     def test_a_driver_brake_then_release_does_not_latch(self) -> None:
+        """Check a driver brake then release does not latch."""
         rig = Rig(Plant(0.0, 0.0), 15.0)
         rig.run(120.0)
         rig.core.state.service_request = True
@@ -271,6 +287,7 @@ class EngineDetectionTest(unittest.TestCase):
         # Reported speed jitters tick to tick around a target the
         # controller holds: alternating, and random, inside and a
         # little beyond the control band, with power on throughout.
+        """Check tick noise around the target does not latch."""
         target = 10.0
         rng = random.Random(1140)
         patterns = {
@@ -291,16 +308,17 @@ class EngineDetectionTest(unittest.TestCase):
     def test_steady_out_of_band_speed_does_not_latch(self) -> None:
         # Below target and not falling (say, power-limited on a
         # climb): not rising is not a failure.
+        """Check steady out of band speed does not latch."""
         rig = Rig(Plant(5.0, 0.0), 8.0)
         for _ in range(round(30.0 / TICK_S)):
             rig.tick(5.0)
         self.assertGreater(rig.core.state.power_w, 0.0)
         self.assertEqual(rig.core.failed, [])
 
-
     def test_a_failure_on_a_down_grade_is_found_under_way(self) -> None:
         # Gravity holds the speed, so it never falls; the engine test
         # under way finds it within a few pulses.
+        """Check a failure on a down grade is found under way."""
         for grade in (-0.5, -2.0, -5.0):
             for target in (5.0, 15.0):
                 with self.subTest(grade=grade, target=target):
@@ -317,6 +335,7 @@ class EngineDetectionTest(unittest.TestCase):
         # The pulse runs only from under the target by the control
         # band, so its tick of full power adds nothing to how far the
         # speed law itself overshoots on a down-grade.
+        """Check never pushes over the target under way."""
         def overshoot(grade: float) -> float:
             rig = Rig(Plant(0.0, grade), 15.0)
             rig.plant.rolls_back = True
@@ -334,12 +353,12 @@ class EngineDetectionTest(unittest.TestCase):
                     without = overshoot(grade)
                 self.assertLess(overshoot(grade), without + 0.01)
 
-
     def test_a_pulse_then_a_climb_does_not_latch(self) -> None:
         # The test's tick of full power lifts the speed a little, and
         # the speed law takes it back. Onto a climb just after, that
         # and the sag read as one straight fall unless the steady fall
         # waits for the step to be taken back first.
+        """Check a pulse then a climb does not latch."""
         for shift in range(0, 60, 3):
             with self.subTest(shift=shift):
                 rig = Rig(Plant(0.0, 0.0, LOADED_KG), 19.0)
@@ -352,14 +371,17 @@ class EngineDetectionTest(unittest.TestCase):
     def test_a_grade_change_inside_a_pulse_does_not_latch(self) -> None:
         # A working engine at 19 m/s pulls about 0.43 m/s^2, less than
         # the 0.47 m/s^2 a step from flat onto -5 % adds: a step between
-        # the pulse's two ticks reads as a dead engine, so a dead verdict
+        # the pulse's two ticks reads as a dead engine, so a dead
+        # verdict
         # under way is tested once more before it latches.
+        """Check a grade change inside a pulse does not latch."""
         for offset in range(1, 4):
             with self.subTest(offset=offset):
                 rig = Rig(Plant(0.0, 0.0, LOADED_KG), 19.0)
                 rig.plant.rolls_back = True
                 rig.run(60.0)
-                # Downhill now, so pulses run; flat again until one does.
+                # Downhill now, so pulses run; flat again until one
+                # does.
                 rig.plant.grade = math.atan(-1.0 / 100.0)
                 for _ in range(round(30.0 / TICK_S)):
                     rig.tick()
@@ -372,11 +394,40 @@ class EngineDetectionTest(unittest.TestCase):
                 rig.run(10.0)
                 self.assertEqual(rig.core.failed, [])
 
+    def test_a_grade_change_inside_a_pulse_does_not_pass_a_dead_engine(
+            self) -> None:
+        # The other way round: down -5 % onto flat, or flat onto +5 %,
+        # between two of the test's ticks, gravity reads 0.49 m/s^2 of
+        # pull from a dead engine. Before the under-way test ran none,
+        # full, none, a step at two of the positions passed it and the
+        # engine was found 5.8-7.0 s later.
+        """Check a grade change inside a pulse does not pass a dead
+        engine.
+        """
+        for before, after in ((-5.0, 0.0), (0.0, 5.0)):
+            for shift in range(6):
+                with self.subTest(before=before, after=after,
+                                  shift=shift):
+                    rig = Rig(Plant(0.0, before, LOADED_KG), 15.0)
+                    rig.plant.rolls_back = True
+                    rig.run(40.0)
+                    rig.plant.engine_failed = True
+                    for _ in range(round(30.0 / TICK_S)):
+                        if rig.core._engine_test:
+                            break
+                        rig.tick()
+                    self.assertTrue(rig.core._engine_test)
+                    for _ in range(shift):
+                        rig.tick()
+                    rig.plant.grade = math.atan(after / 100.0)
+                    self.assertIsNotNone(rig.run_until_failed(1.5))
+
     def test_a_stall_right_after_a_start_latches_the_engine(self) -> None:
         # The engine dies just after the departure test passes, before
         # 1 m/s and before a steady-fall window: the train stalls on
         # the climb and rolls back under power. A working engine climbs
         # every grade on the lines, so that rollback names the engine.
+        """Check a stall right after a start latches the engine."""
         for mass in (EMPTY_KG, LOADED_KG):
             with self.subTest(mass=mass):
                 rig = Rig(Plant(0.0, 5.0, mass), 10.0)
@@ -419,6 +470,7 @@ class EngineTestTest(unittest.TestCase):
     def test_a_repaired_engine_clears_on_any_grade_and_load(self) -> None:
         # Including a full train on 5 %, which cannot climb it: the
         # engine still pulls.
+        """Check a repaired engine clears on any grade and load."""
         for grade in (0.0, 2.0, 5.0, -5.0):
             for mass in (EMPTY_KG, LOADED_KG):
                 with self.subTest(grade=grade, mass=mass):
@@ -433,6 +485,7 @@ class EngineTestTest(unittest.TestCase):
 
     def test_a_dead_engine_stays_latched_on_any_grade(self) -> None:
         # Including a downhill, where the speed rises without power.
+        """Check a dead engine stays latched on any grade."""
         for grade in (0.0, 2.0, 5.0, -5.0):
             with self.subTest(grade=grade):
                 rig = self.latched_at_a_stand(grade, LOADED_KG)
@@ -448,6 +501,7 @@ class EngineTestTest(unittest.TestCase):
     def test_a_repair_while_held_is_found_by_the_retest(self) -> None:
         # The first test finds the engine dead; it is repaired while
         # the train is held, and a retest finds it without the driver.
+        """Check a repair while held is found by the retest."""
         rig = self.latched_at_a_stand(2.0, LOADED_KG)
         self.assertTrue(rig.core.release_emergency())
         rig.run(self.TEST_S)
@@ -457,6 +511,7 @@ class EngineTestTest(unittest.TestCase):
         self.assertEqual(rig.core.failed, [])
 
     def test_a_dead_engine_is_retested_and_stays_latched(self) -> None:
+        """Check a dead engine is retested and stays latched."""
         rig = self.latched_at_a_stand(0.0, LOADED_KG)
         self.assertTrue(rig.core.release_emergency())
         rig.run(4 * (ENGINE_RETEST_S + self.TEST_S))
@@ -466,6 +521,7 @@ class EngineTestTest(unittest.TestCase):
     def test_a_dead_engine_at_a_stand_is_found_on_starting(self) -> None:
         # Fails while standing on the flat: its speed never falls, so
         # only the start check finds it, once power is asked for.
+        """Check a dead engine at a stand is found on starting."""
         rig = Rig(Plant(0.0, 0.0, LOADED_KG), 0.0)
         rig.run(5.0)
         rig.plant.engine_failed = True
@@ -492,6 +548,7 @@ class EngineTestTest(unittest.TestCase):
             self) -> None:
         # Gravity rolls it forward as a working engine would, so only
         # the test can tell; it rolls under 3 cm before the brake.
+        """Check a dead engine on a down grade is found on starting."""
         for grade in (-0.5, -1.0, -5.0):
             with self.subTest(grade=grade):
                 rig = Rig(Plant(0.0, grade, LOADED_KG), 0.0)
@@ -511,6 +568,7 @@ class EngineTestTest(unittest.TestCase):
         # Each test leaves the train with neither power nor a brake for
         # exactly one tick; a dead engine moves under 2 cm on any
         # grade, a working one is cleared.
+        """Check one tick free and a dead engine barely moves."""
         for grade in (-5.0, -0.5, 0.0, 0.5, 5.0):
             for dead in (True, False):
                 with self.subTest(grade=grade, dead=dead):
@@ -529,6 +587,7 @@ class EngineTestTest(unittest.TestCase):
         # Heavy on 5 %: barely climbing. The departure is tested once,
         # and passes; the tests under way while it crawls pass too.
         # 111 passengers and the crew, as the Train Model has them.
+        """Check a slow healthy start is tested once."""
         rig = Rig(Plant(0.0, 5.0, 40_900.0 + 116 * 77.1), 0.0)
         rig.plant.rolls_back = True
         tests, running = 0, False
@@ -542,6 +601,7 @@ class EngineTestTest(unittest.TestCase):
         self.assertLessEqual(tests, 1)
 
     def test_it_runs_in_manual_without_a_speed_set(self) -> None:
+        """Check it runs in manual without a speed set."""
         rig = self.latched_at_a_stand()
         rig.core.state.manual = True
         rig.plant.engine_failed = False
@@ -550,6 +610,7 @@ class EngineTestTest(unittest.TestCase):
         self.assertEqual(rig.core.failed, [])
 
     def test_the_emergency_brake_abandons_it(self) -> None:
+        """Check the emergency brake abandons it."""
         rig = self.latched_at_a_stand()
         rig.plant.engine_failed = False
         self.assertTrue(rig.core.release_emergency())
@@ -564,6 +625,7 @@ class EngineTestTest(unittest.TestCase):
         self.assertEqual(rig.core.failed, [])
 
     def test_no_power_without_authority(self) -> None:
+        """Check no power without authority."""
         rig = self.latched_at_a_stand()
         rig.plant.engine_failed = False
         rig.core.state.authority_blocks = 0
@@ -580,6 +642,7 @@ class StopHoldTest(unittest.TestCase):
     brake."""
 
     def test_a_zero_target_holds_without_power(self) -> None:
+        """Check a zero target holds without power."""
         for grade in (0.0, 5.0):
             with self.subTest(grade=grade):
                 # Empty: a heavier train cannot climb 5 % at all.

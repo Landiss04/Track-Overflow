@@ -1,4 +1,5 @@
-"""Wayside databases: the JSON file that defines one wayside's territory.
+"""Wayside databases: the JSON file that defines one wayside's
+territory.
 
 The format is the course track layout file (``TrackModel/*.json``) cut
 down to the blocks one wayside governs, with a ``wayside`` field added::
@@ -192,7 +193,8 @@ def parse_switch(
         point = only[1] if only[0] == YARD else only[0]
         if (key.line == "Red" and key.block_id == "9"
                 and text.strip() == "75-yard"):
-            # Assumption: yard arrivals leave 9 on its fixed side toward 10.
+            # Assumption: yard arrivals leave 9 on its fixed side toward
+            # 10.
             point = key.block_id
             normal_end = str(int(point) - 1)
             if normal_end not in next_blocks:
@@ -274,7 +276,9 @@ def _positive(value: Any, name: str, block_id: str) -> float:
 
 
 def _next_blocks(value: Any, block_id: str) -> tuple[str, ...]:
-    """Validate declared neighbors used for read-only PLC occupancy inputs."""
+    """Validate declared neighbors used for read-only PLC occupancy
+    inputs.
+    """
     if not isinstance(value, list):
         raise TerritoryError(f"Block {block_id}: next_blocks must be a list.")
     result = []

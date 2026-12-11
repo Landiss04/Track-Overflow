@@ -15,12 +15,14 @@ from track_ctrl_hw.wire import inputs_from_wire, outputs_to_wire  # noqa: E402
 
 
 def names():
+    """Return the names reported by the wayside fixture."""
     result = BlockNames()
     result.learn(["RED C-9", "RED D-10", "RED D-11", "GREEN K-63"])
     return result
 
 
 def test_hw_input_contract():
+    """Check hardware input contract."""
     ctc = {
         "track_controller": {
             "suggestions": [
@@ -80,6 +82,7 @@ def test_hw_input_contract():
 
 
 def test_hw_output_contract_and_combined_ctc_report():
+    """Check hardware output contract and combined CTC report."""
     key = api.BlockKey("Red", "C", "9")
     crossing = api.BlockKey("Red", "D", "11")
     encoded = outputs_to_wire(
@@ -95,7 +98,9 @@ def test_hw_output_contract_and_combined_ctc_report():
                     sent_at_s=18012.3,
                     ready=True,
                     reason="",
-                    blocks={key: api.BlockReport(occupied=True)},
+                    blocks={key: api.BlockReport(
+                        occupied=True, signal_aspect="super_green"
+                    )},
                 ),
             ),
         )
@@ -110,6 +115,7 @@ def test_hw_output_contract_and_combined_ctc_report():
         "occupancy": [],
         "switches": [],
         "crossings": [],
+        "signals": [],
         "waysides": [
             {
                 "wayside_id": "GTC-01",
@@ -123,4 +129,9 @@ def test_hw_output_contract_and_combined_ctc_report():
     assert [entry["line"] for entry in joined["waysides"]] == ["Green", "Red"]
     assert joined["occupancy"] == [
         {"line": "Red", "block_id": "9", "occupied": True}
+    ]
+    # The HW report's aspect reaches the CTC Office as the SW one's
+    # does.
+    assert joined["signals"] == [
+        {"line": "Red", "signal_id": "9", "aspect": "SUPER_GREEN"}
     ]

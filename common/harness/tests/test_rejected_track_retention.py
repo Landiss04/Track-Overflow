@@ -1,8 +1,9 @@
 """Bounded INPUT-1 fault probes using the existing local-socket runner.
 
-Track occupancy comes from fake producer replies; routing and the barrier
-are real. Closures belong to the CTC producer, independently of occupancy.
-These checks establish retention and holds, not physical freshness.
+Track occupancy comes from fake producer replies; routing and the
+barrier are real. Closures belong to the CTC producer, independently of
+occupancy. These checks establish retention and holds, not physical
+freshness.
 """
 
 from PySide6.QtCore import QTimer
@@ -37,7 +38,8 @@ def track_output(occupied=True):
 
 
 class _ConsumerAdapter(SystemEdges):
-    """Observe real SW inputs on the existing runner's Train Model socket.
+    """Observe real SW inputs on the existing runner's Train Model
+    socket.
 
     The runner has three fixed fake identities. Only this test socket's
     input consumer identity changes; output producers keep their names.
@@ -47,13 +49,16 @@ class _ConsumerAdapter(SystemEdges):
         super().__init__(wired=(CTC_OFFICE, TRACK_MODEL, TRACK_CONTROLLER_SW))
 
     def inputs_for(self, consumer, tick, sim_time_s, outputs):
+        """Build the inputs for the specified harness step."""
         if consumer == TRAIN_MODEL:
             consumer = TRACK_CONTROLLER_SW
         return super().inputs_for(consumer, tick, sim_time_s, outputs)
 
 
 def configured_run():
-    """Reuse the fault runner with stable closures and occupied readback."""
+    """Reuse the fault runner with stable closures and occupied
+    readback.
+    """
     run = _Run(_ConsumerAdapter())
     for tick in range(1, FAULT_TICK + 2):
         run.fakes[TRACK_MODEL].scripts[tick] = lambda step: outputs_line(
@@ -79,6 +84,9 @@ def assert_membership(step):
 
 
 def test_rejected_track_tick_retains_output_and_waits_for_other_replies():
+    """Check rejected track tick retains output and waits for other
+    replies.
+    """
     run = configured_run()
     try:
         track = run.fakes[TRACK_MODEL]
@@ -128,6 +136,7 @@ def test_rejected_track_tick_retains_output_and_waits_for_other_replies():
 
 
 def test_late_track_reply_retains_output_but_holds_clock():
+    """Check late track reply retains output but holds clock."""
     run = configured_run()
     try:
         run.fakes[TRACK_MODEL].scripts[FAULT_TICK] = lambda step: b""
@@ -153,6 +162,7 @@ def test_late_track_reply_retains_output_but_holds_clock():
 
 
 def test_disconnected_track_retains_output_but_holds_clock():
+    """Check disconnected track retains output but holds clock."""
     run = configured_run()
     try:
         track = run.fakes[TRACK_MODEL]

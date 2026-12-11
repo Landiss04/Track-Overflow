@@ -57,7 +57,9 @@ def _sold(snap: CtcSnapshot, station: str = "GLENBURY") -> int:
 
 class WireTest(unittest.TestCase):
 
+    """Exercise wire."""
     def test_inputs_round_trip(self) -> None:
+        """Check inputs round trip."""
         inputs = CtcInputs(
             track_controller=TrackControllerInputs(
                 occupancy=(BlockOccupancy("Green", "1", True),),
@@ -72,6 +74,7 @@ class WireTest(unittest.TestCase):
         self.assertEqual(inputs_from_wire(to_wire(inputs)), inputs)
 
     def test_snapshot_round_trip(self) -> None:
+        """Check snapshot round trip."""
         ctc = ready_office()
         ctc.dispatch("T1", "Green", "65", 30600.0)
         ctc.set_maintenance_mode(True)
@@ -120,6 +123,7 @@ class SocketLinkTest(unittest.TestCase):
 
     def test_requests_reach_the_remote_module(self) -> None:
         # The Track Controller reports both lines ready.
+        """Check requests reach the remote module."""
         self.link.set_inputs(reports())
         self.link.dispatch("T1", "Green", "65", 30600.0)
         self.link.set_maintenance_mode(True)
@@ -159,12 +163,14 @@ class SocketLinkTest(unittest.TestCase):
 
     def test_set_inputs_without_a_clock_steps_once(self) -> None:
         # The headless host has no clock, so new inputs take one tick.
+        """Check set inputs without a clock steps once."""
         self.link.set_inputs(CtcInputs(track_model=_green(3)))
         snap = self.link.snapshot()
         self.assertEqual(_sold(snap), 3)
         self.assertAlmostEqual(snap.elapsed_s, 0.1)
 
     def test_switch_commands_cross_the_link(self) -> None:
+        """Check switch commands cross the link."""
         with self.assertRaises(RemoteCtcError):
             self.link.set_switch("Green", "12", "reverse")
         self._wait(lambda: self.link.snapshot().maintenance_mode)
@@ -178,10 +184,12 @@ class SocketLinkTest(unittest.TestCase):
         self.assertEqual(self.link.snapshot().switch_commands, ())
 
     def test_clock_speedup_reaches_the_remote_module(self) -> None:
+        """Check clock speedup reaches the remote module."""
         self.link.set_clock_speedup(True)
         self.assertTrue(self.link.snapshot().outputs.clock_speedup)
 
     def test_clock_paused_reaches_the_remote_module(self) -> None:
+        """Check clock paused reaches the remote module."""
         self.assertTrue(self.link.snapshot().outputs.clock_paused)
         self.link.set_clock_paused(False)
         self.assertFalse(self.link.snapshot().outputs.clock_paused)
@@ -189,17 +197,21 @@ class SocketLinkTest(unittest.TestCase):
     def test_test_ui_forces_only_track_controller_inputs(self) -> None:
         # Maintenance mode, the clock speed and every other dispatcher
         # action belong to the CTC window.
+        """Check test UI forces only track controller inputs."""
         harness = CtcTestHarness(self.link)
         self.assertEqual([row["name"] for row in harness.inputs],
                          ["waysides", "occupied_blocks",
-                          "switch_states", "crossing_states"])
+                          "switch_states", "crossing_states",
+                          "signal_states"])
 
     def test_remote_rejection_is_reported(self) -> None:
+        """Check remote rejection is reported."""
         with self.assertRaises(RemoteCtcError):
             self.link.dispatch("T1", "Red", "150")
 
     def test_pushed_change_arrives(self) -> None:
         # The host turns maintenance mode on by itself after 1.5 s.
+        """Check pushed change arrives."""
         self._wait(lambda: self.link.snapshot().maintenance_mode)
 
     def test_host_shutdown_with_client_is_silent(self) -> None:
@@ -207,6 +219,7 @@ class SocketLinkTest(unittest.TestCase):
         # "Internal C++ object (QLocalSocket) already deleted". Errors
         # in Qt signal handlers only print, so the host must print
         # nothing.
+        """Check host shutdown with client is silent."""
         name = self.name + "-shutdown"
         host = subprocess.Popen(
             [sys.executable, str(HOST), name, "60000", "1500"],
@@ -220,6 +233,7 @@ class SocketLinkTest(unittest.TestCase):
 
     def test_second_server_is_refused(self) -> None:
         # One CTC Office at a time: the name is taken.
+        """Check second server is refused."""
         self.assertTrue(CtcLinkServer.is_running(self.name))
         self.assertFalse(CtcLinkServer.is_running(self.name + "-nobody"))
         self.assertFalse(CtcLinkServer(_Module(), name=self.name).listen())
@@ -245,6 +259,7 @@ class SocketLinkTest(unittest.TestCase):
         return [r for r in replies if r.get("op") == "error"]
 
     def test_malformed_requests_get_an_error_reply(self) -> None:
+        """Check malformed requests get an error reply."""
         for payload in (
                 b"{not json\n",
                 b"[1, 2]\n",
@@ -265,6 +280,7 @@ class SocketLinkTest(unittest.TestCase):
         self.assertFalse(self.link._call("snapshot").maintenance_mode)
 
     def test_inputs_are_sent_again_after_a_restart(self) -> None:
+        """Check inputs are sent again after a restart."""
         harness = CtcTestHarness(self.link)
         self._wait(lambda: harness.connected)
         harness.addEntry("occupied_blocks")
@@ -287,6 +303,7 @@ class SocketLinkTest(unittest.TestCase):
             [("Green", "1")])
 
     def test_status_says_connecting_then_not_running(self) -> None:
+        """Check status says connecting then not running."""
         harness = CtcTestHarness(SocketLink(self.name + "-nobody"))
         # Not an error while the first attempt is still being made.
         self.assertTrue(harness.status.startswith("Connecting"))
@@ -297,10 +314,12 @@ class SocketLinkTest(unittest.TestCase):
     def test_a_request_waits_for_the_connection(self) -> None:
         # Right after start the link is still connecting: a Send then
         # must not fail with "not running".
+        """Check a request waits for the connection."""
         fresh = SocketLink(self.name)
         self.assertEqual(fresh.snapshot().outputs.clock_speedup, False)
 
     def test_not_running_is_a_clear_error(self) -> None:
+        """Check not running is a clear error."""
         orphan = SocketLink(self.name + "-nobody")
         self.app.processEvents()
         self.assertFalse(orphan.connected)

@@ -2,7 +2,8 @@
 
 One program file has to run on either variant (REQ-INTF-009), so the two
 implementations, written separately, must agree on the language. These
-tests compile the same text with both and compare: what is an error, what
+tests compile the same text with both and compare: what is an error,
+what
 each name expands to, and what a scan produces. HW's own sample programs
 must also compile cleanly against an equivalent software territory.
 
@@ -68,7 +69,9 @@ def _hw_territory_controller(wayside_file: str) -> TrackController:
 
 
 class SameLanguage(unittest.TestCase):
+    """Exercise same language."""
     def agree(self, source: str) -> None:
+        """Compare results from the two PLC implementations."""
         theirs = hw.compile_program(source)
         ours = sw.compile_program(source)
         self.assertEqual(
@@ -86,8 +89,14 @@ class SameLanguage(unittest.TestCase):
                 theirs.scan_a(image), _outputs(ours, image), source)
             self.assertEqual(
                 theirs.scan_b(image), _outputs(ours, image), source)
+            # The software's own second channel reads it the same way.
+            other = ours.scan_b(image)
+            self.assertEqual(
+                {n: other.get(n, False) for n in ours.outputs},
+                _outputs(ours, image), source)
 
     def test_random_programs_mean_the_same_thing(self) -> None:
+        """Check random programs mean the same thing."""
         rng = random.Random(7)
         for _ in range(600):
             lines = ["VAR_IN A B OCC_1 OCC_2", "VAR_OUT OUT_1 OUT_2"]
@@ -97,6 +106,7 @@ class SameLanguage(unittest.TestCase):
             self.agree("\n".join(lines) + "\n")
 
     def test_malformed_statements_are_errors_in_both(self) -> None:
+        """Check malformed statements are errors in both."""
         rng = random.Random(11)
         for _ in range(600):
             soup = " ".join(
@@ -104,6 +114,7 @@ class SameLanguage(unittest.TestCase):
             self.agree(f"VAR_IN A B\nVAR_OUT Z\nZ := {soup}\n")
 
     def test_declarations_and_ranges_expand_the_same(self) -> None:
+        """Check declarations and ranges expand the same."""
         for declaration in (
             "VAR_IN OCC_1 .. OCC_4", "VAR_IN OCC_1..4",
             "VAR_IN OCC_A .. OCC_D", "VAR_IN OCC_A..D", "VAR_IN OCC_4..1",
@@ -115,6 +126,7 @@ class SameLanguage(unittest.TestCase):
             self.agree(f"{declaration}\nVAR_OUT Z\nZ := 1\n")
 
     def test_odd_but_legal_programs(self) -> None:
+        """Check odd but legal programs."""
         for source in (
             "VAR_IN A\nVAR_OUT Z\nz := a\n",
             "var_in A\nvar_out Z\nZ := a And A\n",
@@ -138,12 +150,16 @@ class HwProgramsRunHere(unittest.TestCase):
     """HW's own sample programs, on an equivalent software territory."""
 
     def test_the_hw_wayside_1_program_has_no_diagnostics_here(self) -> None:
+        """Check the hardware wayside 1 program has no diagnostics here.
+        """
         controller = _hw_territory_controller("green_wayside_1.json")
         source = (_HW_DATA / "plc" / "green_wayside_1.plc").read_text()
-        program = sw.compile_program(source)
-        self.assertEqual(controller.diagnose(program), ())
+        self.assertEqual(
+            controller.diagnose(sw.compile_program(source)), ())
 
     def test_the_hw_program_computes_the_same_outputs_in_both(self) -> None:
+        """Check the hardware program computes the same outputs in both.
+        """
         source = (_HW_DATA / "plc" / "green_wayside_1.plc").read_text()
         theirs = hw.compile_program(source)
         ours = sw.compile_program(source)
@@ -153,6 +169,9 @@ class HwProgramsRunHere(unittest.TestCase):
             self.assertEqual(theirs.scan_a(image), _outputs(ours, image))
 
     def test_the_hw_program_runs_through_the_attached_vital_code(self) -> None:
+        """Check the hardware program runs through the attached vital
+        code.
+        """
         controller = _hw_territory_controller("green_wayside_1.json")
         source = (_HW_DATA / "plc" / "green_wayside_1.plc").read_text()
         controller.commit(source, "green_wayside_1.plc")
@@ -165,6 +184,9 @@ class HwProgramsRunHere(unittest.TestCase):
             set())
 
     def test_the_hw_error_and_warning_examples_are_still_flagged(self) -> None:
+        """Check the hardware error and warning examples are still
+        flagged.
+        """
         errors = sw.compile_program(
             (_HW_DATA / "plc" / "examples" / "errors.plc").read_text())
         warnings = sw.compile_program(
@@ -179,6 +201,7 @@ class SoftwareNamesMatchHw(unittest.TestCase):
     """The names a program may use are HW's."""
 
     def test_inputs_and_outputs_are_the_hw_names(self) -> None:
+        """Check inputs and outputs are the hardware names."""
         from track_ctrl_hw import wayside as hw_wayside
         from track_ctrl_hw.territory import load_territory_file
 
